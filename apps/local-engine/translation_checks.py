@@ -14,6 +14,7 @@ NEGATIONS = {
 def numbers(text):
     # Comparer les chiffres écrits ; normaliser les séparateurs les plus
     # courants sans prétendre interpréter les nombres écrits en lettres.
+    """Extrait les nombres écrits en chiffres et leurs occurrences pour comparer original et traduction."""
     text = re.sub(r'(?<=\d)[\u00a0\u202f](?=\d{3}(?:\D|$))', '', text)
     values = []
     for value in re.findall(r'[-+]?\d+(?:[.,]\d+)*', text):
@@ -25,6 +26,7 @@ def numbers(text):
 
 
 def translation_issues(original, translated, source, target):
+    """Signale une sortie vide ou certains écarts de nombres et négations ; ne constitue pas une validation du sens."""
     issues = []
     if not translated.strip():
         return ['empty']

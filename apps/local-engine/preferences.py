@@ -32,6 +32,7 @@ DOMAINS = {
 
 
 def validate_preferences(options):
+    """Valide et borne toutes les options reçues avant de les confier aux moteurs locaux."""
     if not isinstance(options, dict):
         raise ValueError("Réglages invalides")
     domain = options.get("domain", "general")
@@ -75,4 +76,5 @@ def validate_preferences(options):
 
 
 def normalized(text):
+    """Normalise casse et espaces pour comparer une phrase avec les corrections personnelles."""
     return re.sub(r"\s+", " ", text.strip()).casefold()

@@ -44,3 +44,20 @@ class StartupTests(unittest.TestCase):
             self.assertEqual(Path(values['target']),Path(sys.executable))
             self.assertEqual(values['arguments'],'"'+str(root/'launcher.py')+'" --precision')
             self.assertEqual(Path(values['working']),root)
+
+class LauncherFailureTests(unittest.TestCase):
+    def test_failure_is_logged_and_standard_streams_are_restored(self):
+        from unittest.mock import AsyncMock, patch
+        import launcher
+        import server
+        with tempfile.TemporaryDirectory() as folder:
+            before = sys.stdout, sys.stderr
+            previous_cwd = Path.cwd()
+            try:
+                with patch.object(launcher, 'ROOT', Path(folder)), patch.object(launcher, 'show_startup_error') as notify, patch.object(server, 'main', new=AsyncMock(side_effect=RuntimeError('Modèle local manquant'))):
+                    launcher.run()
+                    notify.assert_called_once_with('Modèle local manquant')
+                self.assertIs(sys.stdout, before[0]); self.assertIs(sys.stderr, before[1])
+                self.assertIn('Modèle local manquant', (Path(folder)/'moteur-auto.log').read_text(encoding='utf-8'))
+            finally:
+                os.chdir(previous_cwd)

@@ -19,6 +19,7 @@ EXTRA = {'en': ['This course helps you understand geographic information systems
 
 
 def reference_data(module):
+    """Produit les traductions de référence locales utilisées pour comparer ancien et nouvel adaptateur."""
     languages = {language.code: language for language in module.get_installed_languages()}
     items = []
     for source, sample in SAMPLE_TEXTS.items():
@@ -35,6 +36,7 @@ def reference_data(module):
 
 
 def compare(module, items):
+    """Compare l’adaptateur léger aux sorties de référence sur les mêmes modèles installés."""
     languages = {language.code: language for language in module.get_installed_languages()}
     failures = []
     for item in items:

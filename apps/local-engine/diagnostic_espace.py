@@ -6,6 +6,7 @@ from pathlib import Path
 
 
 def linked(path):
+    """Détecte les liens et points de jonction à ne pas parcourir dans un diagnostic disque."""
     try:
         info = path.lstat()
         return path.is_symlink() or bool(getattr(info, 'st_file_attributes', 0) & getattr(stat, 'FILE_ATTRIBUTE_REPARSE_POINT', 1024))
@@ -14,6 +15,7 @@ def linked(path):
 
 
 def measure(path):
+    """Mesure la taille d’un dossier sans suivre les liens et sans supprimer de fichier."""
     size, count, errors = 0, 0, 0
     if not path.exists() or linked(path):
         return {'bytes': 0, 'files': 0, 'unreadable': 0}
@@ -35,6 +37,7 @@ def measure(path):
 
 
 def collect(root):
+    """Collecte séparément les tailles des environnements, modèles, journaux et autres fichiers du dossier moteur."""
     environment = root / '.venv'
     sites = [environment / 'Lib' / 'site-packages']
     sites.extend((environment / 'lib').glob('python*/site-packages'))
@@ -52,6 +55,7 @@ def collect(root):
 
 
 def format_report(report):
+    """Transforme les mesures disque en explications lisibles et en actions prudentes."""
     def mib(item): return f"{item['bytes'] / 1024 ** 2:.1f} Mo"
     lines = ['POLYGLOT — DIAGNOSTIC ESPACE', 'Aucun nettoyage ni suppression effectué.', '',
              f"Environnement .venv : {mib(report['venv'])} ({report['venv']['files']} fichiers)",

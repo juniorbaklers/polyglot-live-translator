@@ -13,6 +13,7 @@ class NeuralVoice:
         self.language = None
 
     def synthesize(self, text, language):
+        """Génère un WAV local avec Piper et la voix installée ; signale une voix absente au lieu de l’inventer."""
         if not isinstance(language, str) or not LANGUAGE_CODE.fullmatch(language):
             raise ValueError("Langue vocale invalide")
         if not isinstance(text, str) or not text.strip() or len(text) > 2000:

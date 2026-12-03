@@ -1,0 +1,31 @@
+POLYGLOT 1.25 — CONNEXION, DEMARRAGE ET DOCUMENTATION
+
+1. Décompressez toute l'archive.
+2. Arrêtez la traduction et exportez votre transcription.
+3. Ouvrez INSTALLER_POLYGLOT.vbs et choisissez votre dossier existant.
+4. Arrêtez le moteur du dossier choisi, puis cliquez Installer / mettre à jour.
+5. Rechargez Polyglot dans chrome://extensions ou edge://extensions.
+6. Actualisez la page puis cliquez Vérifier la connexion au moteur.
+
+Votre dossier installé comporte maintenant :
+- DEMARRER_POLYGLOT.vbs : lancement sans console.
+- REDEMARRER_POLYGLOT.vbs : redémarrage du moteur de ce dossier.
+- DIAGNOSTIC_POLYGLOT.vbs : rapport technique, sans copier vos transcriptions.
+- documentation/OUVRIR_LE_MANUEL.html : guide complet, lisible hors ligne.
+
+Les modèles, environnements et votre VOCABULAIRE.txt sont préservés.
+Le modèle audio est chargé à la première session audio ; le diagnostic, les
+pages et les pistes textuelles ne doivent plus attendre son chargement.
+Une langue non installée donne une erreur pour cette session, sans empêcher
+le serveur de répondre au diagnostic. L'extension signale moteur arrêté,
+ancien moteur, ou moteur connecté au lieu d'une attente sans explication.
+
+Le manuel explique toutes les fonctions, les fichiers à modifier, les messages
+entre extension et moteur et les tests à exécuter après un changement.
+Les fichiers compilés dist ne doivent pas être édités directement.
+Les anciennes archives 1.0 du dépôt et l'ancien bureau Tauri sur le port 47832
+ne sont pas le moteur Python actuel sur le port 47833.
+
+Installation native Windows et qualité sur vos vidéos restent à vérifier.
+Les langues africaines nécessitent toujours leurs modèles facultatifs ; cette
+version ne supprime pas les contraintes RAM de leur conversion.

@@ -10,6 +10,7 @@
   root.innerHTML = `<style>:host{all:initial;position:fixed;bottom:18px;right:18px;z-index:2147483647}section{font:14px/1.4 'Segoe UI',sans-serif;color:#eef3ff;background:#152238;padding:14px;border:1px solid #6b82b9;border-radius:14px;box-shadow:0 8px 30px #0005;max-width:340px}p{margin:0 0 10px}button{font:inherit;color:white;background:#405dca;border:0;border-radius:7px;padding:8px;margin:3px;cursor:pointer}</style><section><p role="status" aria-live="polite">Polyglot · Traduction de la page</p><button id="original">Voir l’original / arrêter</button><button id="hide">Masquer</button></section>`;
   const status = root.querySelector("p")!;
   function show(text: string) { host.style.display = ""; if (!host.isConnected) document.documentElement.append(host); status.textContent = text; }
+  /** Arrête la traduction et restaure les nœuds originaux encore présents et non modifiés par le site. */
   function restore() {
     epoch++; running = false;
     for (const [node, value] of records) if (node.isConnected && node.data === value.translated) node.data = value.original;

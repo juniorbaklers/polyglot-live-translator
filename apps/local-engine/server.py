@@ -20,6 +20,7 @@ PORT = 47833  # Distinct du serveur Windows historique utilisant une API payante
 ENGINE_ID = "polyglot-local-free-v12"
 EXTENSION_ORIGIN = re.compile(r"chrome-extension://[a-p]{32}")
 MAX_AUDIO_BYTES = 2_000_000
+VERSION = "1.25.0"
 
 
 class LocalService:
@@ -30,6 +31,7 @@ class LocalService:
         self.voice = NeuralVoice(Path(__file__).resolve().parent / "models" / "voices")
 
     async def handle(self, socket):
+        """Gère une connexion WebSocket : diagnostic, association locale, file ordonnée de commandes et libération de la session."""
         token = None
         capturing = False
         source, target = "auto", "fr"
@@ -52,9 +54,22 @@ class LocalService:
             except ConnectionClosed:
                 closing = True
         async def process_message(message, received_at):
+            """Valide et exécute un message du protocole local ; transforme les erreurs en réponses explicites."""
             nonlocal token, capturing, source, target, input_mode, captions
             try:
                 kind = message.get("type")
+                if kind == "health.request":
+                    # Sonde en lecture seule : aucune association exclusive,
+                    # aucun chargement de modèle et aucune transcription.
+                    origin = socket.request.headers.get("Origin", "")
+                    if not EXTENSION_ORIGIN.fullmatch(origin):
+                        raise ValueError("Diagnostic réservé aux clients locaux compatibles")
+                    await send({"type": "health.result", "engine": ENGINE_ID,
+                                "version": VERSION, "ready": True,
+                                "busy": self.active_connection is not None,
+                                "audioReady": getattr(self.engine, "model", None) is not None,
+                                "languages": sorted(getattr(self.engine, "languages", {}).keys())})
+                    return
                 if kind == "pair.request":
                     origin = socket.request.headers.get("Origin", "")
                     extension_id = message.get("extensionId")
@@ -84,6 +99,9 @@ class LocalService:
                         raise ValueError("Dioula, baoulé et wolof en langue source : choisissez Sous-titres accessibles du lecteur. Reconnaissance audio non disponible.")
                     if hasattr(self.engine, "require_languages"):
                         self.engine.require_languages(source, target)
+                    if input_mode == "audio" and hasattr(self.engine, "ensure_audio_ready"):
+                        await send({"type": "state", "state": "loading", "detail": "Chargement du modèle audio local…"})
+                        await asyncio.to_thread(self.engine.ensure_audio_ready)
                     translate_drafts = options.get("translateDrafts", True)
                     if not isinstance(translate_drafts, bool):
                         raise ValueError("Mode de lecture invalide")
@@ -108,6 +126,7 @@ class LocalService:
                         return
                     epoch = voice_epoch
                     async def synthesize():
+                        """Génère un WAV local avec Piper et la voix installée ; signale une voix absente au lieu de l’inventer."""
                         try:
                             audio = await asyncio.to_thread(self.voice.synthesize, message.get("text"), message.get("language"))
                             reply = {"type": "voice.result", "id": request_id, "audio": audio}
@@ -210,6 +229,7 @@ class LocalService:
 
         async def engine_worker():
             # Un seul propriétaire de l'état ASR/traduction : ordre conservé.
+            """Traite une commande de moteur à la fois afin de préserver l’ordre des textes et l’état de reconnaissance."""
             while True:
                 entry = await commands.get()
                 try:
@@ -227,7 +247,7 @@ class LocalService:
                     if not isinstance(message, dict):
                         raise ValueError("Message invalide")
                     kind = message.get("type")
-                    if kind == "pair.request":
+                    if kind in {"pair.request", "health.request"}:
                         if token is not None:
                             raise ValueError("Connexion déjà associée")
                         await process_message(message, time.perf_counter())
@@ -244,6 +264,10 @@ class LocalService:
                     await commands.put((message, time.perf_counter()))
                 except (ValueError, TypeError, binascii.Error) as error:
                     await send({"type": "error", "message": str(error)})
+        except ConnectionClosed:
+            # Fermer un panneau ou une sonde de diagnostic est normal.
+            # Le bloc finally attend tout travail accepté avant de libérer l'état.
+            pass
         finally:
             closing = True
             voice_epoch += 1
@@ -256,6 +280,7 @@ class LocalService:
 
 
 async def serve_local():
+    """Initialise le moteur léger et ouvre le serveur WebSocket uniquement sur 127.0.0.1:47833."""
     from websockets.asyncio.server import serve
     from offline_guard import enable
     enable()

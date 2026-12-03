@@ -3,8 +3,11 @@ let connection: WebSocket | undefined;
 let token = "";
 let owner: number | undefined;
 let sequence = 0;
+/** Identifiant de l'onglet réellement connecté, pour purger un état périmé. */
+export function pageOwner() { return owner; }
 let idle: ReturnType<typeof setTimeout> | undefined;
 let pending: {resolve: (value: any) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout>; match: (value: any) => boolean} | undefined;
+/** Ferme la session de page, rejette les requêtes restantes et informe le service worker. */
 function closePage() {
   clearTimeout(idle);
   const tabId = owner;
@@ -13,6 +16,7 @@ function closePage() {
   current?.close();
   if (tabId !== undefined) chrome.runtime.sendMessage({type: "page.closed", tabId}).catch(() => undefined);
 }
+/** Envoie une requête de page et attend uniquement sa réponse corrélée, avec délai limite. */
 function exchange(message: object, match: (value: any) => boolean): Promise<any> {
   if (pending || connection?.readyState !== WebSocket.OPEN) return Promise.reject(new Error("Moteur de page indisponible"));
   clearTimeout(idle);
@@ -21,6 +25,7 @@ function exchange(message: object, match: (value: any) => boolean): Promise<any>
     connection!.send(JSON.stringify({...message, token}));
   });
 }
+/** Associe le client au moteur compatible puis ouvre une session de traduction de page. */
 async function startPage(tabId: number, settings: Record<string, unknown>) {
   if (connection) throw new Error("Une traduction de page est déjà en cours");
   owner = tabId;

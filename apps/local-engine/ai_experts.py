@@ -16,6 +16,7 @@ EXPERTS = {
 
 def local_request(path, payload=None, timeout=8):
     # http.client ignore les proxys et ne suit pas de redirections externes.
+    """Effectue une requête HTTP bornée vers Ollama sur localhost uniquement."""
     connection = http.client.HTTPConnection("127.0.0.1", 11434, timeout=timeout)
     try:
         connection.request("GET" if payload is None else "POST", path,
@@ -36,6 +37,7 @@ def local_request(path, payload=None, timeout=8):
 def choose_installed_model(models, available):
     # Budget prudent basé sur la RAM disponible ; Ollama gère CPU/GPU.
     # La taille du fichier ne garantit pas la consommation réelle : timeout + repli.
+    """Choisit un modèle Ollama déjà présent et adapté à la mémoire disponible, sans téléchargement."""
     budget = min(4 * GIB, (available or 2 * GIB) // 3)
     candidates = [item for item in models if isinstance(item, dict) and isinstance(item.get("name"), str)
                   and not item["name"].endswith((":cloud", "-cloud"))
@@ -53,6 +55,7 @@ class LocalExpert:
         self.warning = None
 
     def translate(self, text, source, target, domain, terms, history):
+        """Applique l’expert Ollama au texte avec domaine, glossaire et contexte ; refuse les sorties invalides et retourne None pour le repli classique."""
         if self.disabled:
             return None
         deadline = time.monotonic() + 8

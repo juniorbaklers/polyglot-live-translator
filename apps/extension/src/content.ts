@@ -1,8 +1,8 @@
 import { generateStudyAid, normalizeAnswer } from "./study";
 (() => {
 const scope = globalThis as typeof globalThis & { __polyglotContentVersion?: string };
-if (scope.__polyglotContentVersion === "1.24.0") return;
-scope.__polyglotContentVersion = "1.24.0";
+if (scope.__polyglotContentVersion === "1.25.0") return;
+scope.__polyglotContentVersion = "1.25.0";
 // Fenêtre de transcription isolée des styles de la page vidéo.
 const ID = "polyglot-live-subtitles";
 let panel: HTMLElement | null = null;
@@ -26,6 +26,7 @@ let stopCaptions: (() => void) | undefined;
 let archiveWrites = Promise.resolve();
 let archiveScheduled = false;
 let pendingArchive: Record<string, unknown> | undefined;
+/** Sauvegarde les seuls passages finaux et les retouches dans la dernière session locale, avec écritures regroupées. */
 function saveArchive() {
   const rows = transcriptHistory.filter(item => item.final).map(item => ({...item}));
   if (!rows.length) return;
@@ -42,6 +43,7 @@ function saveArchive() {
   });
 }
 
+/** Construit la fenêtre de sous-titres dans un shadow DOM et installe ses commandes. */
 function ensureOverlay() {
   if (panel?.isConnected) return panel;
   panel = document.createElement("div");
@@ -216,6 +218,7 @@ function ensureOverlay() {
   return panel;
 }
 
+/** Borne la taille de la fenêtre à l’espace disponible et mémorise le choix. */
 function applyOverlaySize(requestedWidth: number, requestedHeight: number) {
   if (!panel || !root) return;
   const maxWidth = Math.max(1, window.innerWidth - 16);
@@ -237,10 +240,13 @@ function applyOverlaySize(requestedWidth: number, requestedHeight: number) {
   root.querySelector<HTMLButtonElement>('[data-size=larger]')!.disabled = width >= maxWidth && height >= maxHeight;
 }
 
+/** Affiche un avis dans la fenêtre de traduction sans interpréter de HTML. */
 function setNotice(text: string) { if (root) root.querySelector<HTMLElement>('.notice')!.textContent = text; }
 
+/** Retourne les lignes visibles selon le choix entre lecture finale et progressive. */
 function displayedHistory() { return finalOnly ? transcriptHistory.filter(item => item.final) : transcriptHistory; }
 
+/** Met à jour les lignes de l’historique en préservant défilement et correction ouverte. */
 function renderHistory() {
   if (!root) return;
   const log = root.querySelector<HTMLElement>('.transcript')!;
@@ -305,6 +311,7 @@ function renderHistory() {
   renderDocument();
 }
 
+/** Actualise les commandes de pagination et de retour à la lecture en direct. */
 function updateHistoryControls() {
   if (!root) return;
   const history = displayedHistory();
@@ -317,6 +324,7 @@ function updateHistoryControls() {
   root.querySelector('[data-history-status]')!.textContent = historyEnd === null ? 'Suivi en direct' : `Relecture · lignes ${Math.max(1, end - 149)} à ${end}`;
 }
 
+/** Permet de déplacer la fenêtre depuis sa poignée sans bloquer les contrôles internes. */
 function makeDraggable(element: HTMLElement, handle: HTMLElement) {
   let pointerId: number | null = null, offsetX = 0, offsetY = 0;
   handle.addEventListener('pointerdown', (event) => {
@@ -335,7 +343,7 @@ function makeDraggable(element: HTMLElement, handle: HTMLElement) {
 }
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-  if (message.type === "overlay.ping") { sendResponse({ok: true, version: "1.24.0"}); return; }
+  if (message.type === "overlay.ping") { sendResponse({ok: true, version: "1.25.0"}); return; }
   if (message.type === "overlay.reveal") {
     sessionActive = message.active === true;
     hiddenByUser = false; ensureOverlay(); panel!.style.display = "block";
@@ -406,6 +414,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   }
 });
 
+/** Affiche le texte source et marque les mots de reconnaissance incertains. */
 function renderOriginal(element: HTMLElement, item: TranscriptRow) {
   const uncertain = new Set((item.uncertainWords ?? []).map(word => word.toLocaleLowerCase().replace(/[^\p{L}\p{N}]/gu, '')));
   item.original.split(/(\s+)/).forEach(token => {
@@ -414,6 +423,7 @@ function renderOriginal(element: HTMLElement, item: TranscriptRow) {
     else element.append(document.createTextNode(token));
   });
 }
+/** Ouvre l’éditeur d’une phrase finale et permet de mémoriser une correction locale. */
 function openCorrection(row: HTMLElement, item: TranscriptRow) {
   if (row.querySelector('.editor')) return;
   const editor = document.createElement('div'); editor.className = 'editor';
@@ -437,15 +447,18 @@ function openCorrection(row: HTMLElement, item: TranscriptRow) {
   };
   editor.append(labelOriginal, original, labelTranslation, translation, note, save, cancel); row.append(editor);
 }
+/** Convertit un nombre de secondes en horodatage SRT avec millisecondes. */
 function srtTime(seconds: number) {
   const ms = Math.max(0, Math.round(seconds * 1000));
   return `${String(Math.floor(ms / 3600000)).padStart(2,'0')}:${String(Math.floor(ms / 60000) % 60).padStart(2,'0')}:${String(Math.floor(ms / 1000) % 60).padStart(2,'0')},${String(ms % 1000).padStart(3,'0')}`;
 }
+/** Efface les résumés et questions après une modification du texte utilisé. */
 function clearStudy() {
   studyExportText = '';
   root?.querySelector('.study-result')?.replaceChildren();
   const button = root?.querySelector<HTMLButtonElement>('[data-study-export]'); if (button) button.hidden = true;
 }
+/** Prépare le texte relu et calcule les outils d’étude extractifs locaux. */
 function buildStudy(kind: string) {
   clearStudy();
   if (sessionActive) { setDocumentNotice('Arrêtez la traduction et relisez le document avant de créer une fiche.'); return; }
@@ -478,6 +491,7 @@ function buildStudy(kind: string) {
   root!.querySelector<HTMLButtonElement>('[data-study-export]')!.hidden = false;
   setDocumentNotice('Fiche créée localement à partir du texte choisi. Vérifiez-la avec la vidéo.');
 }
+/** Affiche le document complet et les retouches de la session. */
 function renderDocument() {
   if (!root) return;
   const rows = transcriptHistory.filter(item => item.final);
@@ -493,11 +507,13 @@ function renderDocument() {
     ? 'Texte finalisé disponible pendant la lecture. Arrêtez la traduction pour relire et retoucher le document complet.'
     : 'Relisez et corrigez les deux textes avant l’export TXT. Les erreurs ne sont pas corrigées automatiquement. Retouches conservées dans cette page uniquement.';
 }
+/** Crée un téléchargement local de texte puis libère son URL temporaire. */
 function downloadText(text: string, extension: string, label: string) {
   const url = URL.createObjectURL(new Blob([text], {type: 'text/plain;charset=utf-8'}));
   const link = document.createElement('a'); link.href = url; link.download = `Polyglot-${label}-${new Date().toISOString().replace(/[:.]/g,'-')}.${extension}`; link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+/** Exporte le document relu dans le format choisi. */
 function exportDocument() {
   const format = root!.querySelector<HTMLSelectElement>('#document-format')!.value;
   if (format === 'srt') { exportTranscript('srt'); return; }
@@ -509,10 +525,12 @@ function exportDocument() {
   downloadText(text, 'txt', format);
   setDocumentNotice('Transcription complète exportée en TXT, avec vos retouches.');
 }
+/** Affiche l’état d’une action sur le document complet. */
 function setDocumentNotice(text: string) {
   setNotice(text);
   if (root && !root.querySelector<HTMLElement>('.document')!.hidden) root.querySelector('[data-document-note]')!.textContent = text;
 }
+/** Exporte les phrases finalisées en TXT ou SRT avec leurs temps disponibles. */
 function exportTranscript(format: string) {
   const rows = transcriptHistory.filter(item => item.final);
   if (!rows.length) { setDocumentNotice('Aucune phrase finalisée à exporter.'); return; }
@@ -524,6 +542,7 @@ function exportTranscript(format: string) {
   setDocumentNotice(format === 'srt' ? 'SRT exporté avec les corrections par phrase. Les retouches du document complet concernent les TXT seulement. Audio : repères à ajuster pour la vidéo.' : 'Historique complet TXT exporté avec les corrections par phrase.');
 }
 let captionVideo: HTMLVideoElement | null = null;
+/** Cherche une piste textuelle accessible correspondant à la langue choisie. */
 function accessibleCaptions(source: string) {
   const videos = Array.from(document.querySelectorAll('video')).sort((a,b) => Number(a.paused) - Number(b.paused));
   for (const video of videos) {
@@ -535,6 +554,7 @@ function accessibleCaptions(source: string) {
   }
   return undefined;
 }
+/** Observe les sous-titres du lecteur et transmet les nouveaux passages sans capturer le microphone. */
 function startCaptions(source: string): {ok: boolean; error?: string} {
   stopCaptions?.();
   const selection = accessibleCaptions(source);

@@ -13,6 +13,7 @@ class CaptionBuffer:
         self.pending = None
 
     def result(self, final, bounded=False):
+        """Construit une mise à jour de sous-titre avec identifiant, révision, état final, langues et repères temporels."""
         item = self.pending
         item['revision'] += 1
         translated = ''
@@ -28,6 +29,7 @@ class CaptionBuffer:
                 "targetLanguage": item['target'], "uncertainWords": []}
 
     def finish(self):
+        """Finalise le dernier passage en attente lors de l’arrêt, sans inventer de texte absent."""
         if self.pending is None:
             return []
         result = self.result(True, bounded=True)
@@ -36,11 +38,13 @@ class CaptionBuffer:
 
     def flush_expired(self, position):
         # A playback clock, not a wall-clock timer: pausing must not split speech.
+        """Finalise une phrase de sous-titres après le délai de pause observé dans le lecteur vidéo."""
         if self.pending is None or position < self.pending["end"] + 0.75:
             return []
         return self.finish()
 
     def process(self, text, language, target, start, end):
+        """Assemble les révisions de sous-titres accessibles avec leurs temps et finalise les phrases aux frontières reconnues."""
         events = []
         previous = self.pending
         if self.last_cue:

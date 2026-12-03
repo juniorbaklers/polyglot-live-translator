@@ -13,12 +13,13 @@ ARCHIVE = Path(__file__).resolve().parents[1]
 
 
 def copy_distribution(source, destination):
+    """Copie les fichiers livrés en préservant modèles, environnements et vocabulaire personnalisé existants."""
     source, destination = Path(source), Path(destination)
     if not (source / 'extension/manifest.json').is_file() or not (source / 'moteur-local/server.py').is_file():
         raise ValueError('Décompressez toute l’archive avant de lancer l’installation.')
     if source.resolve() == destination.resolve():
         return  # interface déjà copiée dans l'installation ; aucune recopie
-    for folder in ('moteur-local', 'extension'):
+    for folder in ('moteur-local', 'extension', 'documentation'):
         for item in (source / folder).rglob('*'):
             if not item.is_file() or item.is_symlink():
                 continue
@@ -31,7 +32,8 @@ def copy_distribution(source, destination):
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(item, target.with_name(target.name + '.polyglot-new'))
             target.with_name(target.name + '.polyglot-new').replace(target)
-    for relative in ('INSTALLER_POLYGLOT.vbs', 'installation/windows_installer.py'):
+    for relative in ('INSTALLER_POLYGLOT.vbs', 'DEMARRER_POLYGLOT.vbs', 'REDEMARRER_POLYGLOT.vbs',
+                     'DIAGNOSTIC_POLYGLOT.vbs', 'installation/windows_installer.py', 'INSTALLATION.txt'):
         item = source / relative
         if item.is_file():
             target = destination / relative
@@ -41,6 +43,7 @@ def copy_distribution(source, destination):
 
 @contextmanager
 def installation_lock(folder):
+    """Verrouille le dossier moteur pendant sa mise à jour pour éviter d’écraser un moteur actif."""
     folder.mkdir(parents=True, exist_ok=True)
     with open(folder / '.moteur-lock', 'a+b') as handle:
         if os.fstat(handle.fileno()).st_size == 0:
@@ -58,6 +61,7 @@ def installation_lock(folder):
 
 
 def run_logged(args, cwd, log, env=None):
+    """Exécute une commande d’installation et transmet sa sortie au journal de l’interface ; lève une erreur en cas d’échec."""
     with subprocess.Popen(args, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                           text=True, encoding='utf-8', errors='replace', creationflags=0x08000000) as process:
         for line in process.stdout:
@@ -67,6 +71,7 @@ def run_logged(args, cwd, log, env=None):
 
 
 def stop_installed_engine(destination):
+    """Arrête uniquement les processus launcher.py/server.py appartenant au dossier choisi."""
     if sys.platform != 'win32':
         raise RuntimeError('Commande Windows uniquement.')
     root = Path(destination).expanduser().resolve()
@@ -91,6 +96,7 @@ Write-Output ('Moteurs du dossier arretes : '+@($targets).Count)
 
 
 def install(destination, startup, log):
+    """Installe ou met à jour le dossier choisi, vérifie bibliothèques et modèles, crée les raccourcis puis demande le démarrage."""
     if sys.platform != 'win32':
         raise RuntimeError('Cet installateur concerne Windows.')
     if sys.version_info[:2] != (3, 11) or sys.maxsize <= 2 ** 32:
@@ -109,7 +115,7 @@ def install(destination, startup, log):
         copy_distribution(ARCHIVE, destination)
         # Mise à jour : conserver l'environnement normal existant. Installation
         # neuve : profil léger, sans importer PyTorch/spaCy dans le moteur.
-        light = not (engine / '.venv/Scripts/python.exe').exists()
+        light = (engine / '.venv-leger/Scripts/python.exe').is_file() or not (engine / '.venv/Scripts/python.exe').is_file()
         environment = engine / ('.venv-leger' if light else '.venv')
         python = environment / 'Scripts/python.exe'
         if not python.is_file():
@@ -129,7 +135,13 @@ def install(destination, startup, log):
                         'requirements-leger.txt' if light else 'requirements.txt'], engine, log, env)
             if light:
                 run_logged([str(python), '-m', 'pip', 'install', '--no-cache-dir', '--no-deps', 'argostranslate==1.11.0'], engine, log, env)
-        if not (engine / 'installation-ok.txt').is_file():
+        models_check = subprocess.run([str(python), '-c',
+            'from local_translate import get_installed_languages; from languages import BASE_PAIRS; from resources import installed_model; from pathlib import Path; '
+            'languages={item.code:item for item in get_installed_languages()}; '
+            'assert all(a in languages and b in languages and languages[a].get_translation(languages[b]) is not None for a,b in BASE_PAIRS); '
+            'assert installed_model(Path("models"),"tiny") or installed_model(Path("models"),"base") or installed_model(Path("models"),"small")'],
+            cwd=engine, env=env, capture_output=True, creationflags=0x08000000)
+        if models_check.returncode:
             log('Installation initiale des modèles. Internet et espace disque sont nécessaires ; cela peut prendre plusieurs minutes.')
             run_logged([str(python), 'install_models.py'], engine, log, env)
         else:
@@ -156,7 +168,7 @@ def install(destination, startup, log):
 def main():
     import tkinter as tk
     from tkinter import filedialog, messagebox, ttk
-    window = tk.Tk(); window.title('Installer Polyglot Live'); window.geometry('690x640'); window.minsize(620, 600)
+    window = tk.Tk(); window.title('Installer Polyglot Live'); window.geometry('690x740'); window.minsize(620, 600)
     frame = ttk.Frame(window, padding=18); frame.pack(fill='both', expand=True)
     ttk.Label(frame, text='Polyglot Live — installation et mise à jour', font=('Segoe UI', 16, 'bold')).pack(anchor='w')
     ttk.Label(frame, text='Déjà installé ? Choisissez le dossier qui contient moteur-local et extension.\n'
@@ -174,7 +186,7 @@ def main():
     ttk.Button(frame, text='Choisir le dossier…', command=lambda: choose()).pack(anchor='w', pady=5)
     automatic = tk.BooleanVar(value=True)
     ttk.Checkbutton(frame, text='Démarrer le moteur automatiquement à l’ouverture de Windows', variable=automatic).pack(anchor='w', pady=5)
-    text = tk.Text(frame, height=8, wrap='word', state='disabled'); text.pack(fill='both', expand=True, pady=8)
+    text = tk.Text(frame, height=6, wrap='word', state='disabled'); text.pack(fill='both', expand=True, pady=8)
     def log(value):
         def append():
             text.configure(state='normal'); text.insert('end', value + '\n'); text.see('end'); text.configure(state='disabled')
@@ -190,6 +202,23 @@ def main():
         try: log(stop_installed_engine(path.get()))
         except Exception as error: messagebox.showerror('Arrêt du moteur', str(error))
     ttk.Button(frame, text='Arrêter le moteur du dossier choisi', command=stop_engine).pack(anchor='w', pady=3)
+    def maintain(action):
+        if busy: return
+        root = Path(path.get()).expanduser().resolve()
+        if root.name == 'moteur-local': root = root.parent
+        engine = root / 'moteur-local'
+        try:
+            if action == 'restart' and not messagebox.askyesno('Redémarrer Polyglot', 'Arrêtez la traduction et exportez votre transcription avant de continuer. Redémarrer le moteur de ce dossier ?'): return
+            sys.path.insert(0, str(engine))
+            from runtime_tools import select_runtime
+            python, _ = select_runtime(engine)
+            subprocess.Popen([str(python), str(engine / 'runtime_tools.py'), action], cwd=engine, creationflags=0x08000000)
+        except Exception as error:
+            messagebox.showerror('Maintenance Polyglot', str(error))
+    maintenance = ttk.Frame(frame); maintenance.pack(fill='x')
+    ttk.Button(maintenance, text='Démarrer', command=lambda: maintain('start')).pack(side='left', padx=3)
+    ttk.Button(maintenance, text='Redémarrer', command=lambda: maintain('restart')).pack(side='left', padx=3)
+    ttk.Button(maintenance, text='Diagnostic', command=lambda: maintain('diagnose')).pack(side='left', padx=3)
     def start():
         nonlocal busy
         if busy: return

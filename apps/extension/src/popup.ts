@@ -23,7 +23,21 @@ const newKeys = ["translationEngine", "expert", "aiModel", "expertPrompt", "voic
 const preferenceKeys = ["inputMode", "domain", "glossary", "corrections", "muteOriginal", "recognitionQuality", ...newKeys];
 let capturing = false;
 let captureTabId: number | undefined;
+const connectionState = document.querySelector<HTMLDivElement>("#connection-state")!;
+const connectionButton = document.querySelector<HTMLButtonElement>("#check-connection")!;
+async function checkConnection() {
+  connectionButton.disabled = true;
+  connectionState.textContent = "Vérification du moteur local…";
+  try {
+    const result = await chrome.runtime.sendMessage({type: "engine.diagnose"});
+    connectionState.textContent = result?.message ?? "Diagnostic indisponible. Rechargez l’extension.";
+    connectionState.classList.toggle("error", !result?.ok);
+  } catch { connectionState.textContent = "Rechargez l’extension puis réessayez. Si le moteur est arrêté, ouvrez DEMARRER_POLYGLOT.vbs."; }
+  finally { connectionButton.disabled = false; }
+}
+connectionButton.onclick = checkConnection;
 
+/** Aligne les boutons et champs de préférences sur l’état réel de la capture. */
 function updateButton() {
   capture.textContent = capturing ? "Arrêter la traduction" : "Démarrer la traduction";
   capture.classList.toggle("stop", capturing);
@@ -37,6 +51,7 @@ function updateButton() {
 }
 
 capture.disabled = output.disabled = reveal.disabled = true;
+/** Recharge les réglages et l’état de session pour présenter un panneau cohérent à sa réouverture. */
 async function restore() {
   const settings = await chrome.storage.local.get(["sourceLanguage", "targetLanguage", "outputMode", ...preferenceKeys]);
   const { activeCapture, captureError } = await chrome.storage.session.get(["activeCapture", "captureError"]);
@@ -60,10 +75,11 @@ async function restore() {
   capturing = Boolean(activeCapture);
   captureTabId = activeCapture?.tabId;
   updateButton();
-  showState(capturing ? "Traduction active. Utilisez Afficher la fenêtre si elle est masquée." : captureError ?? "Moteur automatique activé ? Cliquez sur Démarrer. Sinon, lancez DEMARRER.cmd.", Boolean(captureError));
+  showState(capturing ? "Traduction active. Utilisez Afficher la fenêtre si elle est masquée." : captureError ?? "Moteur automatique activé ? Cliquez sur Démarrer. Sinon, ouvrez DEMARRER_POLYGLOT.vbs.", Boolean(captureError));
 }
 restore().catch((error) => { state.textContent = String(error); }).finally(() => {
   capture.disabled = output.disabled = reveal.disabled = false;
+  void checkConnection();
 });
 
 chrome.storage.onChanged.addListener((changes, area) => {
@@ -120,6 +136,7 @@ capture.addEventListener("click", async () => {
   finally { capture.disabled = false; }
 });
 
+/** Affiche la liste des corrections personnelles enregistrées et leur nombre. */
 function renderCorrections(items: {original: string; translation: string; source: string; target: string}[]) {
   document.querySelector("#correction-count")!.textContent = `Corrections locales (${items.length}/100)`;
   const list = document.querySelector("#correction-list")!; list.replaceChildren();
@@ -139,6 +156,7 @@ document.querySelector<HTMLButtonElement>("#clear-corrections")!.onclick = async
 
 inputMode.addEventListener("change", updateButton);
 
+/** Affiche un message lisible et son état erreur dans le panneau de l’extension. */
 function showState(text: string, error = false) { state.textContent = text; state.classList.toggle("error", error); }
 reveal.addEventListener("click", async () => {
   reveal.disabled = true;
@@ -154,6 +172,7 @@ reveal.addEventListener("click", async () => {
   finally { reveal.disabled = false; }
 });
 
+/** Valide les données JSON du glossaire avant import, ajout, export ou enregistrement. */
 function parsedTerms() {
   const value = JSON.parse(terminology.value || '{"version":1,"entries":[]}');
   if (value?.version !== 1 || !Array.isArray(value.entries) || value.entries.length > 500) throw new Error("Glossaire : version 1, entries, 500 termes maximum.");
@@ -168,6 +187,7 @@ function parsedTerms() {
   }
   return value;
 }
+/** Construit les options avancées et refuse les alias Ollama cloud dans ce mode local. */
 function advancedSettings() {
   if (aiModel.value.trim().endsWith(":cloud")) throw new Error("Choisissez un modèle local, pas un modèle cloud.");
   return {translationEngine: translationEngine.value, expert: expert.value, aiModel: aiModel.value.trim(), expertPrompt: expertPrompt.value.trim(), voiceEngine: voiceEngine.value, voiceRate: Number(voiceRate.value), terminology: parsedTerms()};
@@ -194,6 +214,7 @@ document.querySelector<HTMLButtonElement>("#export-terms")!.onclick = () => {
   } catch (error) { showState(String(error), true); }
 };
 
+/** Actualise le nombre de termes ou signale un glossaire invalide. */
 function refreshTermCount() {
   try { document.querySelector("#term-count")!.textContent = `${parsedTerms().entries.length} termes enregistrés dans l’éditeur. Cliquez sur Enregistrer les réglages.`; }
   catch { document.querySelector("#term-count")!.textContent = "Glossaire à vérifier."; }

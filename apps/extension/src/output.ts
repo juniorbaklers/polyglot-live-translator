@@ -1,5 +1,6 @@
 export type OutputMode = "subtitles" | "voice" | "both";
 
+/** Normalise le choix de sortie et conserve les sous-titres pour les anciennes valeurs inconnues. */
 export function outputMode(value: unknown): OutputMode {
   return value === "voice" || value === "both" ? value : "subtitles";
 }
@@ -11,6 +12,7 @@ let speechTimer: ReturnType<typeof setTimeout> | undefined;
 let spokenIds = new Set<string>();
 let warnedPiper = false;
 let piperUnavailable = false;
+/** Interrompt la lecture vocale en cours et invalide les anciennes demandes. */
 export function stopSpeech() {
   voiceGeneration++; chrome.tts.stop(); clearTimeout(speechTimer);
   speechBusy = false; speechQueue = []; spokenIds.clear(); warnedPiper = false; piperUnavailable = false;
@@ -20,6 +22,7 @@ export interface VoiceSettings { engine?: string; rate?: number; }
 
 // La voix est jouée par l'extension, en dehors de l'onglet capturé.
 export interface SubtitleUpdate { id?: string; revision?: number; final?: boolean; bounded?: boolean; start?: number; end?: number; timing?: string; origin?: string; uncertainWords?: string[]; sourceLanguage?: string; targetLanguage?: string; }
+/** Livre une mise à jour de sous-titre et lit uniquement les passages finaux selon le mode choisi. */
 export function deliverTranslation(tabId: number, mode: OutputMode, language: string, original: string, translation: string, update?: SubtitleUpdate, allowSpeech = true, settings: VoiceSettings = {}) {
   const displayed = chrome.tabs.sendMessage(tabId, mode === "voice"
     ? { type: "overlay.hide", original, translation, ...update }

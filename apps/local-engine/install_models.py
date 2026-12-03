@@ -6,6 +6,7 @@ ROOT = Path(__file__).resolve().parent
 
 
 def install_translation_models(packages):
+    """Télécharge uniquement les paires Argos manquantes et conserve les paquets déjà installés."""
     packages.update_package_index()
     available = packages.get_available_packages()
     installed = {(p.from_code, p.to_code) for p in packages.get_installed_packages()}
