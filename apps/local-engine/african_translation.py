@@ -17,6 +17,7 @@ MODEL_IDS = {"nllb": "facebook/nllb-200-distilled-600M",
 
 
 def translation_route(source, target):
+    """Détermine les étapes Argos et NLLB, avec pivot français lorsque nécessaire pour le baoulé."""
     if source == target:
         return []
     if source == "bci":
@@ -34,6 +35,7 @@ class AfricanTranslator:
         self.tokenizer = None
 
     def require_pair(self, source, target):
+        """Vérifie les modèles africains requis par une route avant d’accepter la session."""
         for name, _, _ in translation_route("fr" if source == "auto" else source, target):
             if name == "argos":
                 continue
@@ -45,6 +47,7 @@ class AfricanTranslator:
                 raise ValueError("Modèle africain incompatible : relancez son installation.")
 
     def load(self, name):
+        """Charge un modèle africain CTranslate2 local après le contrôle de mémoire disponible."""
         if self.loaded_name == name:
             return
         # Un seul modèle en mémoire, même pour une traduction via deux modèles.
@@ -65,6 +68,7 @@ class AfricanTranslator:
         self.loaded_name = name
 
     def direct(self, text, name, source, target):
+        """Tokenise un passage, traduit avec le modèle africain indiqué et décode sa sortie dans la langue cible."""
         self.load(name)
         for code in (source, target):
             if self.tokenizer.token_to_id(TOKENS[code]) is None:
@@ -92,6 +96,7 @@ class AfricanTranslator:
         return value
 
     def translate(self, text, source, target, classic):
+        """Exécute la route de traduction africaine complète, avec le traducteur classique fourni pour les étapes Argos."""
         self.require_pair(source, target)
         for name, a, b in translation_route(source, target):
             text = classic(text, a, b) if name == "argos" else self.direct(text, name, a, b)

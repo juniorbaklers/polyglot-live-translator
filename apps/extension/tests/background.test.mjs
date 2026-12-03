@@ -64,7 +64,7 @@ test('réafficher injecte le contenu absent et garde la session avec une fenêtr
  chrome.tabs.get=async()=>({id:7,url:'https://video.example'});
  chrome.tabs.update=async()=>({});
  chrome.scripting={executeScript:async options=>{assert.deepEqual(options.files,['content.js']);injected=true;}};
- chrome.tabs.sendMessage=async(tab,message)=>{calls.push(message);if(message.type==='overlay.ping'){if(!injected)throw new Error('Receiving end does not exist');return{ok:true,version:'1.24.0'};}return{ok:true};};
+ chrome.tabs.sendMessage=async(tab,message)=>{calls.push(message);if(message.type==='overlay.ping'){if(!injected)throw new Error('Receiving end does not exist');return{ok:true,version:'1.25.0'};}return{ok:true};};
  const result=await request({type:'overlay.reveal',tabId:7});
  assert.equal(result.ok,true);assert.equal(injected,true);assert.equal(local.outputMode,'both');assert.equal(state.activeCapture.outputMode,'both');
  assert.equal(calls.at(-1).type,'overlay.reveal');assert.equal(calls.at(-1).active,true);
@@ -93,7 +93,7 @@ test('mode automatique choisit une piste accessible et sinon capture le son',asy
  chrome.tabs.get=async()=>({url:'https://video.example'});
  chrome.tabs.sendMessage=async(_,message)=>{
   calls.push(message);
-  if(message.type==='overlay.ping')return{ok:true,version:'1.24.0'};
+  if(message.type==='overlay.ping')return{ok:true,version:'1.25.0'};
   if(message.type==='captions.probe')return{ok:hasCaptions};
   return{ok:true};
  };
@@ -142,4 +142,18 @@ test('en capture audio, la coupure passe par le gain hors écran sans couper le 
  assert.deepEqual(sent.at(-1),{type:'offscreen.audio',target:'offscreen',muteOriginal:true});
  await request({type:'output.change',outputMode:'subtitles'});assert.equal(sent.at(-1).muteOriginal,false);
  delete state.activeCapture;
+});
+
+test('diagnostic purge une session périmée après perte du document hors écran',async()=>{
+ const oldRuntime=chrome.runtime.sendMessage;
+ chrome.runtime.getURL=path=>'chrome-extension://test/'+path;
+ chrome.runtime.getContexts=(_,callback)=>callback([{}]);
+ state.activeCapture={tabId:7,outputMode:'subtitles',targetLanguage:'fr'};state.pageTabId=7;
+ chrome.runtime.sendMessage=async message=>{
+  assert.equal(message.type,'offscreen.diagnose');
+  return{ok:false,message:'Moteur arrêté',captureActive:false};
+ };
+ const result=await request({type:'engine.diagnose'});
+ assert.equal(result.message,'Moteur arrêté');assert.equal(state.activeCapture,undefined);assert.equal(state.pageTabId,undefined);
+ chrome.runtime.sendMessage=oldRuntime;
 });

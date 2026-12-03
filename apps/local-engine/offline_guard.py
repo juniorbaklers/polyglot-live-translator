@@ -4,12 +4,14 @@ import socket
 
 
 def is_local(host):
+    """Vérifie qu’un hôte correspond à localhost ou à une adresse IP de boucle locale."""
     if host == "localhost": return True
     try: return ipaddress.ip_address(host).is_loopback
     except ValueError: return False
 
 
 def enable():
+    """Installe les garde-fous réseau Python pour refuser les connexions sortantes hors de l’ordinateur."""
     original_connect = socket.socket.connect
     original_connect_ex = socket.socket.connect_ex
     original_getaddrinfo = socket.getaddrinfo

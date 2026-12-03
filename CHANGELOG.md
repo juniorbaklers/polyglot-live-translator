@@ -1,3 +1,14 @@
+# 1.25.0 — réparation de connexion et documentation
+
+- Diagnostic WebSocket sans capturer de son ni réserver une session.
+- Modèle audio chargé à la demande ; modèles classiques vérifiés pour la paire demandée.
+- Adaptateur léger par défaut et lancement cohérent entre environnements installés.
+- Démarrer / Redémarrer / Diagnostic accessibles sans CMD, erreurs de lancement visibles.
+- Contrôle des modèles réellement présents lors d’une réparation.
+- Nettoyage des états d’extension périmés après perte du document hors écran.
+- Manuel en huit chapitres, référence du code et HTML autonome distribués avec le paquet.
+- Parcours Tauri historique distingué clairement du moteur actuel.
+
 # Journal des versions
 
 ## 1.0.0

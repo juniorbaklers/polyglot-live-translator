@@ -9,6 +9,7 @@ from pathlib import Path
 
 
 def word_error_rate(reference, actual):
+    """Calcule le taux d’erreur de mots d’une transcription contre une référence humaine."""
     expected = re.findall(r"\w+", reference.casefold())
     observed = re.findall(r"\w+", actual.casefold())
     if not expected:

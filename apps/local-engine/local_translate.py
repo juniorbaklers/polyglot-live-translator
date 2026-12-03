@@ -25,6 +25,7 @@ class DirectTranslation:
         return self.hypotheses(text, 1)[0].value
 
     def hypotheses(self, text, num_hypotheses=1):
+        """Produit les hypothèses de traduction locale et leurs scores en respectant le contrat attendu par le moteur."""
         if self.translator is None:
             self.translator = self.translator_factory(
                 str(self.pkg.package_path / 'model'), device='cpu',
@@ -58,6 +59,7 @@ class DirectTranslation:
 class IdentityTranslation:
     def translate(self, text): return text
     def hypotheses(self, text, num_hypotheses=1):
+        """Produit les hypothèses de traduction locale et leurs scores en respectant le contrat attendu par le moteur."""
         return [Hypothesis(text) for _ in range(num_hypotheses)]
 
 
@@ -65,6 +67,7 @@ class PivotTranslation:
     def __init__(self, route): self.route = route
     def translate(self, text): return self.hypotheses(text, 1)[0].value
     def hypotheses(self, text, num_hypotheses=1):
+        """Produit les hypothèses de traduction locale et leurs scores en respectant le contrat attendu par le moteur."""
         if num_hypotheses != 1:
             raise ValueError('Le moteur léger utilise une seule hypothèse pour les langues pivot.')
         score = 0.0
@@ -81,6 +84,7 @@ class Language:
         self.routes = {}
 
     def get_translation(self, target):
+        """Retourne une traduction directe, identité ou une route par langues pivots, sans charger les poids inutilement."""
         if target.code == self.code: return IdentityTranslation()
         if (self.code, target.code) in self.direct: return self.direct[self.code, target.code]
         if target.code in self.routes: return self.routes[target.code]
@@ -100,6 +104,7 @@ class Language:
 
 
 def get_installed_languages():
+    """Inventorie les paquets Argos installés et construit leurs routes CTranslate2 légères."""
     import ctranslate2
     from argostranslate import package, settings
     direct = {}

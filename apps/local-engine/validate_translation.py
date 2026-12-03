@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parent
 
 
 def write_report(report, output):
+    """Enregistre les résultats observés du test de traduction en JSON et HTML, avec échappement du texte et rappel de relecture humaine."""
     output = Path(output)
     output.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding='utf-8')
     rows = []
@@ -32,6 +33,7 @@ Relisez chaque traduction avec un locuteur compétent. Ce test porte sur le text
 
 
 async def validate(cases, url='ws://127.0.0.1:47833', engine='classic'):
+    """Teste de vrais échanges WebSocket texte avec le moteur lancé et relève traductions, avis et temps de réponse."""
     from websockets.asyncio.client import connect
     results = []
     async with connect(url, origin='chrome-extension://' + 'a' * 32, open_timeout=10) as socket:

@@ -1,11 +1,10 @@
-# Guide utilisateur
+# Guide utilisateur actuel
 
-1. Démarrer l'application Windows.
-2. Choisir le microphone, le son de l'ordinateur ou l'onglet du navigateur.
-3. Choisir les langues source et cible.
-4. Pour le navigateur, saisir dans l'extension le code affiché par l'application.
-5. Cliquer sur « Capturer le son de cet onglet ».
-6. Arrêter immédiatement depuis l'extension ou l'application.
-7. Retrouver la session dans « Transcriptions » et choisir un export.
+Le manuel de la version 1.25 remplace les anciennes instructions d’association par code.
 
-Pour une démonstration sans service en ligne, activer le mode démo.
+- [Installer et dépanner](manuel/01-INSTALLER-ET-DEPANNER.md)
+- [Toutes les fonctions et limites](manuel/02-FONCTIONS.md)
+- [Modifier le code](manuel/03-MODIFIER-LE-CODE.md)
+- [Manuel complet](manuel/00-LIRE-EN-PREMIER.md)
+
+Dans l’archive complète, ouvrez aussi `documentation/OUVRIR_LE_MANUEL.html`, utilisable hors ligne.

@@ -17,3 +17,6 @@ rapport-precision.json
 
 apps/local-engine/.association-code
 apps/local-engine/.moteur-lock
+
+apps/local-engine/.venv-*/
+apps/local-engine/diagnostic-polyglot.json

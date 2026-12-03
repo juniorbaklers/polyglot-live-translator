@@ -1,4 +1,6 @@
 import "./page_client.ts";
+import { diagnoseEngine } from "./connection.ts";
+import { pageOwner } from "./page_client.ts";
 // Capture réelle vers le moteur local gratuit uniquement.
 const LOCAL_WS_URL = "ws://127.0.0.1:47833";
 const FREE_ENGINE_ID = "polyglot-local-free-v12";
@@ -25,12 +27,14 @@ let voiceSequence = 0;
 let voiceAudio: HTMLAudioElement | null = null;
 let voiceUrl: string | null = null;
 const voiceReplies = new Map<number, {reply: (value: {ok: boolean; error?: string}) => void; timer: ReturnType<typeof setTimeout>; rate: number}>();
+/** Arrête le WAV Piper, libère son URL temporaire et termine les demandes vocales en attente. */
 function stopVoice() {
   voiceAudio?.pause(); voiceAudio = null;
   if (voiceUrl) URL.revokeObjectURL(voiceUrl); voiceUrl = null;
   for (const pendingVoice of voiceReplies.values()) { clearTimeout(pendingVoice.timer); pendingVoice.reply({ok: false, error: "Lecture annulée"}); }
   voiceReplies.clear();
 }
+/** Joue la réponse WAV locale et répond après lecture, erreur ou annulation. */
 function receiveVoice(response: {id: number; audio?: string; error?: string}) {
   const request = voiceReplies.get(response.id); if (!request) return;
   const finish = (error?: string) => {
@@ -54,6 +58,10 @@ function receiveVoice(response: {id: number; audio?: string; error?: string}) {
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (message.target !== "offscreen") return;
+  if (message.type === "offscreen.diagnose") {
+    diagnoseEngine().then(result => sendResponse({...result, captureActive: socket?.readyState === WebSocket.OPEN && Boolean(token), pageTabId: pageOwner()}));
+    return true;
+  }
   if (message.type === "offscreen.voice.stop") { stopVoice(); sendResponse({ok: true}); return; }
   if (message.type === "offscreen.voice") {
     if (stopping || !token || socket?.readyState !== WebSocket.OPEN) { sendResponse({ok: false, error: "Session vocale inactive"}); return; }
@@ -127,9 +135,9 @@ async function start(message: { streamId: string; tabId: number; settings: Recor
   const ws = new WebSocket(LOCAL_WS_URL);
   socket = ws;
   await new Promise<void>((resolve, reject) => {
-    const timeout = setTimeout(() => reject(new Error("Le moteur ne répond pas. Si le démarrage automatique est activé, attendez son chargement et réessayez. Sinon, lancez DEMARRER.cmd.")), 15000);
+    const timeout = setTimeout(() => reject(new Error("Le moteur n’a pas confirmé le démarrage. Ouvrez DIAGNOSTIC_POLYGLOT.vbs ; le premier chargement audio peut être lent.")), 90000);
     const rejectConnection = (detail: string) => { clearTimeout(timeout); reject(new Error(detail)); };
-    ws.addEventListener("error", () => rejectConnection("Moteur non connecté. Si le démarrage automatique est activé, attendez son chargement et réessayez. Sinon, lancez DEMARRER.cmd."), { once: true });
+    ws.addEventListener("error", () => rejectConnection("Moteur non connecté. Si le démarrage automatique est activé, attendez son chargement et réessayez. Sinon, ouvrez DEMARRER_POLYGLOT.vbs."), { once: true });
     ws.addEventListener("close", () => {
       if (generation !== run) return;
       rejectConnection("Connexion au moteur local fermée.");
@@ -143,6 +151,7 @@ async function start(message: { streamId: string; tabId: number; settings: Recor
       try {
         const response = JSON.parse(String(event.data));
         if (response.type === "voice.result") { receiveVoice(response); return; }
+        if (response.type === "state" && response.state === "loading") { report(response.detail ?? "Chargement du modèle audio…"); return; }
         if (response.type === "notice") { report(response.message); return; }
         if (response.type === "pair.accepted") {
           if (response.engine !== FREE_ENGINE_ID) { rejectConnection("Le moteur et l’extension ne sont pas compatibles. Mettez à jour leurs fichiers ensemble, puis relancez le moteur."); return; }
@@ -206,10 +215,12 @@ function beginSegment(run: number) {
   timer = setTimeout(() => { if (segment.state !== "inactive") segment.stop(); }, 3000);
 }
 
+/** Surveille le délai sans acquittement d’un segment pour signaler un moteur bloqué. */
 function watchForReply(run: number) {
   watchdog = setTimeout(() => { if (generation === run) fail("Le moteur local n’a pas répondu au segment audio depuis deux minutes."); }, 120000);
 }
 
+/** Arrête la collecte en surcharge et attend la finalisation des segments déjà reçus. */
 function drainOverload(detail: string) {
   if (stopping) return;
   const tabId = activeTabId;
@@ -254,6 +265,7 @@ function finishStop(drainTimeout = 15000): Promise<void> {
   return stopTask;
 }
 
+/** Ferme immédiatement flux, socket, temporisateurs et contexte audio ; invalide les réponses anciennes. */
 function stop(notify = true) {
   generation++;
   stopVoice();
@@ -268,12 +280,14 @@ function stop(notify = true) {
   stopReply?.(); stopReply = undefined; stopTask = undefined;
 }
 
+/** Publie une erreur de capture avec l’onglet concerné et nettoie les ressources. */
 function fail(text: string) {
   const tabId = activeTabId;
   stop();
   if (tabId !== null) chrome.runtime.sendMessage({ type: "capture.failed", tabId, text }).catch(() => undefined);
 }
 
+/** Encode un fichier audio en base64 pour le transport JSON local. */
 function blobToBase64(blob: Blob) {
   return new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
@@ -283,6 +297,7 @@ function blobToBase64(blob: Blob) {
   });
 }
 
+/** Transmet un état du moteur à la fenêtre de traduction de l’onglet actif. */
 function report(text: string) {
   chrome.runtime.sendMessage({ type: "capture.state", tabId: activeTabId, text }).catch(() => undefined);
 }

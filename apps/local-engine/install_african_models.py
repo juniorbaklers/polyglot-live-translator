@@ -14,6 +14,7 @@ REVISIONS = {"nllb": "f8d333a098d19b4fd9a8b18f94170487ad3f821d",
 
 
 def install(name, root=ROOT / "models" / "african"):
+    """Télécharge puis convertit le modèle africain demandé après vérification de RAM et disque ; écrit les fichiers dans models/african."""
     resources = detect_resources()
     if resources.available is not None and resources.available < 5 * GIB:
         raise ValueError("Fermez des applications : la conversion demande au moins 5 Gio de RAM disponible.")

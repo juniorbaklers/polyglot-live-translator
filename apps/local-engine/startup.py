@@ -8,6 +8,7 @@ ROOT = Path(__file__).resolve().parent
 
 @contextmanager
 def single_instance(root=ROOT):
+    """Empêche deux moteurs du même dossier de démarrer simultanément grâce à un verrou système libéré à la fermeture."""
     file = open(Path(root) / '.moteur-lock', 'a+b')
     try:
         if os.fstat(file.fileno()).st_size == 0:

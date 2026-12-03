@@ -1,14 +1,13 @@
 @echo off
 setlocal
 cd /d "%~dp0"
-if not exist ".venv\Scripts\python.exe" (
-  echo Lancez d abord INSTALLER.cmd dans ce dossier.
+set "POLYGLOT_PYTHON="
+if exist ".venv-leger\Scripts\python.exe" set "POLYGLOT_PYTHON=.venv-leger\Scripts\python.exe"
+if not defined POLYGLOT_PYTHON if exist ".venv\Scripts\python.exe" set "POLYGLOT_PYTHON=.venv\Scripts\python.exe"
+if not defined POLYGLOT_PYTHON (
+  echo Ouvrez INSTALLER_POLYGLOT.vbs pour installer ou reparer ce dossier.
   pause
   exit /b 1
 )
-set POLYGLOT_MODE=precision
-".venv\Scripts\python.exe" server.py
-if errorlevel 1 (
-  echo Operation interrompue. Lisez le message ci-dessus.
-)
+"%POLYGLOT_PYTHON%" runtime_tools.py run --precision
 pause

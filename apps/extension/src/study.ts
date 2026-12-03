@@ -15,6 +15,7 @@ const tokenize = (text: string) => {
   return Array.from(text.matchAll(/\p{L}[\p{L}\p{N}’'-]*/gu), m => ({word:m[0], index:m.index!, key:m[0].toLocaleLowerCase()}));
 };
 export const normalizeAnswer = (text: string) => text.trim().toLocaleLowerCase().normalize('NFD').replace(/\p{M}/gu,'').replace(/[.!?。！？]+$/,'');
+/** Extrait un résumé et des questions du texte fourni ; ne fabrique pas de connaissances absentes. */
 export function generateStudyAid(text: string): StudyAid {
   const segmenter = new Intl.Segmenter(undefined, {granularity:'sentence'});
   const seen = new Set<string>();

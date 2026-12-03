@@ -37,7 +37,7 @@ jobs:
           version: 9.15.4
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24'
           cache: pnpm
       - uses: actions/setup-python@v5
         with:
@@ -46,10 +46,11 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm build:extension
       - run: node --test apps/extension/tests/*.test.mjs
+      - run: python scripts/build_documentation.py --check
       - run: python scripts/package_extension.py
       - uses: actions/upload-artifact@v4
         with:
-          name: polyglot-extension-1.24.0
+          name: polyglot-extension-1.25.0
           path: artifacts/*
           if-no-files-found: error
           retention-days: 7

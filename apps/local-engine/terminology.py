@@ -5,6 +5,7 @@ LANGUAGE_CODE = re.compile(r"[a-z]{2,3}(?:-[a-z0-9]{2,8})*")
 
 
 def validate_terms(value):
+    """Valide le format versionné du glossaire, ses codes de langues, limites et doublons."""
     if not isinstance(value, dict) or (type(value.get("version")) is not int or value.get("version") != 1):
         raise ValueError("Glossaire : format attendu {version: 1, entries: [...]}")
     entries = value.get("entries")
@@ -33,6 +34,7 @@ def validate_terms(value):
 
 def matching_terms(entries, text, source, target, domain):
     # Le domaine spécifique prend priorité sur le terme général.
+    """Sélectionne les termes correspondant au texte, à la direction de traduction et au domaine."""
     selected = {}
     for item in sorted(entries, key=lambda item: item["domain"] != "*"):
         if item["source"] == source and item["target"] == target and item["domain"] in ("*", domain):

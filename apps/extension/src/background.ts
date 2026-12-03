@@ -3,9 +3,11 @@ const OFFSCREEN_PATH = "offscreen.html";
 import { deliverTranslation, outputMode, stopSpeech } from "./output";
 let pageStarting = false;
 let captureStarting = false;
+let offscreenCreation: Promise<void> | undefined;
 
 interface ActiveCapture { tabId: number; outputMode: string; targetLanguage: string; stopping?: boolean; inputMode?: string; muteOriginal?: boolean; originalTabMuted?: boolean; voiceEngine?: string; voiceRate?: number; }
 
+/** Applique la coupure de restitution sans couper le flux capturé ; conserve le silence initial de l’onglet. */
 async function applyOriginalAudio(active: ActiveCapture) {
   const muted = active.muteOriginal === true && active.outputMode !== "subtitles";
   if (active.inputMode === "captions") {
@@ -15,18 +17,27 @@ async function applyOriginalAudio(active: ActiveCapture) {
   }
 }
 
+/** Rétablit l’état sonore initial de l’onglet à l’arrêt ou après une erreur. */
 async function restoreOriginalAudio(active?: ActiveCapture) {
   if (active?.inputMode === "captions" && typeof active.originalTabMuted === "boolean") {
     await chrome.tabs.update(active.tabId, {muted: active.originalTabMuted}).catch(() => undefined);
   }
 }
 
+/** Lit la session vidéo active dans le stockage temporaire de l’extension. */
 async function activeCapture(): Promise<ActiveCapture | undefined> {
   return (await chrome.storage.session.get("activeCapture")).activeCapture;
 }
 
 // Crée le document invisible seulement s'il n'existe pas déjà.
 async function ensureOffscreenDocument() {
+  if (offscreenCreation) return offscreenCreation;
+  offscreenCreation = createOffscreenDocument().finally(() => { offscreenCreation = undefined; });
+  return offscreenCreation;
+}
+
+/** Mutualise la création entre la sonde du panneau et un clic Démarrer rapide. */
+async function createOffscreenDocument() {
   const offscreenUrl = chrome.runtime.getURL(OFFSCREEN_PATH);
   const contexts = await new Promise<chrome.runtime.ExtensionContext[]>((resolve) => {
     chrome.runtime.getContexts(
@@ -42,6 +53,7 @@ async function ensureOffscreenDocument() {
   });
 }
 
+/** Vérifie le script de sous-titres dans la page et l’injecte si nécessaire sur une page autorisée. */
 async function ensureContent(tabId: number) {
   const tab = await chrome.tabs.get(tabId);
   if (!/^https?:\/\//.test(tab.url ?? "")) throw new Error("Ouvrez la page web de la vidéo. Cette page du navigateur ne peut pas afficher la traduction.");
@@ -52,11 +64,32 @@ async function ensureContent(tabId: number) {
     catch { throw new Error("La fenêtre ne peut pas être ajoutée à cette page. Actualisez la vidéo et vérifiez l’accès de l’extension à ce site."); }
     response = await chrome.tabs.sendMessage(tabId, {type: "overlay.ping"});
   }
-  if (!response?.ok || response.version !== "1.24.0") throw new Error("Actualisez la page vidéo pour charger la nouvelle fenêtre de traduction.");
+  if (!response?.ok || response.version !== "1.25.0") throw new Error("Actualisez la page vidéo pour charger la nouvelle fenêtre de traduction.");
 }
 
 // Oriente chaque message vers la capture, l'arrêt ou l'affichage correspondant.
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+  if (message.type === "engine.diagnose") {
+    (async () => {
+      if (_sender.tab) throw new Error("Diagnostic disponible dans le panneau Polyglot.");
+      await ensureOffscreenDocument();
+      const result = await chrome.runtime.sendMessage({type: "offscreen.diagnose", target: "offscreen"});
+      // Après un crash/rechargement du document hors écran, une ancienne
+      // entrée session ne doit pas bloquer éternellement Démarrer.
+      if (!captureStarting && !pageStarting) {
+        const active = await activeCapture();
+        if (active && result?.captureActive === false) {
+          await restoreOriginalAudio(active);
+          await chrome.tabs.sendMessage(active.tabId, {type: "captions.stop"}).catch(() => undefined);
+          await chrome.storage.session.remove("activeCapture");
+          await chrome.action.setBadgeText({text: "", tabId: active.tabId});
+        }
+        if (result && result.pageTabId === undefined) await chrome.storage.session.remove("pageTabId");
+      }
+      sendResponse(result ?? {ok: false, message: "Diagnostic indisponible. Rechargez l’extension."});
+    })().catch(error => sendResponse({ok: false, message: String(error)}));
+    return true;
+  }
   if (message.type === "page.closed" && _sender.url === chrome.runtime.getURL(OFFSCREEN_PATH)) {
     (async () => {
       if ((await chrome.storage.session.get("pageTabId")).pageTabId === message.tabId) await chrome.storage.session.remove("pageTabId");
@@ -287,6 +320,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     return true;
   }
 });
+/** Libère la session de page locale quand son onglet est fermé ou change de document. */
 async function closePageTab(tabId: number) {
   if ((await chrome.storage.session.get("pageTabId")).pageTabId !== tabId) return;
   await chrome.runtime.sendMessage({type: "offscreen.page.stop", target: "offscreen", tabId}).catch(() => undefined);

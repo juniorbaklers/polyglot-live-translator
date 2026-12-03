@@ -21,6 +21,7 @@ class Profile:
 
 
 def detect_resources():
+    """Mesure les cœurs utilisables et la RAM disponible en tenant compte de l’affinité du processus."""
     import psutil
     cpus = max(1, os.cpu_count() or 1)
     try:
@@ -37,6 +38,7 @@ def detect_resources():
 
 
 def choose_profile(resources, mode="auto"):
+    """Choisit tiny, base ou small et limite les threads selon RAM disponible, CPU et préférence de précision."""
     threads = max(1, min(6, resources.cpus - 1))
     ram = resources.available
     if ram is None or ram < 3 * GIB or resources.cpus < 3:
@@ -50,6 +52,7 @@ def choose_profile(resources, mode="auto"):
 
 def installed_model(root, name):
     # Emplacement connu du cache Hugging Face créé par faster-whisper.
+    """Vérifie la présence des trois fichiers essentiels d’un modèle Whisper déjà téléchargé."""
     cache = Path(root) / f"models--Systran--faster-whisper-{name}" / "snapshots"
     return any((snapshot / "model.bin").is_file() and (snapshot / "config.json").is_file()
                and (snapshot / "tokenizer.json").is_file()
@@ -57,6 +60,7 @@ def installed_model(root, name):
 
 
 def load_model(factory, root, profile):
+    """Charge un modèle Whisper installé hors ligne ; tente un modèle plus petit après un manque de mémoire."""
     names = {"small": ("small", "base", "tiny"), "base": ("base", "tiny"), "tiny": ("tiny",)}[profile.model]
     for name in names:
         if not installed_model(root, name):

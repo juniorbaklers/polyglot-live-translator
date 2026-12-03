@@ -24,12 +24,14 @@ ROOT = Path(__file__).resolve().parent
 def recognition_tokens(text):
     # Les caractères han ne sont pas séparés par des espaces. Ce découpage
     # sert à comparer les préfixes reconnus et signaler les mots incertains.
+    """Découpe le texte en unités comparables, y compris les caractères chinois, pour suivre les révisions audio."""
     return re.findall(r"[\u3400-\u9fff]|[^\W_\u3400-\u9fff]+", text.casefold())
 
 
 def translation_input(text, language, domain):
     # Le domaine est choisi par l'utilisateur. Expliciter ce sens uniquement
     # dans ce domaine, sans changer la transcription affichée ni inventer des mots mal entendus.
+    """Précise le sens de certains mots dans le domaine choisi avant traduction, sans modifier la transcription affichée."""
     if language == "en" and domain == "sondages":
         return re.sub(r"(?<!political )\bpart(y|ies)\b",
                       lambda match: "political parties" if match.group(1).lower() == "ies" else "political party",
@@ -84,16 +86,22 @@ def configure_local_translation(module):
     # ses modèles ont été préchargés. Les courts extraits audio ne
     # nécessitent pas ce détecteur : remplacer le point d'extension Argos
     # avant de construire les traductions évite ce téléchargement implicite.
+    """Configure le découpage local Argos pour éviter un téléchargement implicite de Stanza."""
     module.settings.chunk_type = module.settings.ChunkType.STANZA
     module.StanzaSentencizer = LocalSentenceSplitter
 
 
 class LocalEngine:
     def __init__(self):
-        from faster_whisper import WhisperModel
-        from faster_whisper.audio import decode_audio
-        self.audio_decoder = decode_audio
-        if os.environ.get("POLYGLOT_TRANSLATION_BACKEND") == "light":
+        # Le traducteur léger est le chemin normal. L'ancien adaptateur Argos
+        # complet reste explicite pour les installations qui le souhaitent.
+        # Aucun poids Whisper n'est chargé tant qu'une session audio ne commence.
+        self.model = None
+        self.audio_decoder = None
+        self.precision = False
+        self.beam_size = 1
+        self.context_limit = 160
+        if os.environ.get("POLYGLOT_TRANSLATION_BACKEND", "light") == "light":
             import local_translate
             self.translate_module = local_translate
             print("Traducteur léger : modèles Argos exécutés directement, sans Stanza, spaCy ni PyTorch.", flush=True)
@@ -101,27 +109,39 @@ class LocalEngine:
             import argostranslate.translate
             self.translate_module = argostranslate.translate
             configure_local_translation(self.translate_module)
-        resources = detect_resources()
-        requested = choose_profile(resources, os.environ.get("POLYGLOT_MODE", "auto"))
-        self.model, profile = load_model(WhisperModel, ROOT / "models", requested)
-        self.precision = profile.model == "small"
-        self.beam_size = profile.beam
-        self.context_limit = profile.context
-        memory = "inconnue" if resources.available is None else f"{resources.available / (1024 ** 3):.1f} Gio"
-        print(f"Profil automatique : {profile.model}, {profile.threads} threads ; RAM disponible {memory}.", flush=True)
         vocabulary = ROOT / "VOCABULAIRE.txt"
         self.vocabulary = vocabulary.read_text(encoding="utf-8-sig").strip()[:600] if vocabulary.exists() else ""
         self.african = AfricanTranslator(ROOT / "models" / "african")
         self.configure_session({})
         self.reset_session()
         self.languages = {item.code: item for item in self.translate_module.get_installed_languages()}
-        for source, target in BASE_PAIRS:
-            if source not in self.languages or target not in self.languages:
-                raise RuntimeError("Modèles de traduction manquants. Relancez INSTALLER.cmd.")
-            if self.languages[source].get_translation(self.languages[target]) is None:
-                raise RuntimeError(f"Modèle {source} → {target} manquant. Relancez INSTALLER.cmd.")
+        # Une langue absente ne doit pas empêcher le serveur de répondre au
+        # diagnostic ni bloquer les autres paires. require_languages vérifie
+        # précisément la paire demandée au début de chaque session.
+
+    def ensure_audio_ready(self):
+        """Charge Whisper une seule fois, à la première demande audio.
+
+        Appelé dans le travailleur ordonné du serveur, hors de sa boucle réseau.
+        Les pages et pistes de sous-titres n'ont pas besoin de ce modèle.
+        """
+        if self.model is not None:
+            return
+        from faster_whisper import WhisperModel
+        from faster_whisper.audio import decode_audio
+        resources = detect_resources()
+        requested = choose_profile(resources, os.environ.get("POLYGLOT_MODE", "auto"))
+        model, profile = load_model(WhisperModel, ROOT / "models", requested)
+        self.audio_decoder = decode_audio
+        self.model = model
+        self.precision = profile.model == "small"
+        self.beam_size = profile.beam
+        self.context_limit = profile.context
+        memory = "inconnue" if resources.available is None else f"{resources.available / (1024 ** 3):.1f} Gio"
+        print(f"Profil audio : {profile.model}, {profile.threads} threads ; RAM disponible {memory}.", flush=True)
 
     def configure_session(self, options):
+        """Valide les préférences puis initialise vocabulaire, corrections, glossaire, expert et contexte de cette session."""
         preferences = validate_preferences(options)
         self.session_vocabulary = ", ".join(filter(None, (DOMAINS[preferences["domain"]], preferences["glossary"])))
         self.corrections = preferences["corrections"]
@@ -135,6 +155,7 @@ class LocalEngine:
         self.translation_cache = OrderedDict()
 
     def reset_session(self):
+        """Réinitialise fenêtres audio, horodatages, identifiants et cache pour une nouvelle capture."""
         self.translation_cache = OrderedDict()
         self.translation_history = []
         self.translation_pair = None
@@ -153,6 +174,7 @@ class LocalEngine:
         self.revision = 0
 
     def require_languages(self, source, target):
+        """Vérifie que la paire demandée possède une route locale ; signale un modèle manquant avant de traduire."""
         if source in AFRICAN_LANGUAGES or target in AFRICAN_LANGUAGES:
             if not hasattr(self, "african"):
                 self.african = AfricanTranslator(ROOT / "models" / "african")
@@ -170,6 +192,7 @@ class LocalEngine:
             raise ValueError("Traduction non installée. Relancez INSTALLER.cmd puis redémarrez le moteur.")
 
     def translate_text(self, text, language, target, final=False):
+        """Traduit un passage : correction personnelle prioritaire, puis expert facultatif ou moteur classique avec glossaire et contexte."""
         self.require_languages(language, target)
         pair = (language, target)
         if pair != self.translation_pair:
@@ -233,6 +256,7 @@ class LocalEngine:
         return value
 
     def cache_translation(self, key, value):
+        """Mémorise une traduction dans un cache borné et ajoute les avis heuristiques de relecture pour les passages finaux."""
         if value:
             if key[3]:
                 issues = translation_issues(key[0], value, key[1], key[2])
@@ -247,16 +271,19 @@ class LocalEngine:
                 self.translation_cache.popitem(last=False)
 
     def take_notices(self):
+        """Retourne les avis de traduction accumulés et vide leur file pour éviter de les afficher deux fois."""
         notices, self.notices = self.notices, []
         return notices
 
     def reset_translation_context(self):
+        """Efface les deux passages précédents et la paire de langues courante."""
         self.translation_history = []
         self.translation_pair = None
 
     def remember_translation(self, original, translated, language, target, bounded, uncertain=()):
         # Garder uniquement des passages terminés, courts et reconnus sans
         # mot signalé incertain. Les fragments forcés ne deviennent pas contexte.
+        """Conserve au plus deux passages complets et fiables comme contexte ; ignore les fragments incertains ou forcés."""
         if translated and not bounded and not uncertain and language != target:
             self.translation_history.append((translation_input(original, language, getattr(self, "session_domain", "general")), translated))
             self.translation_history = self.translation_history[-2:]
@@ -266,11 +293,13 @@ class LocalEngine:
             self.translation_history = []
 
     def translate_final_caption(self, text, language, target, bounded):
+        """Traduit un passage final puis enregistre son contexte pour le passage suivant."""
         translated = self.translate_text(text, language, target, final=True)
         self.remember_translation(text, translated, language, target, bounded)
         return translated
 
     def result(self, original, language, target, final, bounded=False):
+        """Construit une mise à jour de sous-titre avec identifiant, révision, état final, langues et repères temporels."""
         self.revision += 1
         tokens = set(recognition_tokens(original))
         uncertain = [word for word in self.uncertain_words if tokens.intersection(recognition_tokens(word))]
@@ -286,6 +315,7 @@ class LocalEngine:
                 "uncertainWords": uncertain, "origin": "audio"}
 
     def advance(self, original):
+        """Avance le contexte de reconnaissance et efface le passage audio déjà finalisé."""
         self.context = (self.context + " " + original).strip()[-self.context_limit:]
         self.segment_number += 1
         self.revision = 0
@@ -300,6 +330,7 @@ class LocalEngine:
         if source not in AUDIO_LANGUAGES | {"auto"} or target not in LANGUAGES:
             raise ValueError("Langue audio source ou langue cible non prise en charge")
         self.require_languages(source, target)
+        self.ensure_audio_ready()
         if source != self.last_source:
             self.reset_session()
             self.last_source = source
