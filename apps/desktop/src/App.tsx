@@ -90,8 +90,9 @@ export function App() {
     return () => window.clearInterval(timer);
   }, [running]);
 
-  // Toutes les quatre secondes, prélève un vrai segment WASAPI. L'appel suivant
-  // n'est lancé qu'après la fin du précédent afin de ne jamais saturer WebView2.
+  // Chaque seconde, demande au moteur natif s'il a un segment prêt. Le moteur ne
+  // le livre qu'après une pause de la voix (ou 8 s au maximum) et ignore le
+  // silence. Un seul appel est en cours à la fois pour ne pas saturer WebView2.
   useEffect(() => {
     if (!running) return;
     let cancelled = false;
@@ -105,8 +106,9 @@ export function App() {
           "process_live_audio",
           { sourceLanguage, targetLanguage }
         );
-        if (subtitle?.error) setTranslationMessage(subtitle.error);
-        else if (subtitle?.latestTranslation) {
+        if (!subtitle) return;
+        if (subtitle.error) setTranslationMessage(subtitle.error);
+        else if (subtitle.latestTranslation) {
           setLatestSubtitle(subtitle.latestTranslation);
           setTranslationMessage("Transcription et traduction reçues");
         }
@@ -118,9 +120,8 @@ export function App() {
     };
 
     setTranslationMessage("En attente du premier segment audio…");
-    const first = window.setTimeout(processSegment, 3500);
-    const timer = window.setInterval(processSegment, 4500);
-    return () => { cancelled = true; window.clearTimeout(first); window.clearInterval(timer); };
+    const timer = window.setInterval(processSegment, 1000);
+    return () => { cancelled = true; window.clearInterval(timer); };
   }, [running, sourceLanguage, targetLanguage]);
 
   // Installe les raccourcis clavier et les retire quand le composant disparaît.
