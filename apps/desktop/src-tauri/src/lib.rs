@@ -10,9 +10,18 @@ mod storage;
 
 use audio::{AudioDevice, AudioEngine, AudioMeter, CaptureSource};
 use local_api::{BrowserCaptureStatus, PairingState};
-use ai::{AiPipeline, GlossaryEntry};
+use ai::{AiPipeline, GlossaryEntry, IMPORT_TIMEOUT, LIVE_TIMEOUT};
 use storage::{SessionStore, SessionSummary, TranscriptSegment};
 use std::path::PathBuf;
+use std::sync::Mutex;
+
+/// État de la traduction en direct Windows : dernier texte reconnu (contexte
+/// du segment suivant) et numéro de séquence pour l'historique SQLite.
+#[derive(Default)]
+struct LiveState {
+    previous: Mutex<String>,
+    sequence: Mutex<i64>,
+}
 
 #[tauri::command]
 fn create_pairing_code() -> String {
@@ -74,7 +83,8 @@ async fn generate_study_aid(session_id: i64, kind: String, store: tauri::State<'
 
 #[tauri::command]
 async fn process_imported_media(data: String, mime_type: String, source_language: String, target_language: String, pipeline: tauri::State<'_, AiPipeline>) -> Result<serde_json::Value, String> {
-    let (original, translation) = pipeline.process_audio(&data, &mime_type, &source_language, &target_language).await?;
+    let bytes = STANDARD.decode(data).map_err(|_| "Fichier Base64 invalide".to_string())?;
+    let (original, translation) = pipeline.process_audio(bytes, &mime_type, &source_language, &target_language, None, IMPORT_TIMEOUT).await?;
     Ok(serde_json::json!({ "original": original, "translation": translation }))
 }
 
@@ -87,12 +97,18 @@ fn list_audio_devices() -> Result<Vec<AudioDevice>, String> {
 fn start_audio_capture(
     source: CaptureSource,
     engine: tauri::State<'_, AudioEngine>,
+    live: tauri::State<'_, LiveState>,
+    store: tauri::State<'_, SessionStore>,
 ) -> Result<(), String> {
+    if let Ok(mut previous) = live.previous.lock() { previous.clear(); }
+    if let Ok(mut sequence) = live.sequence.lock() { *sequence = 0; }
+    store.stop();
     engine.start(source)
 }
 
 #[tauri::command]
-fn stop_audio_capture(engine: tauri::State<'_, AudioEngine>) -> Result<(), String> {
+fn stop_audio_capture(engine: tauri::State<'_, AudioEngine>, store: tauri::State<'_, SessionStore>) -> Result<(), String> {
+    store.stop();
     engine.stop()
 }
 
@@ -118,16 +134,20 @@ async fn process_live_audio(
     app: tauri::AppHandle,
     engine: tauri::State<'_, AudioEngine>,
     pipeline: tauri::State<'_, AiPipeline>,
+    live: tauri::State<'_, LiveState>,
+    store: tauri::State<'_, SessionStore>,
 ) -> Result<Option<LiveSubtitle>, String> {
+    // Aucun segment tant qu'aucune pause n'est détectée ou si le segment ne contient que du silence.
     let Some(wav) = engine.take_wav_segment()? else { return Ok(None); };
-    let encoded = STANDARD.encode(wav);
-    let result = pipeline.process_audio(&encoded, "audio/wav", &source_language, &target_language).await;
+    let previous = live.previous.lock().map(|value| value.clone()).unwrap_or_default();
+    let result = pipeline.process_audio(wav, "audio/wav", &source_language, &target_language, Some(&previous), LIVE_TIMEOUT).await;
     let subtitle = match result {
-        Ok((original, translation)) => LiveSubtitle {
-            latest_original: original,
-            latest_translation: translation,
-            error: None,
-        },
+        Ok((original, translation)) => {
+            if let Ok(mut value) = live.previous.lock() { *value = original.clone(); }
+            let sequence = live.sequence.lock().map(|mut value| { *value += 1; *value }).unwrap_or(0);
+            let _ = store.add_segment(sequence, &original, &translation, &source_language, &target_language);
+            LiveSubtitle { latest_original: original, latest_translation: translation, error: None }
+        }
         Err(message) => LiveSubtitle {
             latest_original: String::new(),
             latest_translation: String::new(),
@@ -145,6 +165,7 @@ pub fn run() {
         .manage(AudioEngine::default())
         .manage(AiPipeline::default())
         .manage(PairingState::default())
+        .manage(LiveState::default())
         .setup(|app| {
             let pipeline = app.state::<AiPipeline>().inner().clone();
             let database_path = app.path().app_data_dir().map_err(|error| error.to_string())?.join("polyglot-live.db");
