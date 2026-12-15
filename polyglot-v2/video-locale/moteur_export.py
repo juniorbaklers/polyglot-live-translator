@@ -540,7 +540,50 @@ def _write_xlsx(path, rows, lang, title):
     return path
 
 
+COMPLEX_SCRIPTS = {"zh", "ja", "ko", "ar", "fa", "hi", "am"}     # ecritures que fpdf2 ne met pas bien en forme
+
+
 def _write_pdf(path, rows, lang, title, target):
+    """PDF : texte selectionnable avec fpdf2 (LGPL-3.0) ; pages image (Pillow) en secours
+    ou pour les ecritures complexes (chinois, arabe, devanagari...)."""
+    if target not in COMPLEX_SCRIPTS:
+        try:
+            return _write_pdf_text(path, rows, lang, title, target)
+        except Exception:
+            pass
+    return _write_pdf_image(path, rows, lang, title, target)
+
+
+def _write_pdf_text(path, rows, lang, title, target):
+    from fpdf import FPDF
+    regular = ev.find_font("segoeui.ttf", target) or ev.find_font("arial.ttf")
+    bold = ev.find_font("segoeuib.ttf", target) or regular
+    pdf = FPDF(format="A4")
+    pdf.set_auto_page_break(True, margin=18)
+    pdf.add_font("GLOU", "", regular)
+    pdf.add_font("GLOU", "B", bold)
+    pdf.add_page()
+    pdf.set_font("GLOU", "B", 18)
+    pdf.multi_cell(0, 10, title, new_x="LMARGIN", new_y="NEXT")
+    pdf.ln(3)
+    for row in rows:
+        main = row["original"] if lang == "original" else row["traduction"]
+        pdf.set_font("GLOU", "", 8.5)
+        pdf.set_text_color(107, 114, 128)
+        pdf.cell(0, 5, row["debut"][:8], new_x="LMARGIN", new_y="NEXT")
+        pdf.set_font("GLOU", "", 11)
+        pdf.set_text_color(17, 24, 39)
+        pdf.multi_cell(0, 6, main, new_x="LMARGIN", new_y="NEXT")
+        if lang == "bilingual" and row["original"] and row["original"] != row["traduction"]:
+            pdf.set_font("GLOU", "", 9.5)
+            pdf.set_text_color(107, 114, 128)
+            pdf.multi_cell(0, 5, row["original"], new_x="LMARGIN", new_y="NEXT")
+        pdf.ln(2.5)
+    pdf.output(str(path))
+    return path
+
+
+def _write_pdf_image(path, rows, lang, title, target):
     """PDF A4 dessine avec Pillow (toutes les ecritures : latin, arabe, chinois, devanagari...).
     Le texte est une image : il s'imprime et se lit partout, mais ne se selectionne pas."""
     from PIL import Image, ImageDraw, ImageFont

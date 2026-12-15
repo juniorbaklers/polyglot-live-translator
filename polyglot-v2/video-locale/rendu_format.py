@@ -10,6 +10,7 @@
 # Aucune dependance nouvelle : Pillow + numpy (deja installes).
 """Formats, resolutions et cadrage de GLOU Video (apercu et export)."""
 import math
+from pathlib import Path
 
 # ------------------------------------------------------------------ destinations (prereglages modifiables)
 # (identifiant, libelle, largeur, hauteur, icone, zone de securite)
@@ -258,11 +259,36 @@ def _rgb(value):
 class SubjectTracker:
     """Repere ou se trouve le sujet (horizontalement) en analysant de petites images de la video :
     mouvement d'une image a l'autre + details (contours), puis lissage sur ~1,5 s pour un cadre stable.
-    Ce n'est pas un reseau de neurones : c'est rapide, local, et suffisant pour une personne qui parle
-    ou un sujet qui se deplace. (Une detection de visages par IA demanderait un composant en plus.)"""
+    Si OpenCV et le modele YuNet sont installes, les VISAGES detectes par IA guident le cadre en priorite ;
+    sinon (ou sans visage) c'est le mouvement qui le guide."""
+
+    MODEL = Path(__file__).resolve().parent.parent / "moteur-local" / "models" / "yunet" / "face_detection_yunet_2023mar.onnx"
 
     def __init__(self):
         self.times, self.xs = [], []
+        self.faces_found = 0          # nombre d'images ou un visage a guide le cadre
+        self.detector = None
+        try:
+            # Detection des visages par IA (OpenCV, Apache-2.0 ; modele YuNet, MIT) si installee.
+            import cv2
+            if self.MODEL.is_file():
+                self.detector = cv2.FaceDetectorYN.create(str(self.MODEL), "", (320, 180), 0.6)
+        except Exception:
+            self.detector = None
+
+    def _face_x(self, frame):
+        """Centre horizontal (0..1) des visages, pondere par leur taille ; None si aucun visage."""
+        if self.detector is None:
+            return None
+        image = frame.reformat(width=480, height=max(2, int(480 * frame.height / max(1, frame.width)) // 2 * 2),
+                               format="bgr24").to_ndarray()
+        self.detector.setInputSize((image.shape[1], image.shape[0]))
+        _ok, faces = self.detector.detect(image)
+        if faces is None or len(faces) == 0:
+            return None
+        weights = faces[:, 2] * faces[:, 3] * faces[:, 14]          # surface x confiance
+        centers = (faces[:, 0] + faces[:, 2] / 2) / image.shape[1]
+        return float((centers * weights).sum() / max(1e-6, weights.sum()))
 
     def analyse(self, video, progress=None, cancel=None, start=0.0, end=None, step=0.2):
         import av
@@ -294,6 +320,10 @@ class SubjectTracker:
                 previous = small
                 total = energy.sum()
                 x = float((energy * np.arange(95)).sum() / total / 94) if total > 1e-3 else 0.5
+                face = self._face_x(frame)
+                if face is not None:            # un visage passe avant le simple mouvement
+                    x = face
+                    self.faces_found += 1
                 self.times.append(t)
                 self.xs.append(x)
                 if progress and len(self.times) % 10 == 0:
