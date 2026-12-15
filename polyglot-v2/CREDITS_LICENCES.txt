@@ -10,6 +10,8 @@ RECONNAISSANCE VOCALE
 - CTranslate2 (OpenNMT) ............... MIT
 
 TRADUCTION HORS LIGNE
+- SQLite (memoire des traductions, Phase 1) .. domaine public (integre a Python)
+- Decoupage en phrases (decoupage_phrases.py) .. code Polyglot, sans composant externe
 - Argos Translate / modeles Argos ..... MIT (code) ; modeles : licence propre a chaque
                                         paquet (souvent CC-BY / CC0) - a verifier paquet par paquet
 - NLLB-200 distilled 600M (Meta) ...... CC-BY-NC-4.0  (NON COMMERCIAL)

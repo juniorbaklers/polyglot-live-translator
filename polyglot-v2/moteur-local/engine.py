@@ -351,6 +351,107 @@ class LocalEngine:
         self.remember_translation(text, translated, language, target, bounded)
         return translated
 
+    # ---- Phase 1 : traduction de textes et pages web, phrase par phrase, avec memoire.
+    def translation_tag(self, language, target):
+        """Nom du traducteur qui produira la traduction (sert de cle a la memoire)."""
+        expert = getattr(self, "expert", None)
+        if expert and not (language in NLLB_ROUTED or target in NLLB_ROUTED):
+            # IA en ligne (cloud_ai.CloudExpert) ou expert local (Ollama) : un passage entier, une seule requete.
+            if type(expert).__name__ == "CloudExpert":
+                import cloud_ai
+                return "cloud:" + cloud_ai.describe()
+            return "cloud:expert-local"
+        # Le suffixe change quand la methode de traduction change : la memoire ne ressert pas d'anciens resultats.
+        return ("nllb" if hasattr(self, "african") and self.african.available("nllb") else "argos") + ":phrases-v1"
+
+    SHORT_SENTENCE = 40    # en dessous (fr/en/es), Argos traduit mieux que NLLB (« Bonjour M. Dupont. »)
+
+    def sentence_groups(self, sentences):
+        """Une phrase par groupe : NLLB saute parfois une phrase quand on lui en donne plusieurs
+        (verifie sur le PC le 15/12/2026). Les separateurs vides de tete restent seuls."""
+        return [(sentence, separator, [(sentence, separator)]) for sentence, separator in sentences]
+
+    def translate_sentence(self, sentence, language, target):
+        """Traduit une phrase. Paires fr/en/es : phrase tres courte -> Argos ; sinon NLLB, et Argos
+        si NLLB rend une traduction anormalement courte (phrase perdue)."""
+        frequent = language in NLLB_PREFERRED and target in NLLB_PREFERRED
+        if frequent and len(sentence.strip()) < self.SHORT_SENTENCE:
+            return self.translate_text(sentence, language, target, final=False) or sentence
+        value = self.translate_text(sentence, language, target, final=True) or sentence
+        if frequent and self.too_short(sentence, value, language, target):
+            other = self.translate_text(sentence, language, target, final=False)
+            if other and len(other) > len(value):
+                value = other
+        return value
+
+    def too_short(self, source_text, value, language, target):
+        """Vrai si la traduction semble avoir perdu une partie (beaucoup plus courte que l'original)."""
+        if {language, target} & {"zh", "ja", "ko"}:
+            return False
+        return len(value.strip()) < 0.55 * len(source_text.strip())
+
+    def translate_passage(self, text, language, target):
+        """Traduit un passage de page web : decoupe en phrases (decoupage_phrases.py), reprend les phrases
+        deja traduites dans la memoire (memoire_traductions.py) et ne traduit que les nouvelles.
+        En cas de probleme imprevu, l'ancienne methode (translate_final_caption) est utilisee."""
+        try:
+            return self._translate_passage(text, language, target)
+        except ValueError:
+            raise                                  # langue absente, texte invalide : meme message qu'avant
+        except Exception as error:
+            print(f"Traduction par phrases indisponible ({error}) : ancienne methode utilisee.", flush=True)
+            return self.translate_final_caption(text, language, target, False)
+
+    def _translate_passage(self, text, language, target):
+        from decoupage_phrases import split_sentences
+        from memoire_traductions import TranslationMemory
+        if not hasattr(self, "memory"):
+            self.memory = TranslationMemory()
+        self.require_languages(language, target)
+        if language == target:
+            return text
+        tag = self.translation_tag(language, target)
+        # Correction personnelle du passage entier : toujours prioritaire.
+        for item in reversed(getattr(self, "corrections", [])):
+            if item["source"] == language and item["target"] == target and normalized(item["original"]) == normalized(text):
+                return item["translation"]
+        known = self.memory.get(text, language, target, tag)
+        if known:
+            return known
+        if tag.startswith("cloud:"):
+            # IA en ligne : le passage entier en un seul appel (garde le contexte, coute moins de requetes).
+            value = self.translate_final_caption(text, language, target, False)
+            self.memory.put(text, value, language, target, tag)
+            return value
+        pieces = []
+        notices_before = len(self.notices)
+        for group, separator, parts in self.sentence_groups(split_sentences(text)):
+            if not re.search(r"[^\W\d_]", group):           # pas de lettre (nombre, tiret...) : inchange
+                pieces.append((group, separator))
+                continue
+            value = self.memory.get(group, language, target, tag)
+            if not value:
+                value = self.translate_sentence(group, language, target)
+                self.remember_translation(group, value, language, target, False)
+                if value != group:
+                    self.memory.put(group, value, language, target, tag)
+            pieces.append((value, separator))
+        # Les avis de relecture repetes pour chaque phrase ne sont affiches qu'une fois.
+        self.notices[notices_before:] = list(dict.fromkeys(self.notices[notices_before:]))
+        out = []
+        for index, (value, separator) in enumerate(pieces):
+            if target in ("zh", "ja") and "\n" not in separator:
+                separator = ""                               # pas d'espace entre phrases chinoises/japonaises
+                if index < len(pieces) - 1 and value and value[-1] not in "。！？.!?」』）)":
+                    value += "。"                            # point japonais/chinois si le modele l'a oublie
+            elif language in ("zh", "ja") and not separator and index < len(pieces) - 1:
+                separator = " "
+            out.append(value + separator)
+        value = "".join(out)
+        if value.strip():
+            self.memory.put(text, value, language, target, tag)
+        return value
+
     def result(self, original, language, target, final, bounded=False):
         """Construit une mise à jour de sous-titre avec identifiant, révision, état final, langues et repères temporels."""
         self.revision += 1

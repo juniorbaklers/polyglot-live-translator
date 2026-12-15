@@ -11,3 +11,4 @@ __pycache__/
 *.polyglot.json
 video-locale/_tests/
 _sauvegarde*/
+moteur-local/memoire_traductions.sqlite3*

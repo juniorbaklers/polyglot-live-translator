@@ -176,8 +176,12 @@ class LocalService:
                         raise ValueError("Texte de page vide ou trop long")
                     if isinstance(request_id, bool) or not isinstance(request_id, int) or request_id < 0:
                         raise ValueError("Identifiant de passage invalide")
-                    translate = getattr(self.engine, "translate_final_caption", None)
-                    value = await asyncio.to_thread(translate, text.strip(), source, target, False) if translate else await asyncio.to_thread(self.engine.translate_text, text.strip(), source, target)
+                    # Phase 1 : phrase par phrase + memoire ; anciennes methodes gardees si absentes.
+                    if hasattr(self.engine, "translate_passage"):
+                        value = await asyncio.to_thread(self.engine.translate_passage, text.strip(), source, target)
+                    else:
+                        translate = getattr(self.engine, "translate_final_caption", None)
+                        value = await asyncio.to_thread(translate, text.strip(), source, target, False) if translate else await asyncio.to_thread(self.engine.translate_text, text.strip(), source, target)
                     if not isinstance(value, str) or not value.strip():
                         raise ValueError("Traduction vide : texte original conservé")
                     notices = self.engine.take_notices() if hasattr(self.engine, "take_notices") else []

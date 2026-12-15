@@ -14,6 +14,16 @@ class Hypothesis:
     score: float = 0.0
 
 
+def split_paragraph(paragraph):
+    """Phrases d'un paragraphe. Phase 1 : decoupage_phrases.py (ne coupe plus apres M., Dr., e.g...) ;
+    l'ancien decoupage reste en secours si le nouveau echoue."""
+    try:
+        from decoupage_phrases import split_sentences
+        return [part.strip() for part, _ in split_sentences(paragraph) if part.strip()]
+    except Exception:
+        return [part.strip() for part in re.split(r'(?<=[。！？])\s*|(?<=[.!?])\s+', paragraph) if part.strip()]
+
+
 class DirectTranslation:
     def __init__(self, pkg, settings, translator_factory):
         self.pkg = pkg
@@ -35,7 +45,7 @@ class DirectTranslation:
         values = [''] * num_hypotheses
         scores = [0.0] * num_hypotheses
         for paragraph in text.split('\n'):
-            sentences = [part.strip() for part in re.split(r'(?<=[。！？])\s*|(?<=[.!?])\s+', paragraph) if part.strip()]
+            sentences = split_paragraph(paragraph)
             tokenized = [self.pkg.tokenizer.encode(sentence) for sentence in sentences]
             prefix = [[self.pkg.target_prefix]] * len(tokenized) if self.pkg.target_prefix else None
             batches = self.translator.translate_batch(
