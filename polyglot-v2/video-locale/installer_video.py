@@ -1,4 +1,4 @@
-"""Installe Polyglot Video : compile le .exe avec son icone et cree les raccourcis
+"""Installe GLOU Video (anciennement Polyglot Video) : compile le .exe avec son icone et cree les raccourcis
 Bureau et menu Demarrer, installe Pillow si besoin (Internet une fois). Aucun droit administrateur."""
 import ctypes
 import os
@@ -8,7 +8,8 @@ from pathlib import Path
 
 APP_DIR = Path(__file__).resolve().parent
 ROOT = APP_DIR.parent
-EXE = ROOT / "Polyglot Vidéo.exe"
+EXE = ROOT / "GLOU Vidéo.exe"
+ICON_FILE = APP_DIR / ("glou.ico" if (APP_DIR / "glou.ico").exists() else "polyglot.ico")
 LOG = APP_DIR / "installation-video.log"
 
 
@@ -49,7 +50,7 @@ def main():
     if csc is None:
         raise RuntimeError("Compilateur C# de Windows introuvable (.NET Framework 4).")
     result = subprocess.run([str(csc), "/nologo", "/target:winexe", "/optimize+", "/codepage:65001",
-                             f"/win32icon:{APP_DIR / 'polyglot.ico'}", f"/out:{EXE}",
+                             f"/win32icon:{ICON_FILE}", f"/out:{EXE}",
                              "/reference:System.Windows.Forms.dll", str(APP_DIR / "launcher.cs")],
                             capture_output=True, text=True, creationflags=0x08000000)
     write("csc : " + (result.stdout + result.stderr).strip())
@@ -60,11 +61,13 @@ def main():
         "$ws=New-Object -ComObject WScript.Shell;"
         "$places=@([Environment]::GetFolderPath('Desktop'),[Environment]::GetFolderPath('Programs'));"
         "foreach($p in $places){"
-        f"$s=$ws.CreateShortcut((Join-Path $p 'Polyglot Vidéo.lnk'));"
+        # Ancien nom : le raccourci « Polyglot Vidéo » est remplace par « GLOU Vidéo ».
+        "Remove-Item -LiteralPath (Join-Path $p 'Polyglot Vidéo.lnk') -ErrorAction SilentlyContinue;"
+        f"$s=$ws.CreateShortcut((Join-Path $p 'GLOU Vidéo.lnk'));"
         f"$s.TargetPath={ps_quote(EXE)};$s.WorkingDirectory={ps_quote(ROOT)};"
         f"$s.IconLocation={ps_quote(str(EXE) + ',0')};"
         "$s.Description='Lecteur vidéo local avec traduction et sous-titres';$s.Save();"
-        "Write-Output (Join-Path $p 'Polyglot Vidéo.lnk')}"
+        "Write-Output (Join-Path $p 'GLOU Vidéo.lnk')}"
     )
     result = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script],
                             capture_output=True, text=True, creationflags=0x08000000)
@@ -78,8 +81,8 @@ if __name__ == "__main__":
         main()
         write("OK")
         if "--silencieux" not in sys.argv:
-            ctypes.windll.user32.MessageBoxW(0, "Polyglot Vidéo est installé.\n\nVous le trouverez sur le Bureau et dans le menu Démarrer.",
-                                             "Polyglot Vidéo", 0x40)
+            ctypes.windll.user32.MessageBoxW(0, "GLOU Vidéo est installé.\n\nVous le trouverez sur le Bureau et dans le menu Démarrer.",
+                                             "GLOU Vidéo", 0x40)
     except Exception as error:
         write("ERREUR : " + str(error))
-        ctypes.windll.user32.MessageBoxW(0, str(error), "Polyglot Vidéo", 0x10)
+        ctypes.windll.user32.MessageBoxW(0, str(error), "GLOU Vidéo", 0x10)

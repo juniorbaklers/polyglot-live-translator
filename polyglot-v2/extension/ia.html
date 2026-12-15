@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="fr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width"><title>Polyglot — IA en ligne</title>
+<html lang="fr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width"><title>GLOU — IA en ligne</title>
 <style>
 *{box-sizing:border-box}body{font:14px/1.5 'Segoe UI',sans-serif;margin:0;color:#e9efff;background:radial-gradient(ellipse at top right,#1c3056 0%,#0f1829 52%,#0c1322 100%);min-height:100vh;color-scheme:dark}
 main{max-width:760px;margin:0 auto;padding:28px 22px 40px}.identity{display:flex;align-items:center;gap:12px;margin-bottom:6px}
@@ -13,10 +13,11 @@ select,input{width:100%;padding:10px;border:1px solid #61739255;border-radius:9p
 button{padding:10px 14px;border:0;border-radius:10px;background:linear-gradient(110deg,#617fff,#4963e6);color:#fff;font-weight:700;cursor:pointer;font-size:13px;white-space:nowrap}button:disabled{opacity:.55;cursor:wait}
 .secondary{background:#182841;color:#d5e2ff;border:1px solid #7992c34d}a{color:#9db4ff}.result{font-size:13px;margin:10px 0 2px;min-height:20px;overflow-wrap:anywhere}.result.ok{color:#8ff0b5}.result.error{color:#ffb4b4}
 .hint{font-size:12px;color:#9cb0d1;margin:6px 0 0}.save{width:100%;padding:14px;font-size:15px;margin-top:4px}
-</style></head><body><main>
-<div class="identity"><span class="logo">P</span><div><h1>IA en ligne</h1><div class="sub">Polyglot Live · facultatif</div></div></div>
+</style>
+<link rel="stylesheet" href="glou-theme.css"><script src="glou-theme.js"></script></head><body><main>
+<div class="identity"><span class="logo">G</span><div><h1>IA en ligne</h1><div class="sub">GLOU · facultatif</div></div></div>
 <p class="intro">Avec une clé API, la traduction devient fluide et naturelle, et la reconnaissance vocale en ligne rend le direct rapide et précis, même sur un PC modeste. Le texte à traduire (et le son, si la reconnaissance en ligne est activée) est envoyé au service choisi, qui facture selon l'usage. Sans clé, Polyglot reste 100 % local et gratuit. En cas de panne du service, Polyglot revient tout seul au moteur local.</p>
-<div class="state" id="state">Connexion au moteur Polyglot…</div>
+<div class="state" id="state">Connexion au moteur GLOU…</div>
 
 <section data-section="translation">
   <h2>1. Traduction par IA — fluide et naturelle</h2>
@@ -39,5 +40,5 @@ button{padding:10px 14px;border:0;border-radius:10px;background:linear-gradient(
 </section>
 
 <button class="save" id="save" type="button">Enregistrer</button>
-<p class="hint">Les clés sont envoyées seulement au moteur Polyglot de votre PC (127.0.0.1), qui les garde chiffrées pour votre compte Windows. Elles ne sont pas stockées dans Chrome. Les réglages s'appliquent au prochain « Démarrer la traduction ».</p>
+<p class="hint">Les clés sont envoyées seulement au moteur GLOU de votre PC (127.0.0.1), qui les garde chiffrées pour votre compte Windows. Elles ne sont pas stockées dans Chrome. Les réglages s'appliquent au prochain « Démarrer la traduction ».</p>
 </main><script src="ia.js"></script></body></html>

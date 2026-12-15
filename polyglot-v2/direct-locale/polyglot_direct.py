@@ -1,4 +1,4 @@
-# GUIDE -- Polyglot Direct (Phase 6) : traduction EN DIRECT des reunions et des directs, hors ligne.
+# GUIDE -- GLOU Direct (anciennement Polyglot Direct, Phase 6) : traduction EN DIRECT des reunions et des directs, hors ligne.
 #  - Capture     : son du PC (capture « loopback » de Windows, WASAPI) et/ou micro, avec soundcard.
 #  - Listener    : decoupe la parole avec la detection de voix Silero (incluse dans faster-whisper),
 #                  transcrit avec Whisper (carte NVIDIA si possible, gpu.py), traduit avec le moteur Polyglot.
@@ -8,7 +8,7 @@
 #  - App         : fenetre de commande (source, langues, qualite, style, Demarrer / Pause / Arreter,
 #                  transcription), enregistrement final en .txt et .docx avec l'heure de chaque phrase.
 # Licences : soundcard (BSD-3), faster-whisper (MIT), Silero VAD (MIT), python-docx (MIT), Pillow (MIT-CMU).
-"""Polyglot Direct : sous-titres traduits en direct au-dessus de n'importe quelle application."""
+"""GLOU Direct : sous-titres traduits en direct au-dessus de n'importe quelle application."""
 import ctypes
 import datetime
 import os
@@ -402,13 +402,16 @@ class Overlay:
 class App:
     def __init__(self, root):
         import export_video as ev
+        import glou_theme as theme
         import polyglot_video as pv
-        self.root, self.ev, self.pv = root, ev, pv
-        root.title("Polyglot Direct — traduction en direct")
+        self.root, self.ev, self.pv, self.theme = root, ev, pv, theme
+        root.title(f"{theme.APP_NAME} Direct — traduction en direct")
+        self.T = theme.apply(root)
+        theme.on_change(self.theme_changed)
         root.geometry("760x620")
         root.minsize(640, 520)
         try:
-            root.iconbitmap(str(VIDEO / "polyglot.ico"))
+            root.iconbitmap(str(VIDEO / ("glou.ico" if (VIDEO / "glou.ico").exists() else "polyglot.ico")))
         except tk.TclError:
             pass
         self.styles = ev.load_styles()
@@ -423,6 +426,14 @@ class App:
         root.after(150, self.poll)
 
     def build(self):
+        theme = self.theme
+        header = ttk.Frame(self.root, style="Tool.TFrame", padding=(14, 10))
+        header.pack(fill="x")
+        self.logo = theme.logo_image(30, self.T)
+        self.logo_label = ttk.Label(header, image=self.logo, style="Tool.TLabel")
+        self.logo_label.pack(side="left")
+        ttk.Label(header, text=f"{theme.APP_NAME} Direct", style="Brand.TLabel").pack(side="left", padx=8)
+        ttk.Button(header, text="🎨  Apparence", command=lambda: theme.ThemeDialog(self.root)).pack(side="right")
         pad = {"padx": 12, "pady": 4}
         form = ttk.Frame(self.root, padding=12)
         form.pack(fill="x")
@@ -452,27 +463,37 @@ class App:
         self.style.bind("<<ComboboxSelected>>", lambda e: self.restyle())
         buttons = ttk.Frame(self.root, padding=(12, 0))
         buttons.pack(fill="x")
-        self.start_button = ttk.Button(buttons, text="▶  Démarrer", command=self.start)
+        self.start_button = ttk.Button(buttons, text="▶  Démarrer", style="Accent.TButton", command=self.start)
         self.start_button.pack(side="left")
         self.pause_button = ttk.Button(buttons, text="⏸  Pause", command=self.pause, state="disabled")
         self.pause_button.pack(side="left", padx=8)
         self.stop_button = ttk.Button(buttons, text="⏹  Arrêter", command=self.finish, state="disabled")
         self.stop_button.pack(side="left")
         self.device = tk.StringVar(value="")
-        ttk.Label(buttons, textvariable=self.device, foreground="#6b7280").pack(side="right")
+        ttk.Label(buttons, textvariable=self.device, style="Muted.TLabel").pack(side="right")
         self.warning = tk.StringVar(value="")
-        ttk.Label(self.root, textvariable=self.warning, foreground="#b45309", padding=(12, 4)).pack(fill="x")
+        ttk.Label(self.root, textvariable=self.warning, style="Warning.TLabel", padding=(12, 4)).pack(fill="x")
         box = ttk.Frame(self.root, padding=(12, 0, 12, 0))
         box.pack(fill="both", expand=True)
-        self.text = tk.Text(box, wrap="word", font=("Segoe UI", 11), relief="flat", padx=10, pady=8)
+        self.text = theme.paint(tk.Text(box, wrap="word", font=("Segoe UI", 11), relief="flat", padx=10, pady=8,
+                                        highlightthickness=0, bd=0), bg="surface", fg="text", insertbackground="text")
         scroll = ttk.Scrollbar(box, orient="vertical", command=self.text.yview)
         self.text.configure(yscrollcommand=scroll.set, state="disabled")
-        self.text.tag_configure("time", foreground="#2563eb")
-        self.text.tag_configure("source", foreground="#6b7280", font=("Segoe UI", 9, "italic"))
+        self.style_text(self.T)
         self.text.pack(side="left", fill="both", expand=True)
         scroll.pack(side="right", fill="y")
         self.status = tk.StringVar(value="Choisissez la source et les langues, puis Démarrer. Tout reste sur ce PC.")
         ttk.Label(self.root, textvariable=self.status, padding=(12, 6)).pack(fill="x")
+
+    def style_text(self, t):
+        self.text.tag_configure("time", foreground=t["accent2"], font=("Segoe UI", 10, "bold"))
+        self.text.tag_configure("source", foreground=t["muted"], font=("Segoe UI", 9, "italic"))
+
+    def theme_changed(self, t):
+        self.T = t
+        self.style_text(t)
+        self.logo = self.theme.logo_image(30, t)
+        self.logo_label.configure(image=self.logo)
 
     def settings(self):
         return {"source": SOURCES[self.source.current()][1], "source_language": self.pv.SOURCES[self.spoken.current()][1],
@@ -529,9 +550,9 @@ class App:
             try:
                 paths = save_transcript(self.phrases, self.started_at)
                 self.status.set("Transcription enregistrée : " + " et ".join(p.name for p in paths))
-                messagebox.showinfo("Polyglot Direct", "Transcription enregistrée :\n" + "\n".join(str(p) for p in paths))
+                messagebox.showinfo("GLOU Direct", "Transcription enregistrée :\n" + "\n".join(str(p) for p in paths))
             except Exception as error:
-                messagebox.showerror("Polyglot Direct", f"Enregistrement de la transcription impossible : {error}")
+                messagebox.showerror("GLOU Direct", f"Enregistrement de la transcription impossible : {error}")
 
     def poll(self):
         while True:
@@ -553,7 +574,7 @@ class App:
                 self.device.set(data)
             elif kind == "error":
                 self.status.set(data)
-                messagebox.showerror("Polyglot Direct", data)
+                messagebox.showerror("GLOU Direct", data)
                 self.finish()
         self.root.after(150, self.poll)
 
@@ -568,18 +589,18 @@ class App:
 
     def close(self):
         if self.listener and self.listener.is_alive() and self.phrases:
-            if messagebox.askyesno("Polyglot Direct", "Arrêter et enregistrer la transcription avant de fermer ?"):
+            if messagebox.askyesno("GLOU Direct", "Arrêter et enregistrer la transcription avant de fermer ?"):
                 self.finish()
         self.stop.set()
         self.root.destroy()
 
 
 def save_transcript(phrases, started):
-    """Documents\\Polyglot Direct\\transcription-AAAAMMJJ-HHMM.txt et .docx (heure, original, traduction)."""
-    folder = Path.home() / "Documents" / "Polyglot Direct"
+    """Documents\\GLOU Direct\\transcription-AAAAMMJJ-HHMM.txt et .docx (heure, original, traduction)."""
+    folder = Path.home() / "Documents" / "GLOU Direct"
     folder.mkdir(parents=True, exist_ok=True)
     base = folder / f"transcription-{started:%Y%m%d-%H%M}"
-    lines = [f"Polyglot Direct — {started:%d/%m/%Y %H:%M}", ""]
+    lines = [f"GLOU Direct — {started:%d/%m/%Y %H:%M}", ""]
     for p in phrases:
         lines.append(f"[{p['time']}] {p['translation']}")
         if p["original"] != p["translation"]:
@@ -590,7 +611,7 @@ def save_transcript(phrases, started):
     try:
         import docx
         document = docx.Document()
-        document.add_heading(f"Transcription Polyglot Direct — {started:%d/%m/%Y %H:%M}", level=1)
+        document.add_heading(f"Transcription GLOU Direct — {started:%d/%m/%Y %H:%M}", level=1)
         table = document.add_table(rows=1, cols=3)
         table.style = "Light Grid Accent 1"
         for cell, title in zip(table.rows[0].cells, ("Heure", "Traduction", "Original")):

@@ -1,0 +1,32 @@
+/* GUIDE -- couleurs GLOU de l'extension (popup.html et ia.html).
+   Charge APRES le style d'origine : ne change que les couleurs (variables posees par glou-theme.js),
+   jamais la disposition ni les identifiants dont popup.js a besoin. */
+body{color:var(--glou-text);background:var(--glou-bg);background:radial-gradient(ellipse at top right,color-mix(in srgb,var(--glou-accent) 16%,var(--glou-bg)) 0%,var(--glou-bg) 60%)}
+h1,h2{color:var(--glou-text)}
+.logo{background:linear-gradient(145deg,var(--glou-accent),var(--glou-accent2));color:var(--glou-accent-text);box-shadow:0 6px 20px color-mix(in srgb,var(--glou-accent) 35%,transparent)}
+.version,.sub,.hint,label,.advanced>summary{color:var(--glou-muted)}
+.intro{color:var(--glou-text)}
+.state{background:var(--glou-surface2);border-color:var(--glou-border);color:var(--glou-text)}
+.state.error{background:color-mix(in srgb,var(--glou-danger) 18%,var(--glou-surface));color:var(--glou-text);border-color:var(--glou-danger)}
+.state.ok{background:color-mix(in srgb,var(--glou-success) 18%,var(--glou-surface));color:var(--glou-text);border-color:var(--glou-success)}
+section{background:var(--glou-surface);border-color:var(--glou-border)}
+.check{color:var(--glou-text)}
+select,input,textarea{background:var(--glou-surface2);color:var(--glou-text);border-color:var(--glou-border)}
+select:hover,input:hover,textarea:hover{border-color:var(--glou-accent)}
+button{background:var(--glou-accent);color:var(--glou-accent-text);box-shadow:0 5px 16px color-mix(in srgb,var(--glou-accent) 30%,transparent)}
+button.stop{background:var(--glou-danger);color:#fff}
+.secondary,.pair-row button{background:var(--glou-surface2);color:var(--glou-text);border:1px solid var(--glou-border);box-shadow:none}
+.advanced{border-top-color:var(--glou-border)}
+a{color:var(--glou-accent2)}
+a[href="ia.html"]{background:var(--glou-surface2)!important;color:var(--glou-accent2)!important;border:1px solid var(--glou-border)}
+.result.ok{color:var(--glou-success)}.result.error{color:var(--glou-danger)}
+button:focus-visible,summary:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline-color:var(--glou-accent)}
+/* Choix de l'apparence */
+#glou-appearance{padding-top:8px}
+.glou-modes{display:flex;gap:6px;margin-bottom:8px}
+.glou-mode{flex:1;padding:8px;background:var(--glou-surface2);color:var(--glou-text);border:1px solid var(--glou-border);box-shadow:none;font-weight:600}
+.glou-mode.on{background:var(--glou-accent);color:var(--glou-accent-text);border-color:var(--glou-accent)}
+.glou-palettes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.glou-palette{display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:7px 8px;background:var(--glou-surface);color:var(--glou-muted);border:2px solid var(--glou-border);box-shadow:none;font-weight:600;font-size:11px;text-align:left}
+.glou-palette.on{border-color:var(--glou-accent);color:var(--glou-text)}
+.glou-strip{display:flex;gap:3px}.glou-strip i{display:block;width:22px;height:14px;border-radius:4px}

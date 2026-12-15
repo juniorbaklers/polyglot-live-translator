@@ -16,12 +16,14 @@ ENGINE = Path(__file__).resolve().parent
 ROOT = ENGINE.parent
 sys.path.insert(0, str(ENGINE))
 import cloud_ai  # noqa: E402
+sys.path.insert(0, str(ROOT / "video-locale"))
+import glou_theme as theme  # noqa: E402  (palettes et mode sombre / clair de GLOU)
 
 INTRO = ("Facultatif. Avec une clé API, la traduction devient plus fluide et naturelle, et la reconnaissance "
          "vocale en ligne rend le direct plus rapide et plus précis, même sur un PC modeste.\n"
          "Le texte à traduire (et le son, si la reconnaissance en ligne est activée) est alors envoyé au service "
-         "choisi, qui facture selon l'usage. Sans clé, Polyglot reste 100 % local et gratuit. "
-         "En cas de panne du service, Polyglot revient tout seul au moteur local.")
+         "choisi, qui facture selon l'usage. Sans clé, GLOU reste 100 % local et gratuit. "
+         "En cas de panne du service, GLOU revient tout seul au moteur local.")
 
 
 def allow_host(url):
@@ -67,7 +69,8 @@ class Section:
         self.provider.grid(row=1, column=1, columnspan=2, sticky="ew", padx=6, pady=2)
         self.provider.current(self.keys.index(part["provider"]) if part["provider"] in self.keys else 0)
         self.provider.bind("<<ComboboxSelected>>", lambda e: self.provider_changed())
-        self.link = tk.Label(frame, text="Obtenir une clé ↗", fg="#2563eb", cursor="hand2", font=("Segoe UI", 9, "underline"))
+        self.link = theme.paint(tk.Label(frame, text="Obtenir une clé ↗", cursor="hand2", font=("Segoe UI", 9, "underline")),
+                                bg="bg", fg="accent2")
         self.link.grid(row=1, column=3, sticky="w")
         self.link.bind("<Button-1>", lambda e: self.open_keys())
 
@@ -91,7 +94,8 @@ class Section:
         ttk.Button(frame, text="Lister les modèles", command=self.list_models).grid(row=4, column=2, sticky="ew", padx=(0, 6))
         ttk.Button(frame, text="Tester", command=self.test).grid(row=4, column=3, sticky="ew")
 
-        self.result = tk.Label(frame, text="", fg="#374151", font=("Segoe UI", 9), wraplength=560, justify="left", anchor="w")
+        self.result = theme.paint(tk.Label(frame, text="", font=("Segoe UI", 9), wraplength=560, justify="left", anchor="w"),
+                                  bg="bg", fg="muted")
         self.result.grid(row=5, column=0, columnspan=4, sticky="w", pady=(6, 0))
         self.update_url_state()
 
@@ -103,7 +107,7 @@ class Section:
         self.url.set(preset["url"])
         self.model.configure(values=[preset["model"]] if preset["model"] else [])
         self.model.set(preset["model"])
-        self.result.configure(text="Collez la clé de ce service, puis cliquez « Lister les modèles » ou « Tester ».", fg="#374151")
+        self.result.configure(text="Collez la clé de ce service, puis cliquez « Lister les modèles » ou « Tester ».", fg=theme.tokens()["muted"])
         self.update_url_state()
 
     def update_url_state(self):
@@ -120,7 +124,8 @@ class Section:
                 "model": self.model.get().strip(), "key": self.key.get().strip()}
 
     def say(self, text, ok=True):
-        self.result.configure(text=text, fg="#047857" if ok else "#b91c1c")
+        t = theme.tokens()
+        self.result.configure(text=text, fg=theme.readable(t["success"] if ok else t["danger"], t["bg"]))
 
     def background(self, work, done):
         allow_host(self.url.get().strip())
@@ -183,10 +188,10 @@ class Dialog:
         self.on_saved = on_saved
         self.standalone = master is None
         self.window = tk.Tk() if master is None else tk.Toplevel(master)
-        self.window.title("Polyglot — IA en ligne")
+        self.window.title(f"{theme.APP_NAME} — IA en ligne")
         self.window.geometry("820x860")
         self.window.minsize(640, 600)
-        icon = ROOT / "video-locale" / "polyglot.ico"
+        icon = ROOT / "video-locale" / ("glou.ico" if (ROOT / "video-locale" / "glou.ico").exists() else "polyglot.ico")
         if icon.exists():
             try:
                 self.window.iconbitmap(str(icon))
@@ -194,16 +199,17 @@ class Dialog:
                 pass
         if master is not None:
             self.window.transient(master)
-        try:
-            ttk.Style(self.window).theme_use("vista")
-        except tk.TclError:
-            pass
+        # Theme GLOU : applique a toute l'application si cette fenetre est seule, sinon herite du programme.
+        if self.standalone:
+            theme.apply(self.window)
+        else:
+            theme.paint(self.window, bg="bg")
         buttons = ttk.Frame(self.window, padding=(14, 8, 14, 14))
         buttons.pack(side="bottom", fill="x")
         outer = ttk.Frame(self.window, padding=14)
         outer.pack(fill="both", expand=True)
-        ttk.Label(outer, text="IA en ligne (facultatif)", font=("Segoe UI", 15, "bold")).pack(anchor="w")
-        intro = ttk.Label(outer, text=INTRO, wraplength=650, justify="left", foreground="#374151")
+        ttk.Label(outer, text="IA en ligne (facultatif)", style="Title.TLabel").pack(anchor="w")
+        intro = ttk.Label(outer, text=INTRO, wraplength=650, justify="left", style="Muted.TLabel")
         intro.pack(anchor="w", fill="x", pady=(4, 12))
         outer.bind("<Configure>", lambda e: intro.configure(wraplength=max(300, e.width - 30)))
         config = cloud_ai.load_config()
@@ -214,22 +220,22 @@ class Dialog:
         self.restart = tk.BooleanVar(value=True)
         ttk.Checkbutton(outer, text="Redémarrer le moteur de l'extension Chrome pour appliquer les réglages",
                         variable=self.restart).pack(anchor="w", pady=(2, 8))
-        ttk.Button(buttons, text="Enregistrer", command=self.save).pack(side="right")
+        ttk.Button(buttons, text="Enregistrer", style="Accent.TButton", command=self.save).pack(side="right")
         ttk.Button(buttons, text="Annuler", command=self.window.destroy).pack(side="right", padx=8)
         ttk.Label(buttons, text="Les clés restent sur ce PC, chiffrées pour votre compte Windows.",
-                  foreground="#6b7280", font=("Segoe UI", 9)).pack(side="left")
+                  style="Muted.TLabel").pack(side="left")
 
     def save(self):
         config = {"version": 1, "translation": self.translation.values(), "speech": self.speech.values()}
         for name, part, section in (("traduction", config["translation"], self.translation), ("reconnaissance", config["speech"], self.speech)):
             if part["enabled"] and not (part["key"] and part["url"] and part["model"]):
-                messagebox.showwarning("Polyglot", f"Pour activer la {name} en ligne, il faut une clé API et un modèle.\n"
+                messagebox.showwarning(theme.APP_NAME, f"Pour activer la {name} en ligne, il faut une clé API et un modèle.\n"
                                        "Cliquez « Lister les modèles » puis « Tester ».", parent=self.window)
                 return
         try:
             cloud_ai.save_config(config)
         except Exception as error:
-            messagebox.showerror("Polyglot", f"Enregistrement impossible : {error}", parent=self.window)
+            messagebox.showerror(theme.APP_NAME, f"Enregistrement impossible : {error}", parent=self.window)
             return
         message = "Réglages enregistrés."
         if self.restart.get() and sys.platform == "win32":
@@ -240,7 +246,7 @@ class Dialog:
                 message += f"\n\nRedémarrage du moteur impossible ({error}). Utilisez REDEMARRER_POLYGLOT.vbs."
         summary = cloud_ai.describe(config)
         message += "\n\nActif : " + (summary if summary else "aucune IA en ligne (100 % local).")
-        messagebox.showinfo("Polyglot", message, parent=self.window)
+        messagebox.showinfo(theme.APP_NAME, message, parent=self.window)
         if self.on_saved:
             self.on_saved()
         self.window.destroy()

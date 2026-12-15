@@ -1,4 +1,4 @@
-# GUIDE -- Phase 5 : fenetre « Enregistrer la video traduite » de Polyglot Video.
+# GUIDE -- Phase 5 : fenetre « Enregistrer la video traduite » de GLOU Video.
 #  - Onglet Style : choix du style, reglages (police, taille, couleurs, contour, ombre, fond, position,
 #    caracteres par ligne...), enregistrement de ses propres styles.
 #  - Onglet Texte des sous-titres : correction de l'original et de la traduction avant l'export
@@ -14,6 +14,7 @@ import tkinter as tk
 from tkinter import colorchooser, messagebox, simpledialog, ttk
 
 import export_video as ev
+import glou_theme as theme
 
 # Libelles des reglages affiches (cle du style -> texte, type, bornes).
 SETTINGS = [
@@ -38,7 +39,7 @@ LAYOUTS = {"phrase": "1 à 2 lignes", "bilingue": "Bilingue (original au-dessus)
 
 
 class ExportWindow:
-    """Fenetre ouverte par le bouton « 🎬 Vidéo traduite » de Polyglot Video.
+    """Fenetre ouverte par le bouton « 🎬 Vidéo traduite » de GLOU Video.
     app = la fenetre principale (App) : on y lit la video, les phrases, les langues."""
 
     def __init__(self, master, app, video, items, language, target, duration, start_time=0.0):
@@ -53,9 +54,10 @@ class ExportWindow:
         self.cancel = threading.Event()
         self.events = queue.Queue()
         self.win = tk.Toplevel(master)
-        self.win.title("Polyglot Vidéo — Enregistrer la vidéo traduite")
-        self.win.geometry("1180x720")
-        self.win.minsize(980, 600)
+        self.win.title(f"{theme.APP_NAME} Vidéo — Enregistrer la vidéo traduite")
+        theme.paint(self.win, bg="bg")
+        self.win.geometry("1340x800")
+        self.win.minsize(1080, 640)
         self.win.protocol("WM_DELETE_WINDOW", self.close)
         self.vars = {}
         self.build()
@@ -73,10 +75,10 @@ class ExportWindow:
         left = ttk.Frame(body)
         left.pack(side="left", fill="both", expand=True)
         # Cadre de taille fixe en pixels : l'image d'apercu est reduite pour y tenir entierement.
-        self.picture_box = tk.Frame(left, bg="#111827", width=620, height=400)
+        self.picture_box = theme.paint(tk.Frame(left, width=620, height=400), bg="video")
         self.picture_box.pack(fill="both", expand=True)
         self.picture_box.pack_propagate(False)
-        self.picture = tk.Label(self.picture_box, bg="#111827")
+        self.picture = theme.paint(tk.Label(self.picture_box), bg="video")
         self.picture.pack(fill="both", expand=True)
         self.picture_box.bind("<Configure>", lambda e: self.schedule_preview())
         nav = ttk.Frame(left)
@@ -89,10 +91,10 @@ class ExportWindow:
         scale.pack(side="left", fill="x", expand=True, padx=8)
         self.time_label = ttk.Label(nav, width=8)
         self.time_label.pack(side="left")
-        self.format_label = ttk.Label(left, foreground="#374151")
+        self.format_label = ttk.Label(left, style="Muted.TLabel")
         self.format_label.pack(anchor="w", pady=(4, 0))
 
-        right = ttk.Frame(body, width=470)
+        right = ttk.Frame(body, width=560)
         right.pack(side="left", fill="y", padx=(12, 0))
         right.pack_propagate(False)
         tabs = ttk.Notebook(right)
@@ -125,7 +127,7 @@ class ExportWindow:
             voice = doublage.Voices().describe(self.target)
         except Exception:
             voice = "?"
-        ttk.Label(dub_row, text=f"Voix : {voice}", foreground="#6b7280").pack(side="left")
+        ttk.Label(dub_row, text=f"Voix : {voice}", style="Muted.TLabel").pack(side="left")
         bottom = ttk.Frame(self.win, padding=(10, 0, 10, 6))
         bottom.pack(side="bottom", fill="x")
         self.want_mp4 = tk.BooleanVar(value=True)
@@ -136,7 +138,7 @@ class ExportWindow:
         ttk.Checkbutton(bottom, text="Fichier .ass (avec le style)", variable=self.want_ass).pack(side="left")
         self.cancel_button = ttk.Button(bottom, text="Annuler", command=self.cancel_export, state="disabled")
         self.cancel_button.pack(side="right")
-        self.save_button = ttk.Button(bottom, text="🎬  Enregistrer", command=self.start_export)
+        self.save_button = ttk.Button(bottom, text="🎬  Enregistrer", style="Accent.TButton", command=self.start_export)
         self.save_button.pack(side="right", padx=8)
 
     def build_style_tab(self, tab):
@@ -147,9 +149,9 @@ class ExportWindow:
         self.style_box.pack(side="left", padx=6)
         self.style_box.bind("<<ComboboxSelected>>", lambda e: self.load_style(self.style_box.get()))
         ttk.Button(row, text="💾 Enregistrer ce style…", command=self.save_style).pack(side="right")
-        self.layout_label = ttk.Label(tab, foreground="#6b7280")
+        self.layout_label = ttk.Label(tab, style="Muted.TLabel")
         self.layout_label.pack(anchor="w", pady=(2, 6))
-        canvas = tk.Canvas(tab, highlightthickness=0)
+        canvas = theme.paint(tk.Canvas(tab, highlightthickness=0), bg="bg")
         scroll = ttk.Scrollbar(tab, orient="vertical", command=canvas.yview)
         grid = ttk.Frame(canvas)
         grid.bind("<Configure>", lambda e: canvas.configure(scrollregion=canvas.bbox("all")))
@@ -186,7 +188,7 @@ class ExportWindow:
             self.vars[key] = var
 
     def build_text_tab(self, tab):
-        ttk.Label(tab, text="Double-cliquez sur une ligne pour corriger le texte.", foreground="#6b7280").pack(anchor="w")
+        ttk.Label(tab, text="Double-cliquez sur une ligne pour corriger le texte.", style="Muted.TLabel").pack(anchor="w")
         frame = ttk.Frame(tab)
         frame.pack(fill="both", expand=True, pady=(6, 0))
         self.table = ttk.Treeview(frame, columns=("time", "translation", "original"), show="headings")
@@ -314,12 +316,14 @@ class ExportWindow:
         item = self.items[index]
         dialog = tk.Toplevel(self.win)
         dialog.title("Corriger le sous-titre")
+        theme.paint(dialog, bg="bg")
         dialog.transient(self.win)
         dialog.grab_set()
         fields = {}
         for key, label in (("translation", "Traduction"), ("original", "Original")):
             ttk.Label(dialog, text=label).pack(anchor="w", padx=10, pady=(10, 2))
-            box = tk.Text(dialog, width=70, height=3, wrap="word", font=("Segoe UI", 11))
+            box = theme.paint(tk.Text(dialog, width=70, height=3, wrap="word", font=("Segoe UI", 11), relief="flat"),
+                              bg="surface2", fg="text", insertbackground="text")
             box.insert("1.0", item[key])
             box.pack(padx=10)
             fields[key] = box
@@ -348,7 +352,7 @@ class ExportWindow:
     # ---------------------------------------------------------------- export
     def start_export(self):
         if not (self.want_mp4.get() or self.want_srt.get() or self.want_ass.get()):
-            messagebox.showinfo("Polyglot Vidéo", "Cochez au moins un fichier à enregistrer.", parent=self.win)
+            messagebox.showinfo(f"{theme.APP_NAME} Vidéo", "Cochez au moins un fichier à enregistrer.", parent=self.win)
             return
         self.read_settings()
         self.cancel.clear()
@@ -407,7 +411,7 @@ class ExportWindow:
                 self.progress["value"] = 1000
                 names = "\n".join(str(p) for p in event[1])
                 self.status.set("Terminé. " + getattr(self, "last_info", ""))
-                messagebox.showinfo("Polyglot Vidéo", f"Fichiers enregistrés :\n{names}\n\n{getattr(self, 'last_info', '')}",
+                messagebox.showinfo(f"{theme.APP_NAME} Vidéo", f"Fichiers enregistrés :\n{names}\n\n{getattr(self, 'last_info', '')}",
                                     parent=self.win)
             elif kind == "cancelled":
                 finished = True
@@ -416,7 +420,7 @@ class ExportWindow:
             elif kind == "error":
                 finished = True
                 self.status.set("Erreur pendant l'enregistrement.")
-                messagebox.showerror("Polyglot Vidéo", event[1], parent=self.win)
+                messagebox.showerror(f"{theme.APP_NAME} Vidéo", event[1], parent=self.win)
         if finished:
             self.save_button.configure(state="normal")
             self.cancel_button.configure(state="disabled")
@@ -429,7 +433,7 @@ class ExportWindow:
 
     def close(self):
         if self.worker and self.worker.is_alive():
-            if not messagebox.askyesno("Polyglot Vidéo", "Un enregistrement est en cours. L'annuler et fermer ?", parent=self.win):
+            if not messagebox.askyesno(f"{theme.APP_NAME} Vidéo", "Un enregistrement est en cours. L'annuler et fermer ?", parent=self.win):
                 return
             self.cancel.set()
         self.win.destroy()

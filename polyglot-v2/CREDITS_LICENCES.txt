@@ -1,4 +1,4 @@
-POLYGLOT - CREDITS ET LICENCES DES COMPOSANTS
+GLOU (anciennement Polyglot) - CREDITS ET LICENCES DES COMPOSANTS
 Mis a jour : 15 decembre 2026
 Statut du projet : usage personnel / non commercial (decision de l'auteur).
 ATTENTION : plusieurs composants ci-dessous (marques NC ou GPL) INTERDISENT ou
@@ -55,6 +55,10 @@ IA EN LIGNE (FACULTATIVE, desactivee par defaut)
 - Anthropic Claude, OpenAI, Google Gemini, Groq, Mistral, DeepSeek, OpenRouter :
   services payants ou gratuits soumis aux conditions de chaque fournisseur.
   L'utilisateur fournit sa propre cle. Aucune cle n'est livree avec Polyglot.
+
+APPARENCE
+- Palettes et calcul des couleurs (glou_theme.py, glou-theme.js) : code GLOU, sans composant externe
+- Logo GLOU : dessine par le programme (Pillow)
 
 EXTENSION CHROME
 - Code Polyglot ................................... voir LICENSE du depot
