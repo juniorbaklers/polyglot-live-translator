@@ -488,14 +488,35 @@ def rotation_of(frame, stream):
     return int(round((angle or 0) / 90)) % 4
 
 
-def export_video(video, items, style, target, language, destination, progress=None, cancel=None):
+def _encode_mix(av, aout, out, track, original, position):
+    """Melange un morceau de son d'origine (canaux, n) avec la voix traduite et l'encode. Renvoie la position suivante."""
+    mixed = track.mix(original.astype("float32"), position)
+    frame = av.AudioFrame.from_ndarray(mixed, format="fltp", layout="stereo")
+    frame.sample_rate = 48000
+    frame.pts = position
+    frame.time_base = Fraction(1, 48000)
+    for encoded in aout.encode(frame):
+        out.mux(encoded)
+    return position + mixed.shape[1]
+
+
+def export_video(video, items, style, target, language, destination, progress=None, cancel=None, dub=None):
     """Enregistre une nouvelle video MP4 avec les sous-titres incrustes.
     progress(fraction, texte) est appele regulierement ; cancel (threading.Event) arrete proprement.
+    dub = {"mode": "fond" | "remplacer"} ajoute la voix traduite (doublage.py) ; None = son d'origine copie.
     Renvoie (chemin, encodeur utilise)."""
     import av
     import numpy as np
     progress = progress or (lambda *_: None)
     cancel = cancel or threading.Event()
+    track = None
+    if dub:
+        # 1) Doublage : synthese de toutes les phrases (40 % de la barre), 2) encodage (60 %).
+        import doublage
+        whole = progress
+        track = doublage.build_track(items, target, dub.get("mode", "fond"), progress=lambda f, t: whole(f * 0.4, t),
+                                     cancel=cancel)
+        progress = lambda f, t: whole(0.4 + f * 0.6, t)
     destination = Path(destination)
     temporary = destination.with_name(destination.stem + ".en-cours" + destination.suffix)
     source = av.open(str(video))
@@ -528,7 +549,13 @@ def export_video(video, items, style, target, language, destination, progress=No
         progress(0.0, f"Encodage avec : {label}")
         aout = audio_mode = resampler = None
         last_pts = -1
-        if ain is not None:
+        mix_pos = None
+        if track is not None:
+            # Son exporte = son d'origine (ou silence) melange a la voix traduite, en AAC 48 kHz stereo.
+            aout, audio_mode = out.add_stream("aac", rate=48000, layout="stereo"), "mix"
+            aout.bit_rate = 192_000
+            resampler = av.AudioResampler(format="fltp", layout="stereo", rate=48000) if ain is not None else None
+        elif ain is not None:
             if ain.codec_context.name in ("aac", "mp3", "alac", "ac3", "eac3", "opus"):
                 aout, audio_mode = out.add_stream_from_template(ain), "copy"
             else:
@@ -546,6 +573,13 @@ def export_video(video, items, style, target, language, destination, progress=No
                         continue
                     packet.stream = aout
                     out.mux(packet)
+                elif audio_mode == "mix":
+                    for frame in packet.decode():
+                        if mix_pos is None:
+                            mix_pos = max(0, int(round((frame.time or 0.0) * 48000)))
+                        frame.pts = None
+                        for converted in resampler.resample(frame):
+                            mix_pos = _encode_mix(av, aout, out, track, converted.to_ndarray(), mix_pos)
                 else:
                     for frame in packet.decode():
                         frame.pts = None
@@ -573,6 +607,18 @@ def export_video(video, items, style, target, language, destination, progress=No
                     progress(min(0.999, t / duration), f"{int(t)} s / {int(duration)} s — {label}")
         for encoded in vout.encode():
             out.mux(encoded)
+        if audio_mode == "mix":
+            if resampler is not None:
+                for converted in resampler.resample(None):
+                    mix_pos = _encode_mix(av, aout, out, track, converted.to_ndarray(), mix_pos or 0)
+            else:
+                # Video sans son : la voix traduite seule, sur toute la duree.
+                position, total = 0, int(max(duration, 1) * 48000)
+                while position < total:
+                    count = min(4800, total - position)
+                    position = _encode_mix(av, aout, out, track, np.zeros((2, count), np.float32), position)
+            for encoded in aout.encode():
+                out.mux(encoded)
         if audio_mode == "aac":
             for converted in resampler.resample(None):
                 for encoded in aout.encode(converted):

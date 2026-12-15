@@ -18,7 +18,12 @@ TRADUCTION HORS LIGNE
   conversion CTranslate2 int8 : JustFrederik/nllb-200-distilled-600M-ct2-int8
 - Modele baoule (si installe) ......... CC-BY-NC  (NON COMMERCIAL) - en attente
 
-VOIX (lecture a voix haute)
+VOIX (lecture a voix haute et DOUBLAGE de la video, Phase 5.10)
+- Kokoro-82M (hexgrad) : modele ...................... Apache-2.0 (en fr es it pt hi zh)
+- kokoro-onnx (thewh1teagle) ......................... MIT
+- espeak-ng (lecture des mots pour Kokoro) ........... GPL-3.0  (installe avec espeakng-loader)
+- phonemizer-fork .................................... GPL-3.0
+- onnxruntime (Microsoft) ............................ MIT
 - Piper / piper-tts 1.8.0 (rhasspy / OHF-Voice) .. GPL-3.0
 - pyopenjtalk-plus, SudachiPy (japonais) ......... BSD / Apache-2.0
 - Voix Piper (rhasspy/piper-voices) .............. licence propre a chaque voix

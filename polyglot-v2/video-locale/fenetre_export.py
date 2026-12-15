@@ -112,6 +112,20 @@ class ExportWindow:
         self.progress.pack(fill="x")
         self.status = tk.StringVar(value="La vidéo d'origine n'est jamais modifiée : un nouveau fichier est créé à côté.")
         ttk.Label(progress_row, textvariable=self.status).pack(anchor="w", pady=(4, 0))
+        # Doublage vocal (doublage.py) : la voix traduite est enregistree dans la video.
+        dub_row = ttk.Frame(self.win, padding=(10, 0, 10, 4))
+        dub_row.pack(side="bottom", fill="x")
+        self.want_dub = tk.BooleanVar(value=False)
+        ttk.Checkbutton(dub_row, text="🔊 Doubler la voix dans la langue traduite", variable=self.want_dub).pack(side="left")
+        import doublage
+        self.dub_mode = ttk.Combobox(dub_row, state="readonly", values=list(doublage.MODES.values()), width=34)
+        self.dub_mode.current(0)
+        self.dub_mode.pack(side="left", padx=10)
+        try:
+            voice = doublage.Voices().describe(self.target)
+        except Exception:
+            voice = "?"
+        ttk.Label(dub_row, text=f"Voix : {voice}", foreground="#6b7280").pack(side="left")
         bottom = ttk.Frame(self.win, padding=(10, 0, 10, 6))
         bottom.pack(side="bottom", fill="x")
         self.want_mp4 = tk.BooleanVar(value=True)
@@ -342,11 +356,15 @@ class ExportWindow:
         self.cancel_button.configure(state="normal")
         self.progress["value"] = 0
         style, items = dict(self.style), [dict(i) for i in self.items]
-        self.worker = threading.Thread(target=self.run_export, args=(style, items), daemon=True)
+        dub = None
+        if self.want_dub.get() and self.want_mp4.get():
+            import doublage
+            dub = {"mode": list(doublage.MODES)[self.dub_mode.current()]}
+        self.worker = threading.Thread(target=self.run_export, args=(style, items, dub), daemon=True)
         self.worker.start()
         self.win.after(200, self.poll)
 
-    def run_export(self, style, items):
+    def run_export(self, style, items, dub=None):
         made = []
         try:
             height, width = (self.frame.shape[:2] if self.frame is not None else ev.grab_frame(self.video, 0).shape[:2])
@@ -361,7 +379,7 @@ class ExportWindow:
                 path, label = ev.export_video(self.video, items, style, self.target, self.language,
                                               ev.output_path(self.video, self.target, ".mp4"),
                                               progress=lambda f, text: self.events.put(("progress", f, text)),
-                                              cancel=self.cancel)
+                                              cancel=self.cancel, dub=dub)
                 made.append(path)
                 self.events.put(("info", f"Encodé avec : {label} en {int(time.time() - started)} s"))
             self.events.put(("done", made))
