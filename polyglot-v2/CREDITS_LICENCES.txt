@@ -70,7 +70,9 @@ EXPORTATION (moteur_export.py, rendu_format.py) - aucun composant ajoute, tout v
   SVT-AV1 (BSD-2 + licence brevets AOM), libvpx VP9 (BSD-3), FFV1 et MPEG-4 (FFmpeg, LGPL),
   LAME MP3 (LGPL), Opus (BSD-3), FLAC (BSD-3), AAC natif de FFmpeg (LGPL)
 - libx264 / libx265 (GPL-2.0+) : encodage H.264 / H.265 par le processeur (accord de l'utilisateur le 15/12/2026)
-- fpdf2 2.9.0 (LGPL-3.0) : PDF a texte selectionnable (installe le 15/12/2026 ; chinois, arabe... : pages image)
+- fpdf2 2.9.0 (LGPL-3.0) : PDF a texte selectionnable (installe le 15/12/2026)
+- uharfbuzz 0.57 (Apache-2.0) / HarfBuzz (MIT) : mise en forme du chinois, japonais, coreen, arabe,
+  persan, hindi, amharique dans les PDF (accord du 15/12/2026) ; polices de Windows (non distribuees)
 - OpenCV 5.1 headless (Apache-2.0) + modele YuNet (MIT, models/yunet) : recadrage intelligent guide par les visages
 - XLSX : ecrit par GLOU (zipfile, bibliotheque standard) ; DOCX : python-docx (MIT) ;
   PDF : pages dessinees avec Pillow (MIT-CMU)

@@ -540,28 +540,53 @@ def _write_xlsx(path, rows, lang, title):
     return path
 
 
-COMPLEX_SCRIPTS = {"zh", "ja", "ko", "ar", "fa", "hi", "am"}     # ecritures que fpdf2 ne met pas bien en forme
+COMPLEX_SCRIPTS = {"zh", "ja", "ko", "ar", "fa", "hi", "am"}     # ecritures qui demandent une mise en forme (HarfBuzz)
+# Polices de Windows qui contiennent ces ecritures (la premiere trouvee est utilisee).
+SCRIPT_PDF_FONTS = {"zh": ["Deng.ttf", "msyh.ttc", "simsun.ttc"], "ja": ["YuGothR.ttc", "meiryo.ttc", "msgothic.ttc"],
+                    "ko": ["malgun.ttf"], "ar": ["segoeui.ttf", "arial.ttf"], "fa": ["segoeui.ttf", "arial.ttf"],
+                    "hi": ["Nirmala.ttc", "Nirmala.ttf", "mangal.ttf"], "am": ["ebrima.ttf", "nyala.ttf"]}
 
 
 def _write_pdf(path, rows, lang, title, target):
-    """PDF : texte selectionnable avec fpdf2 (LGPL-3.0) ; pages image (Pillow) en secours
-    ou pour les ecritures complexes (chinois, arabe, devanagari...)."""
-    if target not in COMPLEX_SCRIPTS:
+    """PDF a texte selectionnable (fpdf2, LGPL-3.0). Chinois, japonais, coreen, arabe, persan, hindi,
+    amharique : mise en forme par HarfBuzz (uharfbuzz, Apache-2.0 / MIT) et police Windows adaptee.
+    Si quelque chose manque (police, composant), pages image dessinees avec Pillow en secours."""
+    try:
+        return _write_pdf_text(path, rows, lang, title, target)
+    except Exception as error:
+        print("PDF texte impossible, pages image :", error, flush=True)
+        return _write_pdf_image(path, rows, lang, title, target)
+
+
+def _add_font_file(pdf, family, filename):
+    """Ajoute une police (.ttf ou .ttc) aux styles normal et gras ; False si impossible."""
+    path = ev.FONTS_DIR / filename
+    if not path.is_file():
+        return False
+    for style in ("", "B"):
         try:
-            return _write_pdf_text(path, rows, lang, title, target)
+            pdf.add_font(family, style, str(path))
         except Exception:
-            pass
-    return _write_pdf_image(path, rows, lang, title, target)
+            try:
+                pdf.add_font(family, style, str(path), collection_font_number=0)
+            except Exception:
+                return False
+    return True
 
 
 def _write_pdf_text(path, rows, lang, title, target):
     from fpdf import FPDF
-    regular = ev.find_font("segoeui.ttf", target) or ev.find_font("arial.ttf")
-    bold = ev.find_font("segoeuib.ttf", target) or regular
+    regular = ev.find_font("segoeui.ttf") or ev.find_font("arial.ttf")
+    bold = ev.find_font("segoeuib.ttf") or regular
     pdf = FPDF(format="A4")
     pdf.set_auto_page_break(True, margin=18)
     pdf.add_font("GLOU", "", regular)
     pdf.add_font("GLOU", "B", bold)
+    if target in COMPLEX_SCRIPTS:
+        if not any(_add_font_file(pdf, "ECRITURE", name) for name in SCRIPT_PDF_FONTS[target]):
+            raise RuntimeError("aucune police Windows pour cette écriture")
+        pdf.set_fallback_fonts(["ECRITURE"])
+        pdf.set_text_shaping(True)               # demande uharfbuzz ; sinon exception -> pages image
     pdf.add_page()
     pdf.set_font("GLOU", "B", 18)
     pdf.multi_cell(0, 10, title, new_x="LMARGIN", new_y="NEXT")
