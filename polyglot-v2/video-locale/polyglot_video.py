@@ -55,6 +55,8 @@ TARGETS = [("Français", "fr"), ("Anglais", "en"), ("Espagnol", "es"), ("Chinois
            ("Allemand", "de"), ("Italien", "it"), ("Portugais", "pt"), ("Arabe", "ar"), ("Russe", "ru"), ("Néerlandais", "nl"), ("Turc", "tr"), ("Japonais", "ja"), ("Coréen", "ko"), ("Hindi", "hi"), ("Persan", "fa"), ("Polonais", "pl"), ("Ukrainien", "uk"), ("Vietnamien", "vi"), ("Indonésien", "id"), ("Swahili", "sw"), ("Haoussa", "ha"), ("Yoruba", "yo"), ("Igbo", "ig"), ("Bambara", "bm"), ("Akan / Twi", "ak"), ("Éwé", "ee"), ("Mooré", "mos"), ("Peul (Fulfulde)", "ff"), ("Lingala", "ln"), ("Amharique", "am"), ("Somali", "so"), ("Zoulou", "zu"), ("Kinyarwanda", "rw")]
 AFRICAN = {"dyu", "bci", "wol"} | {'de', 'it', 'pt', 'ar', 'ru', 'nl', 'tr', 'ja', 'ko', 'hi', 'fa', 'pl', 'uk', 'vi', 'id', 'sw', 'ha', 'yo', 'ig', 'bm', 'ak', 'ee', 'mos', 'ff', 'ln', 'am', 'so', 'zu', 'rw'}  # langues traduites par NLLB-200
 QUALITIES = [("Normale (recommandée)", "base", 1), ("Rapide, moins précise", "tiny", 1), ("Précise, plus lente", "base", 5)]
+# Les modeles plus gros (small, large-v3-turbo) ont ete essayes le 15/12/2026 : moins bons dans ce lecteur
+# (langue mal reconnue, ponctuation perdue). Ils restent reserves a Polyglot Direct.
 DISPLAY = ["Traduction", "Traduction + original", "Original"]
 AUDIO_CODES = {"en", "fr", "es", "zh"} | {'am', 'ar', 'de', 'fa', 'ha', 'hi', 'id', 'it', 'ja', 'ko', 'ln', 'nl', 'pl', 'pt', 'ru', 'so', 'sw', 'tr', 'uk', 'vi', 'yo'}
 LANG_NAMES = {"en": "anglais", "fr": "français", "es": "espagnol", "zh": "chinois",
@@ -689,7 +691,19 @@ def load_tools(model_name, beam, need_whisper=True):
         resources = detect_resources()
         threads = max(1, min(6, resources.cpus - 1))
         if model_name not in _MODELS:
-            _MODELS[model_name] = load_model(WhisperModel, ENGINE / "models", Profile(model_name, threads, beam, 160))
+            # Carte NVIDIA (gpu.py) si elle est utilisable : 10 a 30 fois plus rapide ; sinon processeur.
+            try:
+                import gpu
+                if gpu.cuda_available() and gpu.installed(model_name):
+                    model, device = gpu.load_whisper(model_name, threads)
+                    if device == "carte NVIDIA":
+                        _MODELS[model_name] = (model, Profile(model_name, threads, beam, 160))
+                        log(f"Whisper {model_name} sur la carte NVIDIA")
+            except Exception:
+                log("Carte NVIDIA : " + traceback.format_exc())
+            if model_name not in _MODELS:
+                fallback = model_name if model_name in ("tiny", "base", "small") else "base"
+                _MODELS[model_name] = load_model(WhisperModel, ENGINE / "models", Profile(fallback, threads, beam, 160))
         model, actual = _MODELS[model_name]
         ram = "inconnue" if resources.available is None else f"{resources.available / 1024 ** 3:.1f} Go"
         log(f"Modele {actual.model}, {threads} threads, recherche {beam}, RAM libre {ram}")

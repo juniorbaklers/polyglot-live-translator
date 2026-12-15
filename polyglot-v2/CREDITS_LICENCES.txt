@@ -5,6 +5,9 @@ ATTENTION : plusieurs composants ci-dessous (marques NC ou GPL) INTERDISENT ou
 ENCADRENT une vente. A revoir avant toute commercialisation.
 
 RECONNAISSANCE VOCALE
+- Modeles Whisper small (Systran) et large-v3-turbo (mobiuslabsgmbh) .. MIT
+- Detection de voix Silero VAD (incluse dans faster-whisper) .......... MIT
+- Bibliotheques NVIDIA cuBLAS / cuDNN / NVRTC (CUDA 12, cuDNN 9) ...... licence NVIDIA (gratuite, redistribution autorisee)
 - faster-whisper (SYSTRAN) ............ MIT
 - Modeles Whisper (OpenAI) ............ MIT
 - CTranslate2 (OpenNMT) ............... MIT
@@ -32,6 +35,12 @@ VOIX (lecture a voix haute et DOUBLAGE de la video, Phase 5.10)
 - transformers (Hugging Face) .................... Apache-2.0
 - uroman ......................................... Apache-2.0 / licence de l'auteur
 - Voix Windows (SAPI) ............................ fournies par Windows
+
+POLYGLOT DIRECT (Phase 6)
+- soundcard (capture du son du PC et du micro, WASAPI) ... BSD-3
+- cffi, pycparser (utilises par soundcard) ............... MIT / BSD-3
+- python-docx (transcription .docx) ....................... MIT
+- lxml (utilise par python-docx) .......................... BSD-3
 
 LECTEUR VIDEO ET EXPORT VIDEO (Phase 5)
 - Pillow 13 (dessin des sous-titres incrustes) .... MIT-CMU (permissive, vente possible)

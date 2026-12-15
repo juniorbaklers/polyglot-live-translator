@@ -362,9 +362,10 @@ class LocalEngine:
                 return "cloud:" + cloud_ai.describe()
             return "cloud:expert-local"
         # Le suffixe change quand la methode de traduction change : la memoire ne ressert pas d'anciens resultats.
-        return ("nllb" if hasattr(self, "african") and self.african.available("nllb") else "argos") + ":phrases-v1"
+        return ("nllb" if hasattr(self, "african") and self.african.available("nllb") else "argos") + ":phrases-v2"
 
-    SHORT_SENTENCE = 40    # en dessous (fr/en/es), Argos traduit mieux que NLLB (« Bonjour M. Dupont. »)
+    SHORT_SENTENCE = 24    # en dessous (fr/en/es), Argos traduit mieux que NLLB (« Bonjour M. Dupont. ») ;
+                           # a 40, « Which party is going to lose? » devenait « Quelle fête… » (teste le 15/12/2026)
 
     def sentence_groups(self, sentences):
         """Une phrase par groupe : NLLB saute parfois une phrase quand on lui en donne plusieurs
