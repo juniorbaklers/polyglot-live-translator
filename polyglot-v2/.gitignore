@@ -1,0 +1,13 @@
+# Ne jamais publier : cles API chiffrees de l'utilisateur
+moteur-local/ia_en_ligne.json
+# Environnement Python et modeles (trop gros, se telechargent avec les installateurs)
+.venv*/
+moteur-local/models/
+__pycache__/
+*.pyc
+# Journaux, caches et fichiers de test
+*.log
+*.wav
+*.polyglot.json
+video-locale/_tests/
+_sauvegarde*/

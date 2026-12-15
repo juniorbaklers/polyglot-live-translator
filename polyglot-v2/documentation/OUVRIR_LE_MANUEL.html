@@ -1,0 +1,1544 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Manuel Polyglot 1.25</title><style>body{font:16px/1.65 system-ui,sans-serif;margin:0;color:#17253b;background:#f4f7fc}header{background:#152238;color:white;padding:28px}nav{display:flex;flex-wrap:wrap;gap:10px;padding:20px;background:white}nav a{color:#254c9e;padding:8px;border:1px solid #ced8ee;border-radius:7px}main{max-width:1100px;margin:auto;padding:24px}section{background:white;padding:28px;border-radius:14px;margin-bottom:24px}h2,h3{line-height:1.3}code{background:#edf2fa;padding:2px 5px;border-radius:4px}pre{overflow:auto;background:#152238;color:#e4edff;padding:18px;border-radius:9px}pre code{background:transparent}table{border-collapse:collapse;width:100%;font-size:14px}th,td{border:1px solid #d3ddec;padding:10px;text-align:left;vertical-align:top}th{background:#edf2fa}.table{overflow:auto}@media print{nav{display:none}section{break-before:page}body{background:white}main{padding:0}}</style><header><h1>Polyglot Live — Manuel 1.25</h1><p>Installer, comprendre, dépanner et modifier votre outil.</p></header><nav><a href="#00-LIRE-EN-PREMIER">Polyglot — documentation de la version 1.25</a><a href="#01-INSTALLER-ET-DEPANNER">Installer, démarrer et réparer</a><a href="#02-FONCTIONS">Fonctions et réglages disponibles</a><a href="#03-MODIFIER-LE-CODE">Modifier le code sans se perdre</a><a href="#04-ARCHITECTURE-ET-PROTOCOLE">Architecture et protocole en service</a><a href="#05-TESTER-ET-DISTRIBUER">Vérifier et distribuer vos modifications</a><a href="#06-REFERENCE-CODE">Référence du code — version 1.25</a><a href="#07-BILAN-ET-LIMITES">Bilan technique de la réparation 1.25</a></nav><main><section id="00-LIRE-EN-PREMIER"><h2>Polyglot — documentation de la version 1.25</h2>
+<p>Ce manuel décrit le moteur Python et l’extension Chrome/Edge réellement livrés. Commencez par l’installation, puis consultez la carte du code avant de modifier un fichier. Le code de l’ancienne application Tauri est conservé dans le dépôt, mais son ancien port 47832 et ses fonctions IA désactivées ne constituent pas le moteur de l’extension actuelle.</p>
+<div class="table"><table>
+<tr><th>Votre objectif</th><th>Document à ouvrir</th></tr>
+<tr><td>Installer, lancer ou réparer</td><td><a href="#01-INSTALLER-ET-DEPANNER">Installation et dépannage</a></td></tr>
+<tr><td>Comprendre chaque bouton et ses limites</td><td><a href="#02-FONCTIONS">Fonctions de l’outil</a></td></tr>
+<tr><td>Trouver le fichier à modifier</td><td><a href="#03-MODIFIER-LE-CODE">Carte du code et tutoriels</a></td></tr>
+<tr><td>Comprendre le transport des données</td><td><a href="#04-ARCHITECTURE-ET-PROTOCOLE">Architecture et protocole</a></td></tr>
+<tr><td>Vérifier vos changements avant diffusion</td><td><a href="#05-TESTER-ET-DISTRIBUER">Tests et distribution</a></td></tr>
+<tr><td>Retrouver une classe ou fonction précise</td><td><a href="#06-REFERENCE-CODE">Référence générée</a></td></tr>
+<tr><td>Voir ce qui est corrigé et ce qui reste à valider</td><td><a href="#07-BILAN-ET-LIMITES">Bilan 1.25</a></td></tr>
+</table></div>
+<p>Les fichiers de <code>apps/extension/dist</code> sont compilés : ne les modifiez pas directement. Les fichiers sources sont dans <code>apps/extension/src</code>. Les modèles volumineux ne sont pas inclus dans le dépôt ou dans l’archive complète.</p>
+<p>La documentation est fournie aussi sous forme d’une page HTML hors ligne : <code>documentation/OUVRIR_LE_MANUEL.html</code> dans l’archive installable. Elle ne télécharge rien et ne transmet aucun contenu.</p></section><section id="01-INSTALLER-ET-DEPANNER"><h2>Installer, démarrer et réparer</h2>
+<h3>Mise à jour d’un outil déjà installé</h3>
+<p>1. Décompressez la totalité de <code>Polyglot_Complet_1_25.zip</code> dans un dossier temporaire.</p>
+<p>2. Arrêtez la traduction et exportez les textes que vous souhaitez conserver.</p>
+<p>3. Ouvrez <code>INSTALLER_POLYGLOT.vbs</code>. Choisissez le dossier installé qui contient <code>moteur-local</code> et <code>extension</code>, par exemple <code>Polyglot_Sans_Code_V14</code>. Choisir directement <code>moteur-local</code> est également accepté.</p>
+<p>4. Utilisez « Arrêter le moteur du dossier choisi », puis « Installer / mettre à jour ».</p>
+<p>5. Dans <code>chrome://extensions</code> ou <code>edge://extensions</code>, rechargez Polyglot si le même dossier est déjà chargé. Pour une première installation, activez Mode développeur, puis Charger l’extension non empaquetée et sélectionnez le dossier <code>extension</code> installé.</p>
+<p>6. Actualisez les pages ouvertes avant la mise à jour.</p>
+<p>Le programme garde les environnements Python, les modèles et votre <code>VOCABULAIRE.txt</code>. Il vérifie réellement les fichiers de modèles ; un ancien fichier <code>installation-ok.txt</code> ne suffit plus à considérer l’installation comme complète. Une réparation de modèles manquants nécessite Internet. Une mise à jour fonctionnelle ne doit pas être confondue avec une installation neuve.</p>
+<h3>Installation neuve</h3>
+<p>L’installateur demande Python 3.11 64 bits avec son lanceur <code>py</code>. Le moteur léger est créé dans <code>.venv-leger</code>. Les modèles de transcription et de traduction sont téléchargés au premier usage de l’installateur. La consommation réseau et disque dépend des modèles effectivement installés ; ce manuel ne garantit pas une taille unique.</p>
+<h3>Les trois raccourcis du dossier installé</h3>
+<div class="table"><table>
+<tr><th>Fichier</th><th>Action</th></tr>
+<tr><td><code>DEMARRER_POLYGLOT.vbs</code></td><td>Démarre le moteur en arrière-plan s’il ne répond pas déjà. Aucune fenêtre principale n’est nécessaire.</td></tr>
+<tr><td><code>REDEMARRER_POLYGLOT.vbs</code></td><td>Après votre confirmation, arrête uniquement le moteur de ce dossier puis le relance. Arrêtez d’abord la traduction.</td></tr>
+<tr><td><code>DIAGNOSTIC_POLYGLOT.vbs</code></td><td>Vérifie la connexion, l’environnement Python et les fichiers audio ; crée <code>moteur-local/diagnostic-polyglot.json</code>.</td></tr>
+<tr><td><code>INSTALLER_POLYGLOT.vbs</code></td><td>Ouvre l’interface d’installation avec Démarrer, Redémarrer et Diagnostic.</td></tr>
+</table></div>
+<p><code>DEMARRER_POLYGLOT.lnk</code> reste également disponible lorsqu’un raccourci Windows a été créé. Les fichiers <code>DEMARRER.cmd</code>, <code>DEMARRER_LEGER.cmd</code> et <code>DEMARRER_PRECISION.cmd</code> sont des secours visibles ; ils savent désormais retrouver l’environnement installé sans exiger le marqueur de l’ancien essai léger.</p>
+<p>Le démarrage automatique utilise le raccourci du compte utilisateur dans le dossier Démarrage de Windows. Ne déplacez pas le dossier après activation ; sinon réinstallez les raccourcis depuis son nouvel emplacement.</p>
+<h3>L’extension ne se connecte pas</h3>
+<p>Cliquez sur <strong>Vérifier la connexion au moteur</strong> dans Polyglot. La sonde ne capture aucun audio et ne prend pas la session de traduction.</p>
+<div class="table"><table>
+<tr><th>Résultat</th><th>Que faire</th></tr>
+<tr><td>Moteur arrêté ou démarrage échoué</td><td>Lancez <code>DEMARRER_POLYGLOT.vbs</code>, puis vérifiez à nouveau. Si l’échec persiste, ouvrez Diagnostic.</td></tr>
+<tr><td>Moteur ancien ou incompatible</td><td>Mettez à jour moteur ET extension, rechargez l’extension et redémarrez le moteur.</td></tr>
+<tr><td>Moteur connecté, traduction déjà active</td><td>Arrêtez la traduction de l’autre page ou vidéo. Une seule session utilise le moteur.</td></tr>
+<tr><td>Bibliothèque ou environnement absent</td><td>Utilisez Installer / mettre à jour dans le bon dossier. Ne supprimez pas les modèles.</td></tr>
+<tr><td>Modèle de langue absent</td><td>Installez la paire nécessaire. Les modèles africains sont des ajouts distincts.</td></tr>
+<tr><td>Chargement du modèle audio</td><td>Patientez au premier lancement audio. Les pages et sous-titres accessibles n’ont pas besoin de charger Whisper.</td></tr>
+<tr><td>Accès refusé à une page</td><td>Vérifiez l’accès de l’extension au site ; les pages internes et certains documents protégés sont exclus.</td></tr>
+</table></div>
+<p>Le rapport diagnostic contient des états techniques, la présence de modules et modèles, mais ne copie pas la transcription, l’audio ou le journal complet. Il indique la présence des modules, pas une garantie que chaque DLL native fonctionnera sur votre Windows. Le journal local <code>moteur-auto.log</code> contient les détails d’un échec d’importation ou de chargement ; vous pouvez le lire avec le Bloc-notes.</p>
+<p>Si un programme occupe le port 47833 depuis un autre dossier, le redémarrage du dossier choisi ne le termine pas. Retrouvez le dossier réellement utilisé ; ne fermez pas tous les processus Python de l’ordinateur.</p></section><section id="02-FONCTIONS"><h2>Fonctions et réglages disponibles</h2>
+<h3>Langues et entrée</h3>
+<p>L’audio est reconnu en anglais, français, espagnol et chinois mandarin. Les textes peuvent être traduits entre anglais, français, espagnol et chinois simplifié avec les modèles installés, éventuellement en passant par une langue pivot. Automatique utilise la détection audio ; pour les pages web, il utilise la langue déclarée dans le document et demande une sélection manuelle si nécessaire.</p>
+<p>Dioula (<code>dyu</code>), baoulé (<code>bci</code>) et wolof (<code>wol</code>) sont expérimentaux. Leurs modèles sont facultatifs. Leur reconnaissance audio directe n’est pas prise en charge : en langue source, ils nécessitent une piste de sous-titres accessible ou du texte de page. La conversion de ces modèles conserve son contrôle de 5 Go de RAM disponible et ses besoins de disque ; cette version ne fournit pas de modèles déjà convertis.</p>
+<p><strong>Texte à traduire</strong> : Automatique privilégie les sous-titres accessibles du lecteur, sinon le son de l’onglet. Vous pouvez imposer le son ou les sous-titres. Le microphone du PC n’est pas requis pour capturer le son d’un onglet.</p>
+<h3>Lecture vidéo</h3>
+<p>- <strong>Démarrer / Arrêter</strong> : ouvre une session locale ou arrête la collecte en finalisant le texte déjà reçu. L’arrêt peut prendre du temps si le moteur calcule encore.</p>
+<p>- <strong>Afficher la fenêtre</strong> : réaffiche les sous-titres masqués sans créer une deuxième capture.</p>
+<p>- <strong>Affichage et voix</strong> : fenêtre seule, fenêtre avec voix traduite, ou voix seule. La voix lit les phrases finales ; elle n’est pas un doublage synchronisé.</p>
+<p>- <strong>Couper la voix originale</strong> : coupe la restitution pendant la traduction vocale en gardant le flux source capturé ; le réglage initial est rétabli à l’arrêt.</p>
+<p>- <strong>Lecture finale / progressive</strong> : finale privilégie des passages stables ; progressive affiche aussi des brouillons révisables. Un passage final peut encore contenir une erreur de reconnaissance ou de traduction.</p>
+<p>- <strong>Les deux / traduction</strong> : affiche le texte source avec sa traduction ou la traduction seule.</p>
+<p>- <strong>Déplacer / redimensionner</strong> : poignée et coin de redimensionnement, avec taille mémorisée et bornée par l’écran. La molette permet de relire les lignes précédentes.</p>
+<p>- <strong>Revenir au direct / pages de l’historique</strong> : conserve votre relecture sans imposer le saut vers le dernier texte.</p>
+<p>Un fichier audio indépendant est créé toutes les trois secondes. La reconnaissance réévalue une fenêtre bornée à douze secondes. Une pause, une phrase stable ou une frontière courte prudente déclenche la finalisation. Le délai réel dépend du matériel, des modèles et de la parole. En surcharge, le moteur interrompt la collecte et essaie de terminer les passages reçus ; il ne garantit pas de suivre tous les débits de parole.</p>
+<h3>Texte complet, export et étude</h3>
+<p>Le document complet rassemble les phrases finalisées et permet une relecture avec retouches. L’export TXT fournit le texte ; l’export SRT utilise les repères temporels disponibles. Le résumé et le quiz sont extractifs et locaux : ils utilisent le texte présent, sans vérifier scientifiquement ses affirmations. Ils doivent être recalculés après retouche.</p>
+<p>Les dernières phrases finales sont sauvegardées pendant la session dans ce navigateur. <strong>Dernière session</strong> restaure cette sauvegarde lorsque la traduction est arrêtée. Il s’agit d’une seule dernière session, pas d’un historique durable de tous vos cours. Exportez les documents importants.</p>
+<p>Une correction personnelle mémorisée s’applique à la même phrase normalisée et à la même paire de langues. Elle ne réentraîne pas un modèle. Le moteur accepte au maximum 100 corrections et 500 termes de glossaire.</p>
+<h3>Domaines, glossaire et experts</h3>
+<p>Le sujet ajoute du vocabulaire de reconnaissance : IA générative, machine learning, deep learning, développement, DevOps, SIG/FME, commerce, sondages, santé, droit, éducation, sciences, mathématiques, finance, tourisme, musique, religion, sport, ingénierie, agriculture et actualités.</p>
+<p>Le glossaire indique <code>source</code>, <code>target</code>, <code>term</code>, <code>translation</code> et un <code>domain</code> facultatif. Import/export JSON version 1. Des codes futurs peuvent être préparés, mais leur présence dans le glossaire n’installe aucun modèle. Les termes intégrés couvrent les directions entre anglais, français, espagnol et chinois ; vos ajouts prennent leur place dans la même limite de 500 entrées.</p>
+<p>Le moteur <strong>Classique local</strong> fonctionne sans Ollama. <strong>Expert IA</strong> utilise un Ollama déjà installé sur localhost, avec un modèle local et un expert général, technique, pédagogique, oral ou personnalisé. Aucun modèle Ollama n’est téléchargé automatiquement. Une réponse invalide, des termes altérés ou certains écarts de nombres/négations provoquent un repli classique. Ces contrôles restent heuristiques, pas une validation complète de sens.</p>
+<p>La précision audio renforcée augmente le travail de reconnaissance. Le choix tiny/base/small dépend de la RAM disponible et des modèles présents. Une machine faible ne devient pas plus rapide en sélectionnant un modèle plus lourd.</p>
+<h3>Voix</h3>
+<p>La voix système utilise les voix locales autorisées du navigateur. Piper est facultatif et nécessite une voix installée pour la langue cible. Le choix Automatique essaie Piper puis la voix système. Une voix absente n’est pas créée artificiellement ; le texte reste lisible. La vitesse de lecture se règle séparément de celle de la vidéo.</p>
+<h3>Pages web</h3>
+<p><strong>Traduire la page web</strong> remplace les nœuds textuels du document principal. <strong>Voir la page originale</strong> arrête la traduction et restaure seulement les textes que le site n’a pas modifiés depuis. Les liens, leurs événements, les champs et le code sont conservés. La traduction est faite comme texte, sans injection HTML.</p>
+<p>Un lancement traite au plus 500 nœuds de 4000 caractères ; relancez pour les textes ajoutés ou la suite. Les phrases coupées entre plusieurs balises sont traduites par fragments, ce qui peut réduire leur naturel. PDF, images, canvas, iframes, shadow DOM et pages internes du navigateur sont exclus.</p>
+<h3>Coût et confidentialité</h3>
+<p>Aucune API payante n’est appelée par le moteur Python actuel. Installation et téléchargements facultatifs utilisent Internet ; l’usage local bloque les connexions Python hors localhost. La vidéo du site peut toujours nécessiter Internet. La RAM et le disque sont des contraintes matérielles, pas des fonctions payantes. Les licences des modèles africains doivent être examinées avant un usage commercial ; leur caractère expérimental reste affiché.</p></section><section id="03-MODIFIER-LE-CODE"><h2>Modifier le code sans se perdre</h2>
+<h3>Où se trouve le code actif ?</h3>
+<div class="table"><table>
+<tr><th>Dossier / fichier</th><th>Rôle</th><th>Modifier ici pour…</th></tr>
+<tr><td><code>apps/extension/popup.html</code></td><td>Structure et style du panneau</td><td>Libellés, ordre des champs, boutons et couleurs du panneau.</td></tr>
+<tr><td><code>apps/extension/src/popup.ts</code></td><td>Réglages, glossaire et commandes utilisateur</td><td>Enregistrer une préférence ou déclencher une action depuis le panneau.</td></tr>
+<tr><td><code>apps/extension/src/background.ts</code></td><td>Coordination des onglets et sessions</td><td>Démarrage, arrêt, diagnostic, exclusion entre page et vidéo.</td></tr>
+<tr><td><code>apps/extension/src/offscreen.ts</code></td><td>Audio, WebSocket et lecture WAV</td><td>Durée des segments, délais, arrêt et surcharge.</td></tr>
+<tr><td><code>apps/extension/src/connection.ts</code></td><td>Diagnostic de connexion</td><td>États « arrêté », « ancien », « connecté », sans prendre de session.</td></tr>
+<tr><td><code>apps/extension/src/content.ts</code></td><td>Fenêtre de sous-titres et texte complet</td><td>Taille, historique, relecture, corrections, export TXT/SRT.</td></tr>
+<tr><td><code>apps/extension/src/page.ts</code></td><td>Traduction du texte de page</td><td>Éléments exclus, restauration, limite de passages.</td></tr>
+<tr><td><code>apps/extension/src/page_client.ts</code></td><td>Connexion de page hors écran</td><td>Délais des requêtes, propriétaire de session et fermeture.</td></tr>
+<tr><td><code>apps/extension/src/output.ts</code></td><td>Sortie texte et voix</td><td>Lire ou afficher selon le mode choisi, file vocale.</td></tr>
+<tr><td><code>apps/extension/src/study.ts</code></td><td>Résumé et quiz extractifs</td><td>Sélection des phrases et questions.</td></tr>
+<tr><td><code>apps/extension/src/builtin_terms.ts</code></td><td>Glossaire IA intégré</td><td>Termes livrés par défaut.</td></tr>
+<tr><td><code>apps/extension/public/manifest.json</code></td><td>Déclaration Chrome/Edge</td><td>Version, permissions et points d’entrée.</td></tr>
+<tr><td><code>apps/local-engine/server.py</code></td><td>Protocole local</td><td>Messages, limites, file ordonnée et diagnostic.</td></tr>
+<tr><td><code>apps/local-engine/engine.py</code></td><td>Reconnaissance et traduction</td><td>Finalisation, contexte, corrections, reconnaissance incertaine.</td></tr>
+<tr><td><code>apps/local-engine/local_translate.py</code></td><td>Adaptateur Argos léger</td><td>Tokenisation, CTranslate2 et langues pivots.</td></tr>
+<tr><td><code>apps/local-engine/caption_buffer.py</code></td><td>Sous-titres du lecteur</td><td>Assemblage des révisions et pauses.</td></tr>
+<tr><td><code>apps/local-engine/resources.py</code></td><td>CPU/RAM et choix Whisper</td><td>Seuils tiny/base/small et limites de threads.</td></tr>
+<tr><td><code>apps/local-engine/preferences.py</code></td><td>Validation des options et domaines</td><td>Nouveau réglage autorisé ou vocabulaire de domaine.</td></tr>
+<tr><td><code>apps/local-engine/languages.py</code></td><td>Codes et paires des modèles</td><td>Langue disponible, paires à installer et textes de contrôle.</td></tr>
+<tr><td><code>apps/local-engine/terminology.py</code></td><td>Glossaire multilingue</td><td>Validation, priorité du domaine et termes imposés.</td></tr>
+<tr><td><code>apps/local-engine/contextual_translation.py</code></td><td>Contexte classique</td><td>Utilisation bornée des phrases précédentes.</td></tr>
+<tr><td><code>apps/local-engine/translation_checks.py</code></td><td>Contrôles heuristiques</td><td>Nombres et négations, avec tests contre les faux positifs.</td></tr>
+<tr><td><code>apps/local-engine/ai_experts.py</code></td><td>Ollama local</td><td>Prompts, modèle choisi, délais et repli classique.</td></tr>
+<tr><td><code>apps/local-engine/african_translation.py</code></td><td>NLLB et baoulé</td><td>Routes, modèles et contrôle mémoire.</td></tr>
+<tr><td><code>apps/local-engine/neural_voice.py</code></td><td>Piper</td><td>Voix locales et génération WAV.</td></tr>
+<tr><td><code>apps/local-engine/install_*.py</code></td><td>Installations facultatives</td><td>Téléchargement des modèles, voix et précision.</td></tr>
+<tr><td><code>apps/local-engine/startup.py</code></td><td>Verrou interprocessus</td><td>Protection contre deux moteurs du même dossier.</td></tr>
+<tr><td><code>apps/local-engine/launcher.py</code></td><td>Lancement caché</td><td>Journal rotatif et erreurs visibles.</td></tr>
+<tr><td><code>apps/local-engine/runtime_tools.py</code></td><td>Maintenance sans dépendance</td><td>Choix du Python, démarrage, redémarrage et rapport.</td></tr>
+<tr><td><code>apps/local-engine/auto_start.py</code></td><td>Raccourci de démarrage Windows</td><td>Activation et retrait pour le compte courant.</td></tr>
+<tr><td><code>scripts/windows_installer.py</code></td><td>Interface d’installation</td><td>Copie préservant les modèles, dépendances, contrôles et boutons.</td></tr>
+<tr><td><code>scripts/package_extension.py</code></td><td>Archive distribuée</td><td>Fichiers livrés, guide et manuel hors ligne.</td></tr>
+<tr><td><code>scripts/build_documentation.py</code></td><td>Documentation générée</td><td>Index des fonctions et version HTML du manuel.</td></tr>
+<tr><td><code>apps/local-engine/benchmark.py</code>, <code>validate_translation.py</code></td><td>Mesures</td><td>Comparaison à une référence audio, contrôles texte et rapports.</td></tr>
+</table></div>
+<p>La référence générée liste aussi les autres utilitaires et le code Tauri historique. Les fichiers <code>dist</code> et les archives <code>release</code> anciennes sont des sorties, pas les sources à éditer.</p>
+<h3>Exemple 1 — changer une couleur ou un texte</h3>
+<p>Ouvrez <code>apps/extension/popup.html</code> dans VS Code. Modifiez le libellé ou la règle CSS ciblée, enregistrez puis exécutez <code>pnpm build:extension</code>. Rechargez l’extension et actualisez la page. Changer uniquement <code>dist/popup.html</code> serait écrasé à la compilation suivante.</p>
+<h3>Exemple 2 — ajouter un vocabulaire technique</h3>
+<p>Pour votre usage, ajoutez-le dans le glossaire de l’extension : aucun changement de code. Pour le livrer à tous, modifiez <code>builtin_terms.ts</code>, en gardant les directions de langues et domaines. Pour aider la reconnaissance d’un sigle mal entendu, utilisez <code>VOCABULAIRE.txt</code> ou le vocabulaire du sujet dans <code>preferences.py</code>. Reconnaissance et traduction sont deux étapes distinctes.</p>
+<h3>Exemple 3 — ajouter une préférence</h3>
+<p>1. Ajoutez le champ dans <code>popup.html</code>.</p>
+<p>2. Chargez et enregistrez sa valeur dans <code>popup.ts</code>.</p>
+<p>3. Ajoutez sa clé à la lecture des réglages dans <code>background.ts</code>.</p>
+<p>4. Validez son type et ses limites dans <code>preferences.py</code>.</p>
+<p>5. Appliquez la valeur dans <code>engine.configure_session</code> ou dans le composant concerné.</p>
+<p>6. Testez la restauration, le transport et une valeur invalide. Documentez le réglage dans <code>02-FONCTIONS.md</code>.</p>
+<h3>Exemple 4 — ajouter une langue</h3>
+<p>Ce n’est pas seulement ajouter une option de menu. Vérifiez un modèle compatible et sa licence, les routes directes/pivots dans <code>languages.py</code>, l’installateur de modèles, le contrôle <code>require_languages</code>, les choix source/cible du panneau, la détection de pistes et les validations de corrections. Vérifiez séparément texte, reconnaissance audio et voix : leur prise en charge peut différer.</p>
+<h3>Exemple 5 — diminuer le retard</h3>
+<p>Dans <code>offscreen.ts</code>, un segment dure 3000 ms et la file déclenche une surcharge à six passages en attente. Les diminuer arbitrairement peut produire davantage de calculs et davantage de fragments. Mesurez d’abord les temps <code>processingMs</code>, <code>queueMs</code> et <code>responseMs</code>. Les fenêtres et frontières sont dans <code>engine.py</code>, les profils dans <code>resources.py</code>. Testez avec une vraie référence parlée, pas uniquement des exemples inventés.</p>
+<h3>Commandes de travail</h3>
+<p>Depuis le dépôt : <code>pnpm install --frozen-lockfile</code>, puis <code>pnpm typecheck</code>, <code>pnpm build:extension</code>, <code>node --test apps/extension/tests/*.test.mjs</code> et <code>python -m unittest discover -s apps/local-engine/tests</code>. Python doit posséder les dépendances de tests. Les tests d’extension utilisent Node récent capable de charger les fichiers TypeScript de test ; Node 24 est conseillé.</p>
+<p>Avant chaque changement, créez une branche Git et un commit de départ. Conservez les modèles et les réglages utilisateurs hors du dépôt. Une documentation de fonction doit expliquer son contrat, son état modifié et ses erreurs utiles, pas répéter chaque ligne du programme.</p></section><section id="04-ARCHITECTURE-ET-PROTOCOLE"><h2>Architecture et protocole en service</h2>
+<h3>Deux composants réellement utilisés</h3>
+<p>L’extension gère le clic utilisateur, le son de l’onglet, le texte des pages et l’affichage. Le moteur Python gère les modèles locaux. Le serveur écoute uniquement <code>127.0.0.1:47833</code>. Le protocole actuel reste <code>polyglot-local-free-v12</code> ; la version d’application 1.25 ajoute une sonde de diagnostic en lecture seule.</p>
+<p>Le service worker <code>background.ts</code> coordonne les onglets. Le document <code>offscreen.html</code> reste propriétaire des WebSockets, du MediaRecorder et des WAV temporaires. <code>content.ts</code> affiche une fenêtre isolée par shadow DOM ; <code>page.ts</code> traduit les nœuds de texte du document principal.</p>
+<p>Audio : navigateur → fichiers WebM indépendants → base64 JSON → serveur → décodage 16 kHz → Whisper → traduction → mises à jour de sous-titres → texte/voix.</p>
+<p>Sous-titres accessibles : piste du lecteur → événements texte avec temps → CaptionBuffer → traduction → affichage.</p>
+<p>Pages : nœuds du DOM → une requête texte à la fois → traduction finale → affectation à Text.data, avec conservation de l’original en mémoire de la page.</p>
+<h3>Diagnostic et association</h3>
+<p>La sonde <code>health.request</code> renvoie <code>health.result</code> avec identifiant moteur, version, disponibilité, occupation, chargement audio et codes classiques installés. Elle ne charge aucun poids, ne réserve pas la session et ne retourne aucun texte traduit. Son origine doit être une extension locale autorisée par le serveur.</p>
+<p>Pour traduire, <code>pair.request</code> fournit l’identifiant de l’extension, cohérent avec son en-tête Origin <code>chrome-extension://…</code>. Le serveur retourne un jeton aléatoire temporaire. Le jeton accompagne les commandes suivantes. Aucun code à recopier ni mot de passe utilisateur n’est demandé. Un seul client associé à la fois possède l’état moteur.</p>
+<p>L’association locale empêche une page web ordinaire d’utiliser directement le service. Ce n’est pas une authentification distante ou une protection contre tous les programmes locaux malveillants.</p>
+<h3>Principaux messages</h3>
+<div class="table"><table>
+<tr><th>Sens</th><th>Type</th><th>Champs / effet</th></tr>
+<tr><td>Extension → moteur</td><td><code>health.request</code></td><td>Sonde sans jeton et sans session exclusive.</td></tr>
+<tr><td>Moteur → extension</td><td><code>health.result</code></td><td><code>engine</code>, <code>version</code>, <code>ready</code>, <code>busy</code>, <code>audioReady</code>, <code>languages</code>.</td></tr>
+<tr><td>Extension → moteur</td><td><code>pair.request</code></td><td><code>extensionId</code>, vérifié contre Origin.</td></tr>
+<tr><td>Moteur → extension</td><td><code>pair.accepted</code> / <code>pair.rejected</code></td><td>Jeton + identifiant moteur, ou raison du refus.</td></tr>
+<tr><td>Extension → moteur</td><td><code>session.start</code></td><td><code>token</code>, <code>options</code> : langues, <code>inputMode</code> audio/captions/page et préférences validées.</td></tr>
+<tr><td>Moteur → extension</td><td><code>state</code></td><td>Chargement audio (<code>loading</code>), session active (<code>capturing</code>), arrêt (<code>stopped</code>).</td></tr>
+<tr><td>Extension → moteur</td><td><code>audio.chunk</code></td><td><code>sequence</code>, <code>mimeType</code>, <code>data</code> base64 ; fichier borné à 2 000 000 octets.</td></tr>
+<tr><td>Extension → moteur</td><td><code>text.chunk</code></td><td>Texte ≤4000 caractères, langue et temps <code>start &lt; end</code> pour les pistes.</td></tr>
+<tr><td>Extension → moteur</td><td><code>text.flush</code></td><td>Position du lecteur pour terminer un passage expiré.</td></tr>
+<tr><td>Extension → moteur</td><td><code>page.chunk</code></td><td>Identifiant entier, texte ≤4000 caractères.</td></tr>
+<tr><td>Moteur → extension</td><td><code>page.result</code></td><td>Même identifiant, traduction et avis de relecture éventuels.</td></tr>
+<tr><td>Moteur → extension</td><td><code>subtitle</code></td><td>Texte source/cible, identifiant de phrase, révision, finalisation et temps.</td></tr>
+<tr><td>Moteur → extension</td><td><code>audio.ack</code></td><td>Acquittement, durée de traitement et temps en file.</td></tr>
+<tr><td>Extension → moteur</td><td><code>voice.synthesize</code></td><td>Texte final, langue et identifiant ; une synthèse Piper à la fois.</td></tr>
+<tr><td>Moteur → extension</td><td><code>voice.result</code></td><td>WAV base64 ou erreur vocale.</td></tr>
+<tr><td>Extension → moteur</td><td><code>session.reading</code></td><td>Active ou désactive la traduction des brouillons.</td></tr>
+<tr><td>Extension → moteur</td><td><code>session.stop</code></td><td>Termine le texte reçu et libère l’état de capture.</td></tr>
+<tr><td>Moteur → extension</td><td><code>notice</code> / <code>error</code></td><td>Avis de qualité ou erreur compréhensible.</td></tr>
+</table></div>
+<h3>Ordre et état</h3>
+<p>Une file asyncio bornée à huit commandes conserve un seul propriétaire de l’état de reconnaissance/traduction. La synthèse vocale possède une tâche séparée. Fermer un socket ne tue pas arbitrairement une opération native en cours : la file acceptée est vidée avant de libérer le moteur. Les compteurs de génération côté extension empêchent une réponse ancienne de modifier une nouvelle session.</p>
+<p>Le modèle Whisper est chargé à la première session audio, dans un thread de travail. Un état <code>loading</code> est envoyé ; l’extension laisse jusqu’à 90 secondes pour l’association et l’initialisation. Cela ne garantit pas qu’une machine très lente terminera dans ce délai.</p>
+<h3>Données et persistance</h3>
+<p>Chrome/Edge <code>storage.local</code> conserve réglages, glossaire, corrections, taille d’interface et dernière transcription. <code>storage.session</code> garde les sessions temporaires. Les jetons restent en mémoire du document hors écran. Les fichiers modèles sont sur disque ; les paquets Argos peuvent être dans le cache utilisateur. <code>installation.json</code> mémorise l’environnement du dossier installé. <code>moteur-auto.log</code> est limité à deux fichiers d’environ 1 Mo chacun.</p>
+<p>Le diagnostic JSON ne recopie pas l’audio ou le journal. Les exports sont créés volontairement par l’utilisateur. L’historique d’une page traduite reste dans le DOM/script et disparaît à la navigation.</p>
+<h3>Code Tauri historique</h3>
+<p><code>apps/desktop</code> contient React, Rust, WASAPI, SQLite et des écrans historiques. Son port 47832 et <code>packages/shared</code> décrivent l’ancien protocole avec code. <code>ai.rs</code> y retourne des erreurs pour les fonctions payantes désactivées ; ce n’est pas le moteur Python. Les builds anciens <code>.zip</code> dans <code>release</code> ne sont pas la version 1.25. Le manuel les inventorie pour vous aider à les modifier sans les confondre avec le parcours actuel ; ils n’ont pas été migrés ni validés nativement par cette correction.</p></section><section id="05-TESTER-ET-DISTRIBUER"><h2>Vérifier et distribuer vos modifications</h2>
+<h3>Tests locaux</h3>
+<pre><code>pnpm install --frozen-lockfile
+pnpm typecheck
+pnpm build:extension
+node --test apps/extension/tests/*.test.mjs
+python -m pip install -r apps/local-engine/tests/requirements.txt
+python -m unittest discover -s apps/local-engine/tests
+python scripts/build_documentation.py
+python scripts/package_extension.py</code></pre>
+<p>Les tests DOM utilisent jsdom. Les tests audio et traduction emploient des moteurs contrôlés pour vérifier l’ordre, les révisions, l’arrêt, les erreurs et les contrats. Plusieurs tests ouvrent de vrais sockets WebSocket locaux. Cela vérifie le transport et les comportements ; cela ne prouve ni la qualité linguistique d’un modèle ni le fonctionnement de chaque pilote Windows.</p>
+<p><code>validate_translation.py</code> interroge un moteur réel déjà lancé avec huit textes de contrôle et crée un rapport à relire. Arrêtez les traductions dans l’extension avant de le lancer. <code>benchmark.py</code> compare un vrai extrait audio court à une référence humaine et calcule un taux d’erreur de mots. Les temps de requêtes texte ne mesurent pas le retard de bout en bout sur une vidéo.</p>
+<h3>Vérification manuelle sur Windows</h3>
+<p>1. Installer ou mettre à jour dans un dossier contenant des espaces et, si possible, une apostrophe.</p>
+<p>2. Tester Démarrer, Diagnostic, Redémarrer et l’ouverture de session Windows.</p>
+<p>3. Dans Chrome puis Edge, vérifier la connexion, un arrêt moteur et un ancien moteur incompatible.</p>
+<p>4. Traduire quelques minutes de vidéo en anglais vers français, avec puis sans piste de sous-titres accessible.</p>
+<p>5. Arrêter pendant un calcul ; vérifier la dernière phrase, la reprise, le retour du son et les exports.</p>
+<p>6. Réduire la fenêtre, relire, corriger, restaurer la dernière session et exporter TXT/SRT.</p>
+<p>7. Traduire une page avec liens et formulaires ; restaurer l’original, changer de langue, naviguer et relancer.</p>
+<p>8. Tester sans voix installée, sans modèle cible et sans Ollama : l’erreur ou le repli doit être explicite.</p>
+<p>9. Sur un PC limité, relever RAM libre et durée des calculs ; ne promettez pas un fonctionnement universel.</p>
+<h3>Documentation maintenable</h3>
+<p><code>scripts/build_documentation.py</code> recrée <code>docs/manuel/06-REFERENCE-CODE.md</code> depuis les noms, signatures, docstrings et commentaires présents dans le code. Il produit <code>artifacts/documentation/OUVRIR_LE_MANUEL.html</code> et ses copies Markdown. Lancez-le après avoir ajouté ou renommé une fonction. Les explications d’usage dans les autres chapitres sont éditées à la main.</p>
+<h3>Archive et GitHub</h3>
+<p><code>scripts/package_extension.py</code> assemble le moteur, l’extension compilée, les raccourcis et le manuel hors ligne. Il exclut modèles, environnements et secrets. Une archive d’extension seule ne répare pas le moteur Python. Vérifiez la version du manifest et le protocole avant livraison.</p>
+<p>Travaillez sur une branche, ouvrez une pull request et relisez les changements. La branche <code>main</code> historique n’est pas automatiquement remplacée par un travail sur une branche de version. Distribuez le lien de la bonne branche ou l’archive complète correspondante. Les anciens ZIP version 1.0 du dépôt ne doivent pas être proposés comme version actuelle.</p>
+<p>Le workflow GitHub teste le moteur sur Linux et Windows et l’extension sur Linux. Les résultats distants doivent être consultés avant d’annoncer qu’ils passent ; des tests locaux réussis ne prouvent pas qu’un workflow a été exécuté.</p></section><section id="06-REFERENCE-CODE"><h2>Référence du code — version 1.25</h2>
+<p>Référence régénérée depuis les sources par <code>python scripts/build_documentation.py</code>. Les signatures Python sont extraites par AST ; TS/Rust sont indexés lexicalement. Les fonctions nommées sont listées ; les gestionnaires anonymes suivent le rôle de leur module. Les numéros servent à retrouver la source dans un éditeur et peuvent changer après modification.</p>
+<h3>apps/desktop/src/AcademicFeatures.tsx</h3>
+<p>Code historique Tauri, distinct du moteur Python actuel. Composant historique du bureau ou contrat associé : ne participe pas au moteur Python sur le port 47833.</p>
+<h4>AcademicFeatures</h4>
+<p>Source : <code>apps/desktop/src/AcademicFeatures.tsx</code>, ligne 16.</p>
+<pre><code>export function AcademicFeatures() {</code></pre>
+<p>Point d’entrée du module décrit ci-dessus ; consultez la source pour ses paramètres et appels.</p>
+<h4>importFile</h4>
+<p>Source : <code>apps/desktop/src/AcademicFeatures.tsx</code>, ligne 37.</p>
+<pre><code>async function importFile(file?:File){</code></pre>
+<p>Transmet un média importé au backend après conversion en Base64.</p>
+<h4>speak</h4>
+<p>Source : <code>apps/desktop/src/AcademicFeatures.tsx</code>, ligne 43.</p>
+<pre><code>function speak(){const utterance=new SpeechSynthesisUtterance(&quot;Bienvenue dans Polyglot Live Translator. La synthèse vocale est opérationnelle.&quot;);utterance.lang=&quot;fr-FR&quot;;utterance.rate=1;speechSynthesis.cancel();speechS…</code></pre>
+<p>Démonstration de la synthèse vocale intégrée au système.</p>
+<h4>toggleTarget</h4>
+<p>Source : <code>apps/desktop/src/AcademicFeatures.tsx</code>, ligne 45.</p>
+<pre><code>function toggleTarget(language:string){setTargets(current=&gt;current.includes(language)?current.filter(item=&gt;item!==language):[...current,language])}</code></pre>
+<p>Ajoute ou retire une langue de la sélection multiple.</p>
+<h4>downloadModel</h4>
+<p>Source : <code>apps/desktop/src/AcademicFeatures.tsx</code>, ligne 47.</p>
+<pre><code>function downloadModel(language:string){setMessage(`Téléchargement simulé du modèle ${language}…`);setTimeout(()=&gt;{setOffline(current=&gt;[...new Set([...current,language])]);setMessage(`Modèle ${language} disponible hor…</code></pre>
+<p>Simule le téléchargement d&#x27;un modèle hors ligne pour la présentation académique.</p>
+<h4>addTerm</h4>
+<p>Source : <code>apps/desktop/src/AcademicFeatures.tsx</code>, ligne 49.</p>
+<pre><code>async function addTerm(){if(!newTerm.source||!newTerm.translation)return;await invoke(&quot;upsert_glossary&quot;,{entry:newTerm});setGlossary(await invoke(&quot;list_glossary&quot;));setNewTerm({source:&quot;&quot;,translation:&quot;&quot;,domain:&quot;Géomatiq…</code></pre>
+<p>Enregistre un terme métier dans le glossaire local.</p>
+<h4>Panel</h4>
+<p>Source : <code>apps/desktop/src/AcademicFeatures.tsx</code>, ligne 68.</p>
+<pre><code>function Panel({title,children}:{title:string;children:ReactNode}){return &lt;div className=&quot;panel&quot;&gt;&lt;h3&gt;{title}&lt;/h3&gt;{children}&lt;/div&gt;}</code></pre>
+<p>Composants visuels simples réutilisés dans les différents onglets.</p>
+<h4>Check</h4>
+<p>Source : <code>apps/desktop/src/AcademicFeatures.tsx</code>, ligne 69.</p>
+<pre><code>function Check({text}:{text:string}){return &lt;label className=&quot;check&quot;&gt;&lt;input type=&quot;checkbox&quot; defaultChecked/&gt;&lt;span&gt;{text}&lt;/span&gt;&lt;/label&gt;}</code></pre>
+<p>Point d’entrée du module décrit ci-dessus ; consultez la source pour ses paramètres et appels.</p>
+<h4>Metric</h4>
+<p>Source : <code>apps/desktop/src/AcademicFeatures.tsx</code>, ligne 70.</p>
+<pre><code>function Metric({name,value}:{name:string;value:string}){return &lt;div className=&quot;metric&quot;&gt;&lt;span&gt;{name}&lt;/span&gt;&lt;strong&gt;{value}&lt;/strong&gt;&lt;/div&gt;}</code></pre>
+<p>Point d’entrée du module décrit ci-dessus ; consultez la source pour ses paramètres et appels.</p>
+<h4>label</h4>
+<p>Source : <code>apps/desktop/src/AcademicFeatures.tsx</code>, ligne 72.</p>
+<pre><code>function label(tab:Tab){return({audio:&quot;Audio avancé&quot;,languages:&quot;Langues&quot;,voice:&quot;Voix&quot;,share:&quot;Partage&quot;,transcripts:&quot;Transcriptions&quot;,glossary:&quot;Terminologie&quot;,account:&quot;Compte&quot;,admin:&quot;Administration&quot;})[tab]}</code></pre>
+<p>Traduit l&#x27;identifiant technique d&#x27;un onglet en libellé lisible.</p>
+<h4>fileToBase64</h4>
+<p>Source : <code>apps/desktop/src/AcademicFeatures.tsx</code>, ligne 74.</p>
+<pre><code>function fileToBase64(file:File){return new Promise&lt;string&gt;((resolve,reject)=&gt;{const reader=new FileReader();reader.onload=()=&gt;resolve(String(reader.result).split(&quot;,&quot;)[1]||&quot;&quot;);reader.onerror=()=&gt;reject(reader.error);r…</code></pre>
+<p>Lit un fichier et retire le préfixe Data URL pour ne conserver que son contenu Base64.</p>
+<h3>apps/desktop/src/App.tsx</h3>
+<p>Code historique Tauri, distinct du moteur Python actuel. Composant historique du bureau ou contrat associé : ne participe pas au moteur Python sur le port 47833.</p>
+<h4>App</h4>
+<p>Source : <code>apps/desktop/src/App.tsx</code>, ligne 17.</p>
+<pre><code>export function App() {</code></pre>
+<p>Point d’entrée du module décrit ci-dessus ; consultez la source pour ses paramètres et appels.</p>
+<h4>storeApiKey</h4>
+<p>Source : <code>apps/desktop/src/App.tsx</code>, ligne 52.</p>
+<pre><code>async function storeApiKey() {</code></pre>
+<p>Confie la clé au coffre Windows puis efface sa copie de l&#x27;interface.</p>
+<h4>toggleDemoMode</h4>
+<p>Source : <code>apps/desktop/src/App.tsx</code>, ligne 58.</p>
+<pre><code>async function toggleDemoMode() {</code></pre>
+<p>Bascule entre le service réel et les réponses locales de démonstration.</p>
+<h4>toggleCapture</h4>
+<p>Source : <code>apps/desktop/src/App.tsx</code>, ligne 138.</p>
+<pre><code>async function toggleCapture() {</code></pre>
+<p>Démarre ou arrête la capture tout en maintenant l&#x27;interface cohérente en cas d&#x27;erreur.</p>
+<h3>apps/desktop/src/Onboarding.tsx</h3>
+<p>Code historique Tauri, distinct du moteur Python actuel. Composant historique du bureau ou contrat associé : ne participe pas au moteur Python sur le port 47833.</p>
+<h4>Onboarding</h4>
+<p>Source : <code>apps/desktop/src/Onboarding.tsx</code>, ligne 17.</p>
+<pre><code>export function Onboarding(){</code></pre>
+<p>Point d’entrée du module décrit ci-dessus ; consultez la source pour ses paramètres et appels.</p>
+<h4>finish</h4>
+<p>Source : <code>apps/desktop/src/Onboarding.tsx</code>, ligne 22.</p>
+<pre><code>function finish(){localStorage.setItem(&quot;polyglot-onboarding-complete&quot;,&quot;1&quot;);setOpen(false)}</code></pre>
+<p>Point d’entrée du module décrit ci-dessus ; consultez la source pour ses paramètres et appels.</p>
+<h3>apps/desktop/src/audio.ts</h3>
+<p>Code historique Tauri, distinct du moteur Python actuel. Composant historique du bureau ou contrat associé : ne participe pas au moteur Python sur le port 47833.</p>
+<p>Données, types, composant ou initialisation au niveau du module ; pas de fonction nommée indexée.</p>
+<h3>apps/desktop/src/main.tsx</h3>
+<p>Code historique Tauri, distinct du moteur Python actuel. Composant historique du bureau ou contrat associé : ne participe pas au moteur Python sur le port 47833.</p>
+<p>Données, types, composant ou initialisation au niveau du module ; pas de fonction nommée indexée.</p>
+<h3>apps/desktop/src/subtitle.tsx</h3>
+<p>Code historique Tauri, distinct du moteur Python actuel. Composant historique du bureau ou contrat associé : ne participe pas au moteur Python sur le port 47833.</p>
+<h4>SubtitleWindow</h4>
+<p>Source : <code>apps/desktop/src/subtitle.tsx</code>, ligne 9.</p>
+<pre><code>function SubtitleWindow() {</code></pre>
+<p>Point d’entrée du module décrit ci-dessus ; consultez la source pour ses paramètres et appels.</p>
+<h3>apps/desktop/src-tauri/src/ai.rs</h3>
+<p>Code historique Tauri, distinct du moteur Python actuel. Composant historique du bureau ou contrat associé : ne participe pas au moteur Python sur le port 47833.</p>
+<h4>default</h4>
+<p>Source : <code>apps/desktop/src-tauri/src/ai.rs</code>, ligne 20.</p>
+<pre><code>fn default() -&gt; Self {</code></pre>
+<p>Point d’entrée du module décrit ci-dessus ; consultez la source pour ses paramètres et appels.</p>
+<h4>set_demo_mode</h4>
+<p>Source : <code>apps/desktop/src-tauri/src/ai.rs</code>, ligne 32.</p>
+<pre><code>pub fn set_demo_mode(&amp;self, _enabled: bool) { /* Démonstration désactivée. */ }</code></pre>
+<p>Point d’entrée du module décrit ci-dessus ; consultez la source pour ses paramètres et appels.</p>
+<h4>demo_mode</h4>
+<p>Source : <code>apps/desktop/src-tauri/src/ai.rs</code>, ligne 33.</p>
+<pre><code>pub fn demo_mode(&amp;self) -&gt; bool { false }</code></pre>
+<p>Point d’entrée du module décrit ci-dessus ; consultez la source pour ses paramètres et appels.</p>
+<h4>glossary</h4>
+<p>Source : <code>apps/desktop/src-tauri/src/ai.rs</code>, ligne 34.</p>
+<pre><code>pub fn glossary(&amp;self) -&gt; Vec&lt;GlossaryEntry&gt; {</code></pre>
+<p>Point d’entrée du module décrit ci-dessus ; consultez la source pour ses paramètres et appels.</p>
+<h4>upsert_glossary</h4>
+<p>Source : <code>apps/desktop/src-tauri/src/ai.rs</code>, ligne 38.</p>
+<pre><code>pub fn upsert_glossary(&amp;self, entry: GlossaryEntry) -&gt; Result&lt;(), String&gt; {</code></pre>
+<p>Point d’entrée du module décrit ci-dessus ; consultez la source pour ses paramètres et appels.</p>
+<h4>process_audio</h4>
+<p>Source : <code>apps/desktop/src-tauri/src/ai.rs</code>, ligne 45.</p>
+<pre><code>pub async fn process_audio(&amp;self, _encoded: &amp;str, _mime_type: &amp;str, _source_language: &amp;str, _target_language: &amp;str) -&gt; Result&lt;(String, String), String&gt; {</code></pre>
+<p>Point d’entrée du module décrit ci-dessus ; consultez la source pour ses paramètres et appels.</p>
+<h4>generate_study_aid</h4>
+<p>Source : <code>apps/desktop/src-tauri/src/ai.rs</code>, ligne 49.</p>
+<pre><code>pub async fn generate_study_aid(&amp;self, _transcript: &amp;str, _kind: &amp;str) -&gt; Result&lt;String, String&gt; {</code></pre>
+<p>Point d’entrée du module décrit ci-dessus ; consultez la source pour ses paramètres et appels.</p>
+<h3>apps/desktop/src-tauri/src/audio/mod.rs</h3>
+<p>Code historique Tauri, distinct du moteur Python actuel. Composant historique du bureau ou contrat associé : ne participe pas au moteur Python sur le port 47833.</p>
+<h4>default</h4>
+<p>Source : <code>apps/desktop/src-tauri/src/audio/mod.rs</code>, ligne 41.</p>
+<pre><code>fn default() -&gt; Self {</code></pre>
+<p>Point d’entrée du module décrit ci-dessus ; consultez la source pour ses paramètres et appels.</p>
+<h4>configure</h4>
+<p>Source : <code>apps/desktop/src-tauri/src/audio/mod.rs</code>, ligne 54.</p>
+<pre><code>pub(crate) fn configure(&amp;mut self, sample_rate: u32, channels: u16) {</code></pre>
+<p>Point d’entrée du module décrit ci-dessus ; consultez la source pour ses paramètres et appels.</p>
+<h4>extend</h4>
+<p>Source : <code>apps/desktop/src-tauri/src/audio/mod.rs</code>, ligne 62.</p>
+<pre><code>pub(crate) fn extend(&amp;mut self, samples: impl IntoIterator&lt;Item = i16&gt;) {</code></pre>
+<p>Point d’entrée du module décrit ci-dessus ; consultez la source pour ses paramètres et appels.</p>
+<h4>take_wav</h4>
+<p>Source : <code>apps/desktop/src-tauri/src/audio/mod.rs</code>, ligne 66.</p>
+<pre><code>fn take_wav(&amp;mut self) -&gt; Option&lt;Vec&lt;u8&gt;&gt; {</code></pre>
+<p>Point d’entrée du module décrit ci-dessus ; consultez la source pour ses paramètres et appels.</p>
+<h4>start</h4>
+<p>Source : <code>apps/desktop/src-tauri/src/audio/mod.rs</code>, ligne 87.</p>
+<pre><code>pub fn start(&amp;self, source: CaptureSource) -&gt; Result&lt;(), String&gt; {</code></pre>
+<p>Point d’entrée du module décrit ci-dessus ; consultez la source pour ses paramètres et appels.</p>
+<h4>stop</h4>
+<p>Source : <code>apps/desktop/src-tauri/src/audio/mod.rs</code>, ligne 113.</p>
+<pre><code>pub fn stop(&amp;self) -&gt; Result&lt;(), String&gt; {</code></pre>
+<p>Point d’entrée du module décrit ci-dessus ; consultez la source pour ses paramètres et appels.</p>
+<h4>meter</h4>
+<p>Source : <code>apps/desktop/src-tauri/src/audio/mod.rs</code>, ligne 122.</p>
+<pre><code>pub fn meter(&amp;self) -&gt; AudioMeter {</code></pre>
+<p>Point d’entrée du module décrit ci-dessus ; consultez la source pour ses paramètres et appels.</p>
+<h4>take_wav_segment</h4>
+<p>Source : <code>apps/desktop/src-tauri/src/audio/mod.rs</code>, ligne 126.</p>
+<pre><code>pub fn take_wav_segment(&amp;self) -&gt; Result&lt;Option&lt;Vec&lt;u8&gt;&gt;, String&gt; {</code></pre>
+<p>Point d’entrée du module décrit ci-dessus ; consultez la source pour ses paramètres et appels.</p>
+<h4>encode_pcm16_wav</h4>
+<p>Source : <code>apps/desktop/src-tauri/src/audio/mod.rs</code>, ligne 131.</p>
+<pre><code>fn encode_pcm16_wav(samples: &amp;[i16], sample_rate: u32, channels: u16) -&gt; Vec&lt;u8&gt; {</code></pre>
+<p>Point d’entrée du module décrit ci-dessus ; consultez la source pour ses paramètres et appels.</p>
+<h4>list_devices</h4>
+<p>Source : <code>apps/desktop/src-tauri/src/audio/mod.rs</code>, ligne 152.</p>
+<pre><code>pub fn list_devices() -&gt; Result&lt;Vec&lt;AudioDevice&gt;, String&gt; {</code></pre>
+<p>Point d’entrée du module décrit ci-dessus ; consultez la source pour ses paramètres et appels.</p>
+<h4>update_meter</h4>
+<p>Source : <code>apps/desktop/src-tauri/src/audio/mod.rs</code>, ligne 162.</p>
+<pre><code>pub(crate) fn update_meter(meter: &amp;Arc&lt;Mutex&lt;AudioMeter&gt;&gt;, level: f32, peak: f32, started: Instant) {</code></pre>
+<p>Point d’entrée du module décrit ci-dessus ; consultez la source pour ses paramètres et appels.</p>
+<h3>apps/desktop/src-tauri/src/audio/windows_capture.rs</h3>
+<p>Code historique Tauri, distinct du moteur Python actuel. Composant historique du bureau ou contrat associé : ne participe pas au moteur Python sur le port 47833.</p>
+<h4>initialize_com</h4>
+<p>Source : <code>apps/desktop/src-tauri/src/audio/windows_capture.rs</code>, ligne 15.</p>
+<pre><code>fn initialize_com() -&gt; Result&lt;ComGuard, String&gt; {</code></pre>
+<p>Point d’entrée du module décrit ci-dessus ; consultez la source pour ses paramètres et appels.</p>
+<h4>enumerator</h4>
+<p>Source : <code>apps/desktop/src-tauri/src/audio/windows_capture.rs</code>, ligne 21.</p>
+<pre><code>fn enumerator() -&gt; Result&lt;IMMDeviceEnumerator, String&gt; {</code></pre>
+<p>Point d’entrée du module décrit ci-dessus ; consultez la source pour ses paramètres et appels.</p>
+<h4>default_device</h4>
+<p>Source : <code>apps/desktop/src-tauri/src/audio/windows_capture.rs</code>, ligne 26.</p>
+<pre><code>fn default_device(source: CaptureSource) -&gt; Result&lt;IMMDevice, String&gt; {</code></pre>
+<p>Point d’entrée du module décrit ci-dessus ; consultez la source pour ses paramètres et appels.</p>
+<h4>default_devices</h4>
+<p>Source : <code>apps/desktop/src-tauri/src/audio/windows_capture.rs</code>, ligne 32.</p>
+<pre><code>pub fn default_devices() -&gt; Result&lt;Vec&lt;AudioDevice&gt;, String&gt; {</code></pre>
+<p>Point d’entrée du module décrit ci-dessus ; consultez la source pour ses paramètres et appels.</p>
+<h4>capture_default</h4>
+<p>Source : <code>apps/desktop/src-tauri/src/audio/windows_capture.rs</code>, ligne 42.</p>
+<pre><code>pub fn capture_default(</code></pre>
+<p>Point d’entrée du module décrit ci-dessus ; consultez la source pour ses paramètres et appels.</p>
+<h4>to_pcm16</h4>
+<p>Source : <code>apps/desktop/src-tauri/src/audio/windows_capture.rs</code>, ligne 96.</p>
+<pre><code>fn to_pcm16(bytes: &amp;[u8], bits: u16) -&gt; Vec&lt;i16&gt; {</code></pre>
+<p>Point d’entrée du module décrit ci-dessus ; consultez la source pour ses paramètres et appels.</p>
+<h4>calculate_level</h4>
+<p>Source : <code>apps/desktop/src-tauri/src/audio/windows_capture.rs</code>, ligne 107.</p>
+<pre><code>fn calculate_level(samples: &amp;[i16]) -&gt; (f32, f32) {</code></pre>
+<p>Point d’entrée du module décrit ci-dessus ; consultez la source pour ses paramètres et appels.</p>
+<h3>apps/desktop/src-tauri/src/lib.rs</h3>
+<p>Code historique Tauri, distinct du moteur Python actuel. Composant historique du bureau ou contrat associé : ne participe pas au moteur Python sur le port 47833.</p>
+<h4>create_pairing_code</h4>
+<p>Source : <code>apps/desktop/src-tauri/src/lib.rs</code>, ligne 18.</p>
+<pre><code>fn create_pairing_code() -&gt; String {</code></pre>
+<p>Point d’entrée du module décrit ci-dessus ; consultez la source pour ses paramètres et appels.</p>
+<h4>get_pairing_code</h4>
+<p>Source : <code>apps/desktop/src-tauri/src/lib.rs</code>, ligne 23.</p>
+<pre><code>fn get_pairing_code(pairing: tauri::State&lt;&#x27;_, PairingState&gt;) -&gt; String { pairing.code() }</code></pre>
+<p>Point d’entrée du module décrit ci-dessus ; consultez la source pour ses paramètres et appels.</p>
+<h4>get_browser_capture_status</h4>
+<p>Source : <code>apps/desktop/src-tauri/src/lib.rs</code>, ligne 26.</p>
+<pre><code>fn get_browser_capture_status(pairing: tauri::State&lt;&#x27;_, PairingState&gt;) -&gt; BrowserCaptureStatus { pairing.status() }</code></pre>
+<p>Point d’entrée du module décrit ci-dessus ; consultez la source pour ses paramètres et appels.</p>
+<h4>list_glossary</h4>
+<p>Source : <code>apps/desktop/src-tauri/src/lib.rs</code>, ligne 29.</p>
+<pre><code>fn list_glossary(pipeline: tauri::State&lt;&#x27;_, AiPipeline&gt;) -&gt; Vec&lt;GlossaryEntry&gt; { pipeline.glossary() }</code></pre>
+<p>Point d’entrée du module décrit ci-dessus ; consultez la source pour ses paramètres et appels.</p>
+<h4>upsert_glossary</h4>
+<p>Source : <code>apps/desktop/src-tauri/src/lib.rs</code>, ligne 32.</p>
+<pre><code>fn upsert_glossary(entry: GlossaryEntry, pipeline: tauri::State&lt;&#x27;_, AiPipeline&gt;) -&gt; Result&lt;(), String&gt; { pipeline.upsert_glossary(entry) }</code></pre>
+<p>Point d’entrée du module décrit ci-dessus ; consultez la source pour ses paramètres et appels.</p>
+<h4>set_demo_mode</h4>
+<p>Source : <code>apps/desktop/src-tauri/src/lib.rs</code>, ligne 35.</p>
+<pre><code>fn set_demo_mode(enabled: bool, pipeline: tauri::State&lt;&#x27;_, AiPipeline&gt;) { pipeline.set_demo_mode(enabled); }</code></pre>
+<p>Point d’entrée du module décrit ci-dessus ; consultez la source pour ses paramètres et appels.</p>
+<h4>get_demo_mode</h4>
+<p>Source : <code>apps/desktop/src-tauri/src/lib.rs</code>, ligne 38.</p>
+<pre><code>fn get_demo_mode(pipeline: tauri::State&lt;&#x27;_, AiPipeline&gt;) -&gt; bool { pipeline.demo_mode() }</code></pre>
+<p>Point d’entrée du module décrit ci-dessus ; consultez la source pour ses paramètres et appels.</p>
+<h4>open_subtitle_window</h4>
+<p>Source : <code>apps/desktop/src-tauri/src/lib.rs</code>, ligne 41.</p>
+<pre><code>fn open_subtitle_window(app: tauri::AppHandle) -&gt; Result&lt;(), String&gt; {</code></pre>
+<p>Point d’entrée du module décrit ci-dessus ; consultez la source pour ses paramètres et appels.</p>
+<h4>save_api_key</h4>
+<p>Source : <code>apps/desktop/src-tauri/src/lib.rs</code>, ligne 51.</p>
+<pre><code>fn save_api_key(value: String) -&gt; Result&lt;(), String&gt; { security::save_api_key(&amp;value) }</code></pre>
+<p>Point d’entrée du module décrit ci-dessus ; consultez la source pour ses paramètres et appels.</p>
+<h4>delete_api_key</h4>
+<p>Source : <code>apps/desktop/src-tauri/src/lib.rs</code>, ligne 54.</p>
+<pre><code>fn delete_api_key() -&gt; Result&lt;(), String&gt; { security::delete_api_key() }</code></pre>
+<p>Point d’entrée du module décrit ci-dessus ; consultez la source pour ses paramètres et appels.</p>
+<h4>has_api_key</h4>
+<p>Source : <code>apps/desktop/src-tauri/src/lib.rs</code>, ligne 57.</p>
+<pre><code>fn has_api_key() -&gt; bool { security::has_api_key() }</code></pre>
+<p>Point d’entrée du module décrit ci-dessus ; consultez la source pour ses paramètres et appels.</p>
+<h4>list_sessions</h4>
+<p>Source : <code>apps/desktop/src-tauri/src/lib.rs</code>, ligne 60.</p>
+<pre><code>fn list_sessions(store: tauri::State&lt;&#x27;_, SessionStore&gt;) -&gt; Result&lt;Vec&lt;SessionSummary&gt;, String&gt; { store.sessions() }</code></pre>
+<p>Point d’entrée du module décrit ci-dessus ; consultez la source pour ses paramètres et appels.</p>
+<h4>get_session_segments</h4>
+<p>Source : <code>apps/desktop/src-tauri/src/lib.rs</code>, ligne 63.</p>
+<pre><code>fn get_session_segments(session_id: i64, store: tauri::State&lt;&#x27;_, SessionStore&gt;) -&gt; Result&lt;Vec&lt;TranscriptSegment&gt;, String&gt; { store.segments(session_id) }</code></pre>
+<p>Point d’entrée du module décrit ci-dessus ; consultez la source pour ses paramètres et appels.</p>
+<h4>export_session</h4>
+<p>Source : <code>apps/desktop/src-tauri/src/lib.rs</code>, ligne 66.</p>
+<pre><code>fn export_session(session_id: i64, format: String, output_path: String, store: tauri::State&lt;&#x27;_, SessionStore&gt;) -&gt; Result&lt;(), String&gt; { store.export(session_id, &amp;format, &amp;PathBuf::from(output_path)) }</code></pre>
+<p>Point d’entrée du module décrit ci-dessus ; consultez la source pour ses paramètres et appels.</p>
+<h4>generate_study_aid</h4>
+<p>Source : <code>apps/desktop/src-tauri/src/lib.rs</code>, ligne 69.</p>
+<pre><code>async fn generate_study_aid(session_id: i64, kind: String, store: tauri::State&lt;&#x27;_, SessionStore&gt;, pipeline: tauri::State&lt;&#x27;_, AiPipeline&gt;) -&gt; Result&lt;String, String&gt; {</code></pre>
+<p>Point d’entrée du module décrit ci-dessus ; consultez la source pour ses paramètres et appels.</p>
+<h4>process_imported_media</h4>
+<p>Source : <code>apps/desktop/src-tauri/src/lib.rs</code>, ligne 76.</p>
+<pre><code>async fn process_imported_media(data: String, mime_type: String, source_language: String, target_language: String, pipeline: tauri::State&lt;&#x27;_, AiPipeline&gt;) -&gt; Result&lt;serde_json::Value, String&gt; {</code></pre>
+<p>Point d’entrée du module décrit ci-dessus ; consultez la source pour ses paramètres et appels.</p>
+<h4>list_audio_devices</h4>
+<p>Source : <code>apps/desktop/src-tauri/src/lib.rs</code>, ligne 82.</p>
+<pre><code>fn list_audio_devices() -&gt; Result&lt;Vec&lt;AudioDevice&gt;, String&gt; {</code></pre>
+<p>Point d’entrée du module décrit ci-dessus ; consultez la source pour ses paramètres et appels.</p>
+<h4>start_audio_capture</h4>
+<p>Source : <code>apps/desktop/src-tauri/src/lib.rs</code>, ligne 87.</p>
+<pre><code>fn start_audio_capture(</code></pre>
+<p>Point d’entrée du module décrit ci-dessus ; consultez la source pour ses paramètres et appels.</p>
+<h4>stop_audio_capture</h4>
+<p>Source : <code>apps/desktop/src-tauri/src/lib.rs</code>, ligne 95.</p>
+<pre><code>fn stop_audio_capture(engine: tauri::State&lt;&#x27;_, AudioEngine&gt;) -&gt; Result&lt;(), String&gt; {</code></pre>
+<p>Point d’entrée du module décrit ci-dessus ; consultez la source pour ses paramètres et appels.</p>
+<h4>get_audio_meter</h4>
+<p>Source : <code>apps/desktop/src-tauri/src/lib.rs</code>, ligne 100.</p>
+<pre><code>fn get_audio_meter(engine: tauri::State&lt;&#x27;_, AudioEngine&gt;) -&gt; AudioMeter {</code></pre>
+<p>Point d’entrée du module décrit ci-dessus ; consultez la source pour ses paramètres et appels.</p>
+<h4>process_live_audio</h4>
+<p>Source : <code>apps/desktop/src-tauri/src/lib.rs</code>, ligne 115.</p>
+<pre><code>async fn process_live_audio(</code></pre>
+<p>Point d’entrée du module décrit ci-dessus ; consultez la source pour ses paramètres et appels.</p>
+<h4>run</h4>
+<p>Source : <code>apps/desktop/src-tauri/src/lib.rs</code>, ligne 143.</p>
+<pre><code>pub fn run() {</code></pre>
+<p>Point d’entrée du module décrit ci-dessus ; consultez la source pour ses paramètres et appels.</p>
+<h3>apps/desktop/src-tauri/src/local_api.rs</h3>
+<p>Code historique Tauri, distinct du moteur Python actuel. Composant historique du bureau ou contrat associé : ne participe pas au moteur Python sur le port 47833.</p>
+<h4>default</h4>
+<p>Source : <code>apps/desktop/src-tauri/src/local_api.rs</code>, ligne 27.</p>
+<pre><code>fn default() -&gt; Self {</code></pre>
+<p>Point d’entrée du module décrit ci-dessus ; consultez la source pour ses paramètres et appels.</p>
+<h4>with_pipeline</h4>
+<p>Source : <code>apps/desktop/src-tauri/src/local_api.rs</code>, ligne 55.</p>
+<pre><code>pub fn with_pipeline(mut self, pipeline: AiPipeline) -&gt; Self { self.pipeline = Some(pipeline); self }</code></pre>
+<p>Point d’entrée du module décrit ci-dessus ; consultez la source pour ses paramètres et appels.</p>
+<h4>with_store</h4>
+<p>Source : <code>apps/desktop/src-tauri/src/local_api.rs</code>, ligne 56.</p>
+<pre><code>pub fn with_store(mut self, store: SessionStore) -&gt; Self { self.store = Some(store); self }</code></pre>
+<p>Point d’entrée du module décrit ci-dessus ; consultez la source pour ses paramètres et appels.</p>
+<h4>code</h4>
+<p>Source : <code>apps/desktop/src-tauri/src/local_api.rs</code>, ligne 57.</p>
+<pre><code>pub fn code(&amp;self) -&gt; String {</code></pre>
+<p>Point d’entrée du module décrit ci-dessus ; consultez la source pour ses paramètres et appels.</p>
+<h4>status</h4>
+<p>Source : <code>apps/desktop/src-tauri/src/local_api.rs</code>, ligne 60.</p>
+<pre><code>pub fn status(&amp;self) -&gt; BrowserCaptureStatus {</code></pre>
+<p>Point d’entrée du module décrit ci-dessus ; consultez la source pour ses paramètres et appels.</p>
+<h4>run</h4>
+<p>Source : <code>apps/desktop/src-tauri/src/local_api.rs</code>, ligne 66.</p>
+<pre><code>pub async fn run(state: PairingState) {</code></pre>
+<p>Écoute uniquement l&#x27;adresse locale afin de ne jamais exposer le service sur Internet.</p>
+<h4>handle_connection</h4>
+<p>Source : <code>apps/desktop/src-tauri/src/local_api.rs</code>, ligne 89.</p>
+<pre><code>async fn handle_connection(stream: TcpStream, state: PairingState) -&gt; Result&lt;(), String&gt; {</code></pre>
+<p>Traite une connexion, vérifie son association puis distribue ses messages JSON.</p>
+<h4>validate_token</h4>
+<p>Source : <code>apps/desktop/src-tauri/src/local_api.rs</code>, ligne 156.</p>
+<pre><code>fn validate_token(state: &amp;PairingState, value: &amp;Value) -&gt; Result&lt;(), String&gt; {</code></pre>
+<p>Point d’entrée du module décrit ci-dessus ; consultez la source pour ses paramètres et appels.</p>
+<h4>send_json</h4>
+<p>Source : <code>apps/desktop/src-tauri/src/local_api.rs</code>, ligne 161.</p>
+<pre><code>async fn send_json(socket: &amp;mut WebSocketStream&lt;TcpStream&gt;, value: Value) -&gt; Result&lt;(), String&gt; {</code></pre>
+<p>Point d’entrée du module décrit ci-dessus ; consultez la source pour ses paramètres et appels.</p>
+<h4>now_seconds</h4>
+<p>Source : <code>apps/desktop/src-tauri/src/local_api.rs</code>, ligne 165.</p>
+<pre><code>fn now_seconds() -&gt; u64 {</code></pre>
+<p>Point d’entrée du module décrit ci-dessus ; consultez la source pour ses paramètres et appels.</p>
+<h3>apps/desktop/src-tauri/src/main.rs</h3>
+<p>Code historique Tauri, distinct du moteur Python actuel. Composant historique du bureau ou contrat associé : ne participe pas au moteur Python sur le port 47833.</p>
+<h4>main</h4>
+<p>Source : <code>apps/desktop/src-tauri/src/main.rs</code>, ligne 2.</p>
+<pre><code>fn main() { polyglot_live_translator_lib::run() }</code></pre>
+<p>Point d&#x27;entrée natif minimal : toute la configuration réside dans la bibliothèque.</p>
+<h3>apps/desktop/src-tauri/src/security.rs</h3>
+<p>Code historique Tauri, distinct du moteur Python actuel. Composant historique du bureau ou contrat associé : ne participe pas au moteur Python sur le port 47833.</p>
+<h4>entry</h4>
+<p>Source : <code>apps/desktop/src-tauri/src/security.rs</code>, ligne 5.</p>
+<pre><code>fn entry() -&gt; Result&lt;keyring::Entry, String&gt; {</code></pre>
+<p>Point d’entrée du module décrit ci-dessus ; consultez la source pour ses paramètres et appels.</p>
+<h4>save_api_key</h4>
+<p>Source : <code>apps/desktop/src-tauri/src/security.rs</code>, ligne 10.</p>
+<pre><code>pub fn save_api_key(value: &amp;str) -&gt; Result&lt;(), String&gt; {</code></pre>
+<p>Enregistre une clé non vide sans l&#x27;écrire dans les fichiers du projet.</p>
+<h4>get_api_key</h4>
+<p>Source : <code>apps/desktop/src-tauri/src/security.rs</code>, ligne 15.</p>
+<pre><code>pub fn get_api_key() -&gt; Result&lt;String, String&gt; {</code></pre>
+<p>Point d’entrée du module décrit ci-dessus ; consultez la source pour ses paramètres et appels.</p>
+<h4>delete_api_key</h4>
+<p>Source : <code>apps/desktop/src-tauri/src/security.rs</code>, ligne 19.</p>
+<pre><code>pub fn delete_api_key() -&gt; Result&lt;(), String&gt; {</code></pre>
+<p>Point d’entrée du module décrit ci-dessus ; consultez la source pour ses paramètres et appels.</p>
+<h4>has_api_key</h4>
+<p>Source : <code>apps/desktop/src-tauri/src/security.rs</code>, ligne 23.</p>
+<pre><code>pub fn has_api_key() -&gt; bool { get_api_key().is_ok() || std::env::var(&quot;OPENAI_API_KEY&quot;).is_ok() }</code></pre>
+<p>Point d’entrée du module décrit ci-dessus ; consultez la source pour ses paramètres et appels.</p>
+<h3>apps/desktop/src-tauri/src/storage.rs</h3>
+<p>Code historique Tauri, distinct du moteur Python actuel. Composant historique du bureau ou contrat associé : ne participe pas au moteur Python sur le port 47833.</p>
+<h4>open</h4>
+<p>Source : <code>apps/desktop/src-tauri/src/storage.rs</code>, ligne 40.</p>
+<pre><code>pub fn open(path: &amp;Path) -&gt; Result&lt;Self, String&gt; {</code></pre>
+<p>Ouvre la base et crée automatiquement les tables et index manquants.</p>
+<h4>start</h4>
+<p>Source : <code>apps/desktop/src-tauri/src/storage.rs</code>, ligne 53.</p>
+<pre><code>pub fn start(&amp;self, source: &amp;str, target: &amp;str) -&gt; Result&lt;i64, String&gt; {</code></pre>
+<p>Crée une nouvelle session et la marque comme session active.</p>
+<h4>add_segment</h4>
+<p>Source : <code>apps/desktop/src-tauri/src/storage.rs</code>, ligne 64.</p>
+<pre><code>pub fn add_segment(&amp;self, sequence: i64, original: &amp;str, translation: &amp;str, source: &amp;str, target: &amp;str) -&gt; Result&lt;(), String&gt; {</code></pre>
+<p>Ajoute un couple texte original/traduction à la session active.</p>
+<h4>stop</h4>
+<p>Source : <code>apps/desktop/src-tauri/src/storage.rs</code>, ligne 74.</p>
+<pre><code>pub fn stop(&amp;self) { if let Ok(mut active) = self.active_session.lock() { *active = None; } }</code></pre>
+<p>Point d’entrée du module décrit ci-dessus ; consultez la source pour ses paramètres et appels.</p>
+<h4>sessions</h4>
+<p>Source : <code>apps/desktop/src-tauri/src/storage.rs</code>, ligne 77.</p>
+<pre><code>pub fn sessions(&amp;self) -&gt; Result&lt;Vec&lt;SessionSummary&gt;, String&gt; {</code></pre>
+<p>Retourne l&#x27;historique résumé, du plus récent au plus ancien.</p>
+<h4>segments</h4>
+<p>Source : <code>apps/desktop/src-tauri/src/storage.rs</code>, ligne 97.</p>
+<pre><code>pub fn segments(&amp;self, session_id: i64) -&gt; Result&lt;Vec&lt;TranscriptSegment&gt;, String&gt; {</code></pre>
+<p>Point d’entrée du module décrit ci-dessus ; consultez la source pour ses paramètres et appels.</p>
+<h4>export</h4>
+<p>Source : <code>apps/desktop/src-tauri/src/storage.rs</code>, ligne 116.</p>
+<pre><code>pub fn export(&amp;self, session_id: i64, format: &amp;str, path: &amp;Path) -&gt; Result&lt;(), String&gt; {</code></pre>
+<p>Exporte une session dans le format choisi par l&#x27;utilisateur.</p>
+<h4>now_ms</h4>
+<p>Source : <code>apps/desktop/src-tauri/src/storage.rs</code>, ligne 133.</p>
+<pre><code>fn now_ms() -&gt; i64 { SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis() as i64 }</code></pre>
+<p>Point d’entrée du module décrit ci-dessus ; consultez la source pour ses paramètres et appels.</p>
+<h4>srt_time</h4>
+<p>Source : <code>apps/desktop/src-tauri/src/storage.rs</code>, ligne 134.</p>
+<pre><code>fn srt_time(seconds: u64) -&gt; String { format!(&quot;{:02}:{:02}:{:02},000&quot;, seconds/3600, (seconds%3600)/60, seconds%60) }</code></pre>
+<p>Point d’entrée du module décrit ci-dessus ; consultez la source pour ses paramètres et appels.</p>
+<h4>vtt_time</h4>
+<p>Source : <code>apps/desktop/src-tauri/src/storage.rs</code>, ligne 135.</p>
+<pre><code>fn vtt_time(seconds: u64) -&gt; String { format!(&quot;{:02}:{:02}:{:02}.000&quot;, seconds/3600, (seconds%3600)/60, seconds%60) }</code></pre>
+<p>Point d’entrée du module décrit ci-dessus ; consultez la source pour ses paramètres et appels.</p>
+<h4>export_docx</h4>
+<p>Source : <code>apps/desktop/src-tauri/src/storage.rs</code>, ligne 137.</p>
+<pre><code>fn export_docx(path: &amp;Path, segments: &amp;[TranscriptSegment]) -&gt; Result&lt;(), String&gt; {</code></pre>
+<p>Point d’entrée du module décrit ci-dessus ; consultez la source pour ses paramètres et appels.</p>
+<h4>export_pdf</h4>
+<p>Source : <code>apps/desktop/src-tauri/src/storage.rs</code>, ligne 148.</p>
+<pre><code>fn export_pdf(path: &amp;Path, segments: &amp;[TranscriptSegment]) -&gt; Result&lt;(), String&gt; {</code></pre>
+<p>Point d’entrée du module décrit ci-dessus ; consultez la source pour ses paramètres et appels.</p>
+<h3>apps/extension/src/background.ts</h3>
+<p>Coordination des messages, onglets, réglages, diagnostic et sessions exclusives.</p>
+<h4>applyOriginalAudio</h4>
+<p>Source : <code>apps/extension/src/background.ts</code>, ligne 11.</p>
+<pre><code>async function applyOriginalAudio(active: ActiveCapture) {</code></pre>
+<p>Applique la coupure de restitution sans couper le flux capturé ; conserve le silence initial de l’onglet.</p>
+<h4>restoreOriginalAudio</h4>
+<p>Source : <code>apps/extension/src/background.ts</code>, ligne 21.</p>
+<pre><code>async function restoreOriginalAudio(active?: ActiveCapture) {</code></pre>
+<p>Rétablit l’état sonore initial de l’onglet à l’arrêt ou après une erreur.</p>
+<h4>activeCapture</h4>
+<p>Source : <code>apps/extension/src/background.ts</code>, ligne 28.</p>
+<pre><code>async function activeCapture(): Promise&lt;ActiveCapture | undefined&gt; {</code></pre>
+<p>Lit la session vidéo active dans le stockage temporaire de l’extension.</p>
+<h4>ensureOffscreenDocument</h4>
+<p>Source : <code>apps/extension/src/background.ts</code>, ligne 33.</p>
+<pre><code>async function ensureOffscreenDocument() {</code></pre>
+<p>Crée le document invisible seulement s&#x27;il n&#x27;existe pas déjà.</p>
+<h4>createOffscreenDocument</h4>
+<p>Source : <code>apps/extension/src/background.ts</code>, ligne 40.</p>
+<pre><code>async function createOffscreenDocument() {</code></pre>
+<p>Mutualise la création entre la sonde du panneau et un clic Démarrer rapide.</p>
+<h4>ensureContent</h4>
+<p>Source : <code>apps/extension/src/background.ts</code>, ligne 57.</p>
+<pre><code>async function ensureContent(tabId: number) {</code></pre>
+<p>Vérifie le script de sous-titres dans la page et l’injecte si nécessaire sur une page autorisée.</p>
+<h4>closePageTab</h4>
+<p>Source : <code>apps/extension/src/background.ts</code>, ligne 324.</p>
+<pre><code>async function closePageTab(tabId: number) {</code></pre>
+<p>Libère la session de page locale quand son onglet est fermé ou change de document.</p>
+<h3>apps/extension/src/builtin_terms.ts</h3>
+<p>Termes IA intégrés pour les langues classiques ; données uniquement.</p>
+<p>Données, types, composant ou initialisation au niveau du module ; pas de fonction nommée indexée.</p>
+<h3>apps/extension/src/connection.ts</h3>
+<p>Sonde locale sans capture ni association exclusive.</p>
+<h4>diagnoseEngine</h4>
+<p>Source : <code>apps/extension/src/connection.ts</code>, ligne 2.</p>
+<pre><code>export function diagnoseEngine(): Promise&lt;{ok: boolean; message: string; version?: string; busy?: boolean}&gt; {</code></pre>
+<p>Sonde sans capture : ne prend pas la session exclusive du moteur.</p>
+<h3>apps/extension/src/content.ts</h3>
+<p>Fenêtre de sous-titres, historique, corrections, document, étude, exports et observation des pistes.</p>
+<h4>saveArchive</h4>
+<p>Source : <code>apps/extension/src/content.ts</code>, ligne 30.</p>
+<pre><code>function saveArchive() {</code></pre>
+<p>Sauvegarde les seuls passages finaux et les retouches dans la dernière session locale, avec écritures regroupées.</p>
+<h4>ensureOverlay</h4>
+<p>Source : <code>apps/extension/src/content.ts</code>, ligne 47.</p>
+<pre><code>function ensureOverlay() {</code></pre>
+<p>Construit la fenêtre de sous-titres dans un shadow DOM et installe ses commandes.</p>
+<h4>applyOverlaySize</h4>
+<p>Source : <code>apps/extension/src/content.ts</code>, ligne 222.</p>
+<pre><code>function applyOverlaySize(requestedWidth: number, requestedHeight: number) {</code></pre>
+<p>Borne la taille de la fenêtre à l’espace disponible et mémorise le choix.</p>
+<h4>setNotice</h4>
+<p>Source : <code>apps/extension/src/content.ts</code>, ligne 244.</p>
+<pre><code>function setNotice(text: string) { if (root) root.querySelector&lt;HTMLElement&gt;(&#x27;.notice&#x27;)!.textContent = text; }</code></pre>
+<p>Affiche un avis dans la fenêtre de traduction sans interpréter de HTML.</p>
+<h4>displayedHistory</h4>
+<p>Source : <code>apps/extension/src/content.ts</code>, ligne 247.</p>
+<pre><code>function displayedHistory() { return finalOnly ? transcriptHistory.filter(item =&gt; item.final) : transcriptHistory; }</code></pre>
+<p>Retourne les lignes visibles selon le choix entre lecture finale et progressive.</p>
+<h4>renderHistory</h4>
+<p>Source : <code>apps/extension/src/content.ts</code>, ligne 250.</p>
+<pre><code>function renderHistory() {</code></pre>
+<p>Met à jour les lignes de l’historique en préservant défilement et correction ouverte.</p>
+<h4>updateHistoryControls</h4>
+<p>Source : <code>apps/extension/src/content.ts</code>, ligne 315.</p>
+<pre><code>function updateHistoryControls() {</code></pre>
+<p>Actualise les commandes de pagination et de retour à la lecture en direct.</p>
+<h4>makeDraggable</h4>
+<p>Source : <code>apps/extension/src/content.ts</code>, ligne 328.</p>
+<pre><code>function makeDraggable(element: HTMLElement, handle: HTMLElement) {</code></pre>
+<p>Permet de déplacer la fenêtre depuis sa poignée sans bloquer les contrôles internes.</p>
+<h4>renderOriginal</h4>
+<p>Source : <code>apps/extension/src/content.ts</code>, ligne 418.</p>
+<pre><code>function renderOriginal(element: HTMLElement, item: TranscriptRow) {</code></pre>
+<p>Affiche le texte source et marque les mots de reconnaissance incertains.</p>
+<h4>openCorrection</h4>
+<p>Source : <code>apps/extension/src/content.ts</code>, ligne 427.</p>
+<pre><code>function openCorrection(row: HTMLElement, item: TranscriptRow) {</code></pre>
+<p>Ouvre l’éditeur d’une phrase finale et permet de mémoriser une correction locale.</p>
+<h4>srtTime</h4>
+<p>Source : <code>apps/extension/src/content.ts</code>, ligne 451.</p>
+<pre><code>function srtTime(seconds: number) {</code></pre>
+<p>Convertit un nombre de secondes en horodatage SRT avec millisecondes.</p>
+<h4>clearStudy</h4>
+<p>Source : <code>apps/extension/src/content.ts</code>, ligne 456.</p>
+<pre><code>function clearStudy() {</code></pre>
+<p>Efface les résumés et questions après une modification du texte utilisé.</p>
+<h4>buildStudy</h4>
+<p>Source : <code>apps/extension/src/content.ts</code>, ligne 462.</p>
+<pre><code>function buildStudy(kind: string) {</code></pre>
+<p>Prépare le texte relu et calcule les outils d’étude extractifs locaux.</p>
+<h4>renderDocument</h4>
+<p>Source : <code>apps/extension/src/content.ts</code>, ligne 495.</p>
+<pre><code>function renderDocument() {</code></pre>
+<p>Affiche le document complet et les retouches de la session.</p>
+<h4>downloadText</h4>
+<p>Source : <code>apps/extension/src/content.ts</code>, ligne 511.</p>
+<pre><code>function downloadText(text: string, extension: string, label: string) {</code></pre>
+<p>Crée un téléchargement local de texte puis libère son URL temporaire.</p>
+<h4>exportDocument</h4>
+<p>Source : <code>apps/extension/src/content.ts</code>, ligne 517.</p>
+<pre><code>function exportDocument() {</code></pre>
+<p>Exporte le document relu dans le format choisi.</p>
+<h4>setDocumentNotice</h4>
+<p>Source : <code>apps/extension/src/content.ts</code>, ligne 529.</p>
+<pre><code>function setDocumentNotice(text: string) {</code></pre>
+<p>Affiche l’état d’une action sur le document complet.</p>
+<h4>exportTranscript</h4>
+<p>Source : <code>apps/extension/src/content.ts</code>, ligne 534.</p>
+<pre><code>function exportTranscript(format: string) {</code></pre>
+<p>Exporte les phrases finalisées en TXT ou SRT avec leurs temps disponibles.</p>
+<h4>accessibleCaptions</h4>
+<p>Source : <code>apps/extension/src/content.ts</code>, ligne 546.</p>
+<pre><code>function accessibleCaptions(source: string) {</code></pre>
+<p>Cherche une piste textuelle accessible correspondant à la langue choisie.</p>
+<h4>startCaptions</h4>
+<p>Source : <code>apps/extension/src/content.ts</code>, ligne 558.</p>
+<pre><code>function startCaptions(source: string): {ok: boolean; error?: string} {</code></pre>
+<p>Observe les sous-titres du lecteur et transmet les nouveaux passages sans capturer le microphone.</p>
+<h3>apps/extension/src/offscreen.ts</h3>
+<p>Capture du son de l’onglet, fichiers WebM, WebSocket, arrêt et lecture WAV.</p>
+<h4>stopVoice</h4>
+<p>Source : <code>apps/extension/src/offscreen.ts</code>, ligne 31.</p>
+<pre><code>function stopVoice() {</code></pre>
+<p>Arrête le WAV Piper, libère son URL temporaire et termine les demandes vocales en attente.</p>
+<h4>receiveVoice</h4>
+<p>Source : <code>apps/extension/src/offscreen.ts</code>, ligne 38.</p>
+<pre><code>function receiveVoice(response: {id: number; audio?: string; error?: string}) {</code></pre>
+<p>Joue la réponse WAV locale et répond après lecture, erreur ou annulation.</p>
+<h4>start</h4>
+<p>Source : <code>apps/extension/src/offscreen.ts</code>, ligne 114.</p>
+<pre><code>async function start(message: { streamId: string; tabId: number; settings: Record&lt;string, string | boolean&gt; }) {</code></pre>
+<p>Point d’entrée du module décrit ci-dessus ; consultez la source pour ses paramètres et appels.</p>
+<h4>beginSegment</h4>
+<p>Source : <code>apps/extension/src/offscreen.ts</code>, ligne 192.</p>
+<pre><code>function beginSegment(run: number) {</code></pre>
+<p>Un nouveau MediaRecorder par segment conserve l’en-tête WebM de chaque fichier.</p>
+<h4>watchForReply</h4>
+<p>Source : <code>apps/extension/src/offscreen.ts</code>, ligne 219.</p>
+<pre><code>function watchForReply(run: number) {</code></pre>
+<p>Surveille le délai sans acquittement d’un segment pour signaler un moteur bloqué.</p>
+<h4>drainOverload</h4>
+<p>Source : <code>apps/extension/src/offscreen.ts</code>, ligne 224.</p>
+<pre><code>function drainOverload(detail: string) {</code></pre>
+<p>Arrête la collecte en surcharge et attend la finalisation des segments déjà reçus.</p>
+<h4>finishStop</h4>
+<p>Source : <code>apps/extension/src/offscreen.ts</code>, ligne 239.</p>
+<pre><code>function finishStop(drainTimeout = 15000): Promise&lt;void&gt; {</code></pre>
+<p>Arrête immédiatement la collecte, puis laisse le moteur stabiliser le texte déjà capturé. Aucune nouvelle voix n&#x27;est lancée pendant cette finalisation.</p>
+<h4>stop</h4>
+<p>Source : <code>apps/extension/src/offscreen.ts</code>, ligne 269.</p>
+<pre><code>function stop(notify = true) {</code></pre>
+<p>Ferme immédiatement flux, socket, temporisateurs et contexte audio ; invalide les réponses anciennes.</p>
+<h4>fail</h4>
+<p>Source : <code>apps/extension/src/offscreen.ts</code>, ligne 284.</p>
+<pre><code>function fail(text: string) {</code></pre>
+<p>Publie une erreur de capture avec l’onglet concerné et nettoie les ressources.</p>
+<h4>blobToBase64</h4>
+<p>Source : <code>apps/extension/src/offscreen.ts</code>, ligne 291.</p>
+<pre><code>function blobToBase64(blob: Blob) {</code></pre>
+<p>Encode un fichier audio en base64 pour le transport JSON local.</p>
+<h4>report</h4>
+<p>Source : <code>apps/extension/src/offscreen.ts</code>, ligne 301.</p>
+<pre><code>function report(text: string) {</code></pre>
+<p>Transmet un état du moteur à la fenêtre de traduction de l’onglet actif.</p>
+<h3>apps/extension/src/output.ts</h3>
+<p>Choix texte/voix, file vocale et livraison des mises à jour.</p>
+<h4>outputMode</h4>
+<p>Source : <code>apps/extension/src/output.ts</code>, ligne 4.</p>
+<pre><code>export function outputMode(value: unknown): OutputMode {</code></pre>
+<p>Normalise le choix de sortie et conserve les sous-titres pour les anciennes valeurs inconnues.</p>
+<h4>stopSpeech</h4>
+<p>Source : <code>apps/extension/src/output.ts</code>, ligne 16.</p>
+<pre><code>export function stopSpeech() {</code></pre>
+<p>Interrompt la lecture vocale en cours et invalide les anciennes demandes.</p>
+<h4>deliverTranslation</h4>
+<p>Source : <code>apps/extension/src/output.ts</code>, ligne 26.</p>
+<pre><code>export function deliverTranslation(tabId: number, mode: OutputMode, language: string, original: string, translation: string, update?: SubtitleUpdate, allowSpeech = true, settings: VoiceSettings = {}) {</code></pre>
+<p>Livre une mise à jour de sous-titre et lit uniquement les passages finaux selon le mode choisi.</p>
+<h3>apps/extension/src/page.ts</h3>
+<p>Parcours et traduction des nœuds textuels, exclusion des champs/code et restauration de l’original.</p>
+<h4>show</h4>
+<p>Source : <code>apps/extension/src/page.ts</code>, ligne 12.</p>
+<pre><code>function show(text: string) { host.style.display = &quot;&quot;; if (!host.isConnected) document.documentElement.append(host); status.textContent = text; }</code></pre>
+<p>Point d’entrée du module décrit ci-dessus ; consultez la source pour ses paramètres et appels.</p>
+<h4>restore</h4>
+<p>Source : <code>apps/extension/src/page.ts</code>, ligne 14.</p>
+<pre><code>function restore() {</code></pre>
+<p>Arrête la traduction et restaure les nœuds originaux encore présents et non modifiés par le site.</p>
+<h4>texts</h4>
+<p>Source : <code>apps/extension/src/page.ts</code>, ligne 23.</p>
+<pre><code>function texts() {</code></pre>
+<p>Point d’entrée du module décrit ci-dessus ; consultez la source pour ses paramètres et appels.</p>
+<h4>translate</h4>
+<p>Source : <code>apps/extension/src/page.ts</code>, ligne 40.</p>
+<pre><code>async function translate(nextLanguageKey = &quot;&quot;) {</code></pre>
+<p>Point d’entrée du module décrit ci-dessus ; consultez la source pour ses paramètres et appels.</p>
+<h3>apps/extension/src/page_client.ts</h3>
+<p>Socket de traduction de page, requêtes successives, propriété par onglet et délais.</p>
+<h4>pageOwner</h4>
+<p>Source : <code>apps/extension/src/page_client.ts</code>, ligne 7.</p>
+<pre><code>export function pageOwner() { return owner; }</code></pre>
+<p>Identifiant de l&#x27;onglet réellement connecté, pour purger un état périmé.</p>
+<h4>closePage</h4>
+<p>Source : <code>apps/extension/src/page_client.ts</code>, ligne 11.</p>
+<pre><code>function closePage() {</code></pre>
+<p>Ferme la session de page, rejette les requêtes restantes et informe le service worker.</p>
+<h4>exchange</h4>
+<p>Source : <code>apps/extension/src/page_client.ts</code>, ligne 20.</p>
+<pre><code>function exchange(message: object, match: (value: any) =&gt; boolean): Promise&lt;any&gt; {</code></pre>
+<p>Envoie une requête de page et attend uniquement sa réponse corrélée, avec délai limite.</p>
+<h4>startPage</h4>
+<p>Source : <code>apps/extension/src/page_client.ts</code>, ligne 29.</p>
+<pre><code>async function startPage(tabId: number, settings: Record&lt;string, unknown&gt;) {</code></pre>
+<p>Associe le client au moteur compatible puis ouvre une session de traduction de page.</p>
+<h3>apps/extension/src/popup.ts</h3>
+<p>Actions du panneau utilisateur, persistance et éditeur de glossaire.</p>
+<h4>checkConnection</h4>
+<p>Source : <code>apps/extension/src/popup.ts</code>, ligne 28.</p>
+<pre><code>async function checkConnection() {</code></pre>
+<p>Point d’entrée du module décrit ci-dessus ; consultez la source pour ses paramètres et appels.</p>
+<h4>updateButton</h4>
+<p>Source : <code>apps/extension/src/popup.ts</code>, ligne 41.</p>
+<pre><code>function updateButton() {</code></pre>
+<p>Aligne les boutons et champs de préférences sur l’état réel de la capture.</p>
+<h4>restore</h4>
+<p>Source : <code>apps/extension/src/popup.ts</code>, ligne 55.</p>
+<pre><code>async function restore() {</code></pre>
+<p>Recharge les réglages et l’état de session pour présenter un panneau cohérent à sa réouverture.</p>
+<h4>renderCorrections</h4>
+<p>Source : <code>apps/extension/src/popup.ts</code>, ligne 140.</p>
+<pre><code>function renderCorrections(items: {original: string; translation: string; source: string; target: string}[]) {</code></pre>
+<p>Affiche la liste des corrections personnelles enregistrées et leur nombre.</p>
+<h4>showState</h4>
+<p>Source : <code>apps/extension/src/popup.ts</code>, ligne 160.</p>
+<pre><code>function showState(text: string, error = false) { state.textContent = text; state.classList.toggle(&quot;error&quot;, error); }</code></pre>
+<p>Affiche un message lisible et son état erreur dans le panneau de l’extension.</p>
+<h4>parsedTerms</h4>
+<p>Source : <code>apps/extension/src/popup.ts</code>, ligne 176.</p>
+<pre><code>function parsedTerms() {</code></pre>
+<p>Valide les données JSON du glossaire avant import, ajout, export ou enregistrement.</p>
+<h4>advancedSettings</h4>
+<p>Source : <code>apps/extension/src/popup.ts</code>, ligne 191.</p>
+<pre><code>function advancedSettings() {</code></pre>
+<p>Construit les options avancées et refuse les alias Ollama cloud dans ce mode local.</p>
+<h4>refreshTermCount</h4>
+<p>Source : <code>apps/extension/src/popup.ts</code>, ligne 218.</p>
+<pre><code>function refreshTermCount() {</code></pre>
+<p>Actualise le nombre de termes ou signale un glossaire invalide.</p>
+<h3>apps/extension/src/study.ts</h3>
+<p>Résumé et quiz extractifs, calculés uniquement à partir du texte fourni.</p>
+<h4>generateStudyAid</h4>
+<p>Source : <code>apps/extension/src/study.ts</code>, ligne 19.</p>
+<pre><code>export function generateStudyAid(text: string): StudyAid {</code></pre>
+<p>Extrait un résumé et des questions du texte fourni ; ne fabrique pas de connaissances absentes.</p>
+<h3>apps/local-engine/african_translation.py</h3>
+<p>Routes NLLB/baoulé, pivot français et contrôle de mémoire.</p>
+<h4>translation_route</h4>
+<p>Source : <code>apps/local-engine/african_translation.py</code>, ligne 19.</p>
+<pre><code>translation_route(source, target)</code></pre>
+<p>Détermine les étapes Argos et NLLB, avec pivot français lorsque nécessaire pour le baoulé.</p>
+<h4>AfricanTranslator.__init__</h4>
+<p>Source : <code>apps/local-engine/african_translation.py</code>, ligne 31.</p>
+<pre><code>__init__(self, root)</code></pre>
+<p>Fonction interne du module ; son rôle est décrit par le flux du module et ses appels dans la source.</p>
+<h4>AfricanTranslator.require_pair</h4>
+<p>Source : <code>apps/local-engine/african_translation.py</code>, ligne 37.</p>
+<pre><code>require_pair(self, source, target)</code></pre>
+<p>Vérifie les modèles africains requis par une route avant d’accepter la session.</p>
+<h4>AfricanTranslator.load</h4>
+<p>Source : <code>apps/local-engine/african_translation.py</code>, ligne 49.</p>
+<pre><code>load(self, name)</code></pre>
+<p>Charge un modèle africain CTranslate2 local après le contrôle de mémoire disponible.</p>
+<h4>AfricanTranslator.direct</h4>
+<p>Source : <code>apps/local-engine/african_translation.py</code>, ligne 70.</p>
+<pre><code>direct(self, text, name, source, target)</code></pre>
+<p>Tokenise un passage, traduit avec le modèle africain indiqué et décode sa sortie dans la langue cible.</p>
+<h4>AfricanTranslator.translate</h4>
+<p>Source : <code>apps/local-engine/african_translation.py</code>, ligne 98.</p>
+<pre><code>translate(self, text, source, target, classic)</code></pre>
+<p>Exécute la route de traduction africaine complète, avec le traducteur classique fourni pour les étapes Argos.</p>
+<h4>AfricanTranslation.__init__</h4>
+<p>Source : <code>apps/local-engine/african_translation.py</code>, ligne 107.</p>
+<pre><code>__init__(self, manager, source, target, classic)</code></pre>
+<p>Fonction interne du module ; son rôle est décrit par le flux du module et ses appels dans la source.</p>
+<h4>AfricanTranslation.hypotheses</h4>
+<p>Source : <code>apps/local-engine/african_translation.py</code>, ligne 110.</p>
+<pre><code>hypotheses(self, text, num_hypotheses=1)</code></pre>
+<p>Fonction interne du module ; son rôle est décrit par le flux du module et ses appels dans la source.</p>
+<h3>apps/local-engine/ai_experts.py</h3>
+<p>Appels bornés à Ollama local et validation du résultat avant repli classique.</p>
+<h4>local_request</h4>
+<p>Source : <code>apps/local-engine/ai_experts.py</code>, ligne 17.</p>
+<pre><code>local_request(path, payload=None, timeout=8)</code></pre>
+<p>Effectue une requête HTTP bornée vers Ollama sur localhost uniquement.</p>
+<h4>choose_installed_model</h4>
+<p>Source : <code>apps/local-engine/ai_experts.py</code>, ligne 37.</p>
+<pre><code>choose_installed_model(models, available)</code></pre>
+<p>Choisit un modèle Ollama déjà présent et adapté à la mémoire disponible, sans téléchargement.</p>
+<h4>LocalExpert.__init__</h4>
+<p>Source : <code>apps/local-engine/ai_experts.py</code>, ligne 50.</p>
+<pre><code>__init__(self, preferences)</code></pre>
+<p>Fonction interne du module ; son rôle est décrit par le flux du module et ses appels dans la source.</p>
+<h4>LocalExpert.translate</h4>
+<p>Source : <code>apps/local-engine/ai_experts.py</code>, ligne 57.</p>
+<pre><code>translate(self, text, source, target, domain, terms, history)</code></pre>
+<p>Applique l’expert Ollama au texte avec domaine, glossaire et contexte ; refuse les sorties invalides et retourne None pour le repli classique.</p>
+<h4>LocalExpert.translate.request</h4>
+<p>Source : <code>apps/local-engine/ai_experts.py</code>, ligne 62.</p>
+<pre><code>request(path, payload=None)</code></pre>
+<p>Fonction interne du module ; son rôle est décrit par le flux du module et ses appels dans la source.</p>
+<h3>apps/local-engine/auto_start.py</h3>
+<p>Raccourcis Windows et démarrage automatique du compte utilisateur.</p>
+<h4>ps_quote</h4>
+<p>Source : <code>apps/local-engine/auto_start.py</code>, ligne 10.</p>
+<pre><code>ps_quote(value)</code></pre>
+<p>Protège une valeur littérale dans une commande PowerShell, y compris les apostrophes du chemin.</p>
+<h4>create_shortcut</h4>
+<p>Source : <code>apps/local-engine/auto_start.py</code>, ligne 15.</p>
+<pre><code>create_shortcut(link, pythonw, root, precision=False, light=False)</code></pre>
+<p>Crée un raccourci Windows vers le lanceur local, avec chemins correctement protégés et options de profil.</p>
+<h4>shortcut_path</h4>
+<p>Source : <code>apps/local-engine/auto_start.py</code>, ligne 29.</p>
+<pre><code>shortcut_path()</code></pre>
+<p>Retourne l’emplacement du raccourci Polyglot dans le démarrage du compte Windows courant.</p>
+<h4>install</h4>
+<p>Source : <code>apps/local-engine/auto_start.py</code>, ligne 34.</p>
+<pre><code>install(precision=False)</code></pre>
+<p>Active le démarrage du moteur pour le compte Windows en utilisant l’environnement réellement installé.</p>
+<h4>main</h4>
+<p>Source : <code>apps/local-engine/auto_start.py</code>, ligne 53.</p>
+<pre><code>main()</code></pre>
+<p>Fonction interne du module ; son rôle est décrit par le flux du module et ses appels dans la source.</p>
+<h3>apps/local-engine/benchmark.py</h3>
+<p>Mesure de transcription contre une référence humaine sur un vrai extrait audio.</p>
+<h4>word_error_rate</h4>
+<p>Source : <code>apps/local-engine/benchmark.py</code>, ligne 11.</p>
+<pre><code>word_error_rate(reference, actual)</code></pre>
+<p>Calcule le taux d’erreur de mots d’une transcription contre une référence humaine.</p>
+<h4>main</h4>
+<p>Source : <code>apps/local-engine/benchmark.py</code>, ligne 26.</p>
+<pre><code>main()</code></pre>
+<p>Fonction interne du module ; son rôle est décrit par le flux du module et ses appels dans la source.</p>
+<h3>apps/local-engine/caption_buffer.py</h3>
+<p>Accumulation de sous-titres accessibles, révisions et frontières de phrase.</p>
+<h4>CaptionBuffer.__init__</h4>
+<p>Source : <code>apps/local-engine/caption_buffer.py</code>, ligne 7.</p>
+<pre><code>__init__(self, translate, translate_final=None, reset_context=None, translate_drafts=True)</code></pre>
+<p>Fonction interne du module ; son rôle est décrit par le flux du module et ses appels dans la source.</p>
+<h4>CaptionBuffer.result</h4>
+<p>Source : <code>apps/local-engine/caption_buffer.py</code>, ligne 15.</p>
+<pre><code>result(self, final, bounded=False)</code></pre>
+<p>Construit une mise à jour de sous-titre avec identifiant, révision, état final, langues et repères temporels.</p>
+<h4>CaptionBuffer.finish</h4>
+<p>Source : <code>apps/local-engine/caption_buffer.py</code>, ligne 31.</p>
+<pre><code>finish(self)</code></pre>
+<p>Finalise le dernier passage en attente lors de l’arrêt, sans inventer de texte absent.</p>
+<h4>CaptionBuffer.flush_expired</h4>
+<p>Source : <code>apps/local-engine/caption_buffer.py</code>, ligne 39.</p>
+<pre><code>flush_expired(self, position)</code></pre>
+<p>Finalise une phrase de sous-titres après le délai de pause observé dans le lecteur vidéo.</p>
+<h4>CaptionBuffer.process</h4>
+<p>Source : <code>apps/local-engine/caption_buffer.py</code>, ligne 46.</p>
+<pre><code>process(self, text, language, target, start, end)</code></pre>
+<p>Assemble les révisions de sous-titres accessibles avec leurs temps et finalise les phrases aux frontières reconnues.</p>
+<h3>apps/local-engine/contextual_translation.py</h3>
+<p>Utilisation bornée des passages précédents par le traducteur classique.</p>
+<h4>contextual_translation</h4>
+<p>Source : <code>apps/local-engine/contextual_translation.py</code>, ligne 9.</p>
+<pre><code>contextual_translation(translation, text, history, budget=0.8)</code></pre>
+<p>Fonction interne du module ; son rôle est décrit par le flux du module et ses appels dans la source.</p>
+<h4>contextual_translation.keep_going</h4>
+<p>Source : <code>apps/local-engine/contextual_translation.py</code>, ligne 32.</p>
+<pre><code>keep_going(_step)</code></pre>
+<p>Fonction interne du module ; son rôle est décrit par le flux du module et ses appels dans la source.</p>
+<h3>apps/local-engine/diagnostic_espace.py</h3>
+<p>Mesure des tailles de dossiers, sans suppression automatique.</p>
+<h4>linked</h4>
+<p>Source : <code>apps/local-engine/diagnostic_espace.py</code>, ligne 8.</p>
+<pre><code>linked(path)</code></pre>
+<p>Détecte les liens et points de jonction à ne pas parcourir dans un diagnostic disque.</p>
+<h4>measure</h4>
+<p>Source : <code>apps/local-engine/diagnostic_espace.py</code>, ligne 17.</p>
+<pre><code>measure(path)</code></pre>
+<p>Mesure la taille d’un dossier sans suivre les liens et sans supprimer de fichier.</p>
+<h4>measure.onerror</h4>
+<p>Source : <code>apps/local-engine/diagnostic_espace.py</code>, ligne 22.</p>
+<pre><code>onerror(_error)</code></pre>
+<p>Fonction interne du module ; son rôle est décrit par le flux du module et ses appels dans la source.</p>
+<h4>collect</h4>
+<p>Source : <code>apps/local-engine/diagnostic_espace.py</code>, ligne 39.</p>
+<pre><code>collect(root)</code></pre>
+<p>Collecte séparément les tailles des environnements, modèles, journaux et autres fichiers du dossier moteur.</p>
+<h4>format_report</h4>
+<p>Source : <code>apps/local-engine/diagnostic_espace.py</code>, ligne 57.</p>
+<pre><code>format_report(report)</code></pre>
+<p>Transforme les mesures disque en explications lisibles et en actions prudentes.</p>
+<h4>format_report.mib</h4>
+<p>Source : <code>apps/local-engine/diagnostic_espace.py</code>, ligne 59.</p>
+<pre><code>mib(item)</code></pre>
+<p>Fonction interne du module ; son rôle est décrit par le flux du module et ses appels dans la source.</p>
+<h4>main</h4>
+<p>Source : <code>apps/local-engine/diagnostic_espace.py</code>, ligne 74.</p>
+<pre><code>main()</code></pre>
+<p>Fonction interne du module ; son rôle est décrit par le flux du module et ses appels dans la source.</p>
+<h3>apps/local-engine/engine.py</h3>
+<p>Reconnaissance audio, construction des phrases et traduction contextualisée. Voir aussi les préférences et les routes de langues.</p>
+<h4>recognition_tokens</h4>
+<p>Source : <code>apps/local-engine/engine.py</code>, ligne 24.</p>
+<pre><code>recognition_tokens(text)</code></pre>
+<p>Découpe le texte en unités comparables, y compris les caractères chinois, pour suivre les révisions audio.</p>
+<h4>translation_input</h4>
+<p>Source : <code>apps/local-engine/engine.py</code>, ligne 31.</p>
+<pre><code>translation_input(text, language, domain)</code></pre>
+<p>Précise le sens de certains mots dans le domaine choisi avant traduction, sans modifier la transcription affichée.</p>
+<h4>stable_passage_boundary</h4>
+<p>Source : <code>apps/local-engine/engine.py</code>, ligne 42.</p>
+<pre><code>stable_passage_boundary(prefix, previous, following, language)</code></pre>
+<p>Frontière courte et prudente, pas un analyseur sémantique.</p>
+<p>Une virgule/point-virgule doit se répéter dans deux reconnaissances,</p>
+<p>avec assez de mots avant et après. Les introductions subordonnées et</p>
+<p>les énumérations numériques restent dans la fenêtre de reconnaissance.</p>
+<h4>LocalSentenceSplitter.__init__</h4>
+<p>Source : <code>apps/local-engine/engine.py</code>, ligne 77.</p>
+<pre><code>__init__(self, pkg)</code></pre>
+<p>Fonction interne du module ; son rôle est décrit par le flux du module et ses appels dans la source.</p>
+<h4>LocalSentenceSplitter.split_sentences</h4>
+<p>Source : <code>apps/local-engine/engine.py</code>, ligne 80.</p>
+<pre><code>split_sentences(self, text)</code></pre>
+<p>Fonction interne du module ; son rôle est décrit par le flux du module et ses appels dans la source.</p>
+<h4>configure_local_translation</h4>
+<p>Source : <code>apps/local-engine/engine.py</code>, ligne 84.</p>
+<pre><code>configure_local_translation(module)</code></pre>
+<p>Configure le découpage local Argos pour éviter un téléchargement implicite de Stanza.</p>
+<h4>LocalEngine.__init__</h4>
+<p>Source : <code>apps/local-engine/engine.py</code>, ligne 95.</p>
+<pre><code>__init__(self)</code></pre>
+<p>Fonction interne du module ; son rôle est décrit par le flux du module et ses appels dans la source.</p>
+<h4>LocalEngine.ensure_audio_ready</h4>
+<p>Source : <code>apps/local-engine/engine.py</code>, ligne 122.</p>
+<pre><code>ensure_audio_ready(self)</code></pre>
+<p>Charge Whisper une seule fois, à la première demande audio.</p>
+<p>Appelé dans le travailleur ordonné du serveur, hors de sa boucle réseau.</p>
+<p>Les pages et pistes de sous-titres n&#x27;ont pas besoin de ce modèle.</p>
+<h4>LocalEngine.configure_session</h4>
+<p>Source : <code>apps/local-engine/engine.py</code>, ligne 143.</p>
+<pre><code>configure_session(self, options)</code></pre>
+<p>Valide les préférences puis initialise vocabulaire, corrections, glossaire, expert et contexte de cette session.</p>
+<h4>LocalEngine.reset_session</h4>
+<p>Source : <code>apps/local-engine/engine.py</code>, ligne 157.</p>
+<pre><code>reset_session(self)</code></pre>
+<p>Réinitialise fenêtres audio, horodatages, identifiants et cache pour une nouvelle capture.</p>
+<h4>LocalEngine.require_languages</h4>
+<p>Source : <code>apps/local-engine/engine.py</code>, ligne 176.</p>
+<pre><code>require_languages(self, source, target)</code></pre>
+<p>Vérifie que la paire demandée possède une route locale ; signale un modèle manquant avant de traduire.</p>
+<h4>LocalEngine.translate_text</h4>
+<p>Source : <code>apps/local-engine/engine.py</code>, ligne 194.</p>
+<pre><code>translate_text(self, text, language, target, final=False)</code></pre>
+<p>Traduit un passage : correction personnelle prioritaire, puis expert facultatif ou moteur classique avec glossaire et contexte.</p>
+<h4>LocalEngine.translate_text.classic</h4>
+<p>Source : <code>apps/local-engine/engine.py</code>, ligne 209.</p>
+<pre><code>classic(value, a, b)</code></pre>
+<p>Fonction interne du module ; son rôle est décrit par le flux du module et ses appels dans la source.</p>
+<h4>LocalEngine.translate_text.plain</h4>
+<p>Source : <code>apps/local-engine/engine.py</code>, ligne 220.</p>
+<pre><code>plain(value)</code></pre>
+<p>Fonction interne du module ; son rôle est décrit par le flux du module et ses appels dans la source.</p>
+<h4>LocalEngine.cache_translation</h4>
+<p>Source : <code>apps/local-engine/engine.py</code>, ligne 258.</p>
+<pre><code>cache_translation(self, key, value)</code></pre>
+<p>Mémorise une traduction dans un cache borné et ajoute les avis heuristiques de relecture pour les passages finaux.</p>
+<h4>LocalEngine.take_notices</h4>
+<p>Source : <code>apps/local-engine/engine.py</code>, ligne 273.</p>
+<pre><code>take_notices(self)</code></pre>
+<p>Retourne les avis de traduction accumulés et vide leur file pour éviter de les afficher deux fois.</p>
+<h4>LocalEngine.reset_translation_context</h4>
+<p>Source : <code>apps/local-engine/engine.py</code>, ligne 278.</p>
+<pre><code>reset_translation_context(self)</code></pre>
+<p>Efface les deux passages précédents et la paire de langues courante.</p>
+<h4>LocalEngine.remember_translation</h4>
+<p>Source : <code>apps/local-engine/engine.py</code>, ligne 283.</p>
+<pre><code>remember_translation(self, original, translated, language, target, bounded, uncertain=())</code></pre>
+<p>Conserve au plus deux passages complets et fiables comme contexte ; ignore les fragments incertains ou forcés.</p>
+<h4>LocalEngine.translate_final_caption</h4>
+<p>Source : <code>apps/local-engine/engine.py</code>, ligne 295.</p>
+<pre><code>translate_final_caption(self, text, language, target, bounded)</code></pre>
+<p>Traduit un passage final puis enregistre son contexte pour le passage suivant.</p>
+<h4>LocalEngine.result</h4>
+<p>Source : <code>apps/local-engine/engine.py</code>, ligne 301.</p>
+<pre><code>result(self, original, language, target, final, bounded=False)</code></pre>
+<p>Construit une mise à jour de sous-titre avec identifiant, révision, état final, langues et repères temporels.</p>
+<h4>LocalEngine.advance</h4>
+<p>Source : <code>apps/local-engine/engine.py</code>, ligne 317.</p>
+<pre><code>advance(self, original)</code></pre>
+<p>Avance le contexte de reconnaissance et efface le passage audio déjà finalisé.</p>
+<h4>LocalEngine.process</h4>
+<p>Source : <code>apps/local-engine/engine.py</code>, ligne 325.</p>
+<pre><code>process(self, audio: bytes, source: str, target: str)</code></pre>
+<p>Réévalue une fenêtre audio courte ; les mises à jour partagent un ID.</p>
+<h4>LocalEngine.finish</h4>
+<p>Source : <code>apps/local-engine/engine.py</code>, ligne 434.</p>
+<pre><code>finish(self, target)</code></pre>
+<p>Stabilise la dernière proposition disponible à l&#x27;arrêt explicite.</p>
+<h3>apps/local-engine/install_african_models.py</h3>
+<p>Téléchargement/conversion facultatifs des modèles africains avec contrôles RAM/disque.</p>
+<h4>install</h4>
+<p>Source : <code>apps/local-engine/install_african_models.py</code>, ligne 16.</p>
+<pre><code>install(name, root=ROOT / &#x27;models&#x27; / &#x27;african&#x27;)</code></pre>
+<p>Télécharge puis convertit le modèle africain demandé après vérification de RAM et disque ; écrit les fichiers dans models/african.</p>
+<h4>main</h4>
+<p>Source : <code>apps/local-engine/install_african_models.py</code>, ligne 73.</p>
+<pre><code>main()</code></pre>
+<p>Fonction interne du module ; son rôle est décrit par le flux du module et ses appels dans la source.</p>
+<h3>apps/local-engine/install_models.py</h3>
+<p>Téléchargement initial des modèles Whisper/Argos et contrôle des routes installées.</p>
+<h4>install_translation_models</h4>
+<p>Source : <code>apps/local-engine/install_models.py</code>, ligne 8.</p>
+<pre><code>install_translation_models(packages)</code></pre>
+<p>Télécharge uniquement les paires Argos manquantes et conserve les paquets déjà installés.</p>
+<h4>main</h4>
+<p>Source : <code>apps/local-engine/install_models.py</code>, ligne 23.</p>
+<pre><code>main()</code></pre>
+<p>Fonction interne du module ; son rôle est décrit par le flux du module et ses appels dans la source.</p>
+<h3>apps/local-engine/install_precision.py</h3>
+<p>Installation facultative du modèle Whisper small.</p>
+<h4>main</h4>
+<p>Source : <code>apps/local-engine/install_precision.py</code>, ligne 5.</p>
+<pre><code>main()</code></pre>
+<p>Fonction interne du module ; son rôle est décrit par le flux du module et ses appels dans la source.</p>
+<h3>apps/local-engine/install_voice.py</h3>
+<p>Installation facultative de Piper et d’une voix sélectionnée.</p>
+<h4>main</h4>
+<p>Source : <code>apps/local-engine/install_voice.py</code>, ligne 14.</p>
+<pre><code>main()</code></pre>
+<p>Fonction interne du module ; son rôle est décrit par le flux du module et ses appels dans la source.</p>
+<h3>apps/local-engine/languages.py</h3>
+<p>Codes de langues, paires de modèles et textes de contrôle. Constantes uniquement.</p>
+<p>Données, types, composant ou initialisation au niveau du module ; pas de fonction nommée indexée.</p>
+<h3>apps/local-engine/launcher.py</h3>
+<p>Exécution cachée sous Windows avec journal rotatif et remontée visible des échecs.</p>
+<h4>LogStream.isatty</h4>
+<p>Source : <code>apps/local-engine/launcher.py</code>, ligne 14.</p>
+<pre><code>isatty(self)</code></pre>
+<p>Fonction interne du module ; son rôle est décrit par le flux du module et ses appels dans la source.</p>
+<h4>LogStream.__init__</h4>
+<p>Source : <code>apps/local-engine/launcher.py</code>, ligne 15.</p>
+<pre><code>__init__(self, logger)</code></pre>
+<p>Fonction interne du module ; son rôle est décrit par le flux du module et ses appels dans la source.</p>
+<h4>LogStream.write</h4>
+<p>Source : <code>apps/local-engine/launcher.py</code>, ligne 16.</p>
+<pre><code>write(self, text)</code></pre>
+<p>Fonction interne du module ; son rôle est décrit par le flux du module et ses appels dans la source.</p>
+<h4>LogStream.flush</h4>
+<p>Source : <code>apps/local-engine/launcher.py</code>, ligne 23.</p>
+<pre><code>flush(self)</code></pre>
+<p>Fonction interne du module ; son rôle est décrit par le flux du module et ses appels dans la source.</p>
+<h4>show_startup_error</h4>
+<p>Source : <code>apps/local-engine/launcher.py</code>, ligne 26.</p>
+<pre><code>show_startup_error(detail)</code></pre>
+<p>Présente un échec du lancement caché sur Windows, sans bloquer les tests.</p>
+<h4>run</h4>
+<p>Source : <code>apps/local-engine/launcher.py</code>, ligne 34.</p>
+<pre><code>run()</code></pre>
+<p>Configure le journal rotatif du lancement en arrière-plan et exécute le serveur local.</p>
+<h3>apps/local-engine/local_translate.py</h3>
+<p>Contrat Argos exécuté directement par CTranslate2, sans charger Stanza/spaCy/PyTorch.</p>
+<h4>DirectTranslation.__init__</h4>
+<p>Source : <code>apps/local-engine/local_translate.py</code>, ligne 18.</p>
+<pre><code>__init__(self, pkg, settings, translator_factory)</code></pre>
+<p>Fonction interne du module ; son rôle est décrit par le flux du module et ses appels dans la source.</p>
+<h4>DirectTranslation.translate</h4>
+<p>Source : <code>apps/local-engine/local_translate.py</code>, ligne 24.</p>
+<pre><code>translate(self, text)</code></pre>
+<p>Fonction interne du module ; son rôle est décrit par le flux du module et ses appels dans la source.</p>
+<h4>DirectTranslation.hypotheses</h4>
+<p>Source : <code>apps/local-engine/local_translate.py</code>, ligne 27.</p>
+<pre><code>hypotheses(self, text, num_hypotheses=1)</code></pre>
+<p>Produit les hypothèses de traduction locale et leurs scores en respectant le contrat attendu par le moteur.</p>
+<h4>IdentityTranslation.translate</h4>
+<p>Source : <code>apps/local-engine/local_translate.py</code>, ligne 60.</p>
+<pre><code>translate(self, text)</code></pre>
+<p>Fonction interne du module ; son rôle est décrit par le flux du module et ses appels dans la source.</p>
+<h4>IdentityTranslation.hypotheses</h4>
+<p>Source : <code>apps/local-engine/local_translate.py</code>, ligne 61.</p>
+<pre><code>hypotheses(self, text, num_hypotheses=1)</code></pre>
+<p>Produit les hypothèses de traduction locale et leurs scores en respectant le contrat attendu par le moteur.</p>
+<h4>PivotTranslation.__init__</h4>
+<p>Source : <code>apps/local-engine/local_translate.py</code>, ligne 67.</p>
+<pre><code>__init__(self, route)</code></pre>
+<p>Fonction interne du module ; son rôle est décrit par le flux du module et ses appels dans la source.</p>
+<h4>PivotTranslation.translate</h4>
+<p>Source : <code>apps/local-engine/local_translate.py</code>, ligne 68.</p>
+<pre><code>translate(self, text)</code></pre>
+<p>Fonction interne du module ; son rôle est décrit par le flux du module et ses appels dans la source.</p>
+<h4>PivotTranslation.hypotheses</h4>
+<p>Source : <code>apps/local-engine/local_translate.py</code>, ligne 69.</p>
+<pre><code>hypotheses(self, text, num_hypotheses=1)</code></pre>
+<p>Produit les hypothèses de traduction locale et leurs scores en respectant le contrat attendu par le moteur.</p>
+<h4>Language.__init__</h4>
+<p>Source : <code>apps/local-engine/local_translate.py</code>, ligne 81.</p>
+<pre><code>__init__(self, code, direct)</code></pre>
+<p>Fonction interne du module ; son rôle est décrit par le flux du module et ses appels dans la source.</p>
+<h4>Language.get_translation</h4>
+<p>Source : <code>apps/local-engine/local_translate.py</code>, ligne 86.</p>
+<pre><code>get_translation(self, target)</code></pre>
+<p>Retourne une traduction directe, identité ou une route par langues pivots, sans charger les poids inutilement.</p>
+<h4>get_installed_languages</h4>
+<p>Source : <code>apps/local-engine/local_translate.py</code>, ligne 106.</p>
+<pre><code>get_installed_languages()</code></pre>
+<p>Inventorie les paquets Argos installés et construit leurs routes CTranslate2 légères.</p>
+<h3>apps/local-engine/neural_voice.py</h3>
+<p>Synthèse Piper locale avec les voix installées.</p>
+<h4>NeuralVoice.__init__</h4>
+<p>Source : <code>apps/local-engine/neural_voice.py</code>, ligne 10.</p>
+<pre><code>__init__(self, root)</code></pre>
+<p>Fonction interne du module ; son rôle est décrit par le flux du module et ses appels dans la source.</p>
+<h4>NeuralVoice.synthesize</h4>
+<p>Source : <code>apps/local-engine/neural_voice.py</code>, ligne 15.</p>
+<pre><code>synthesize(self, text, language)</code></pre>
+<p>Génère un WAV local avec Piper et la voix installée ; signale une voix absente au lieu de l’inventer.</p>
+<h3>apps/local-engine/offline_guard.py</h3>
+<p>Blocage des connexions Python hors boucle locale pendant l’utilisation.</p>
+<h4>is_local</h4>
+<p>Source : <code>apps/local-engine/offline_guard.py</code>, ligne 6.</p>
+<pre><code>is_local(host)</code></pre>
+<p>Vérifie qu’un hôte correspond à localhost ou à une adresse IP de boucle locale.</p>
+<h4>enable</h4>
+<p>Source : <code>apps/local-engine/offline_guard.py</code>, ligne 13.</p>
+<pre><code>enable()</code></pre>
+<p>Installe les garde-fous réseau Python pour refuser les connexions sortantes hors de l’ordinateur.</p>
+<h4>enable.check</h4>
+<p>Source : <code>apps/local-engine/offline_guard.py</code>, ligne 19.</p>
+<pre><code>check(address)</code></pre>
+<p>Fonction interne du module ; son rôle est décrit par le flux du module et ses appels dans la source.</p>
+<h4>enable.connect</h4>
+<p>Source : <code>apps/local-engine/offline_guard.py</code>, ligne 23.</p>
+<pre><code>connect(self, address)</code></pre>
+<p>Fonction interne du module ; son rôle est décrit par le flux du module et ses appels dans la source.</p>
+<h4>enable.connect_ex</h4>
+<p>Source : <code>apps/local-engine/offline_guard.py</code>, ligne 26.</p>
+<pre><code>connect_ex(self, address)</code></pre>
+<p>Fonction interne du module ; son rôle est décrit par le flux du module et ses appels dans la source.</p>
+<h4>enable.getaddrinfo</h4>
+<p>Source : <code>apps/local-engine/offline_guard.py</code>, ligne 29.</p>
+<pre><code>getaddrinfo(host, *args, **kwargs)</code></pre>
+<p>Fonction interne du module ; son rôle est décrit par le flux du module et ses appels dans la source.</p>
+<h3>apps/local-engine/preferences.py</h3>
+<p>Domaines techniques, normalisation et validation des options reçues.</p>
+<h4>validate_preferences</h4>
+<p>Source : <code>apps/local-engine/preferences.py</code>, ligne 34.</p>
+<pre><code>validate_preferences(options)</code></pre>
+<p>Valide et borne toutes les options reçues avant de les confier aux moteurs locaux.</p>
+<h4>normalized</h4>
+<p>Source : <code>apps/local-engine/preferences.py</code>, ligne 78.</p>
+<pre><code>normalized(text)</code></pre>
+<p>Normalise casse et espaces pour comparer une phrase avec les corrections personnelles.</p>
+<h3>apps/local-engine/resources.py</h3>
+<p>CPU/RAM disponibles, profils Whisper et repli après un échec mémoire.</p>
+<h4>detect_resources</h4>
+<p>Source : <code>apps/local-engine/resources.py</code>, ligne 23.</p>
+<pre><code>detect_resources()</code></pre>
+<p>Mesure les cœurs utilisables et la RAM disponible en tenant compte de l’affinité du processus.</p>
+<h4>choose_profile</h4>
+<p>Source : <code>apps/local-engine/resources.py</code>, ligne 40.</p>
+<pre><code>choose_profile(resources, mode=&#x27;auto&#x27;)</code></pre>
+<p>Choisit tiny, base ou small et limite les threads selon RAM disponible, CPU et préférence de précision.</p>
+<h4>installed_model</h4>
+<p>Source : <code>apps/local-engine/resources.py</code>, ligne 53.</p>
+<pre><code>installed_model(root, name)</code></pre>
+<p>Vérifie la présence des trois fichiers essentiels d’un modèle Whisper déjà téléchargé.</p>
+<h4>load_model</h4>
+<p>Source : <code>apps/local-engine/resources.py</code>, ligne 62.</p>
+<pre><code>load_model(factory, root, profile)</code></pre>
+<p>Charge un modèle Whisper installé hors ligne ; tente un modèle plus petit après un manque de mémoire.</p>
+<h3>apps/local-engine/runtime_tools.py</h3>
+<p>Maintenance utilisateur indépendante des bibliothèques IA : environnement, sonde, démarrage et rapport local.</p>
+<h4>select_runtime</h4>
+<p>Source : <code>apps/local-engine/runtime_tools.py</code>, ligne 25.</p>
+<pre><code>select_runtime(root=ROOT)</code></pre>
+<p>Retourne (python, profil léger), en respectant une installation déplacée.</p>
+<p>Une configuration ne peut pointer que vers les deux environnements du</p>
+<p>dossier sélectionné. Un chemin ancien n&#x27;est jamais exécuté ailleurs.</p>
+<h4>_receive</h4>
+<p>Source : <code>apps/local-engine/runtime_tools.py</code>, ligne 46.</p>
+<pre><code>_receive(sock, length)</code></pre>
+<p>Lit exactement length octets ou signale une connexion fermée.</p>
+<h4>probe_engine</h4>
+<p>Source : <code>apps/local-engine/runtime_tools.py</code>, ligne 57.</p>
+<pre><code>probe_engine(host=&#x27;127.0.0.1&#x27;, port=47833, timeout=2)</code></pre>
+<p>Sonde WebSocket bornée, sans prendre la session de traduction.</p>
+<p>Le client est écrit en bibliothèque standard pour rester utilisable</p>
+<p>quand l&#x27;environnement IA est cassé. Seuls les petits cadres texte du</p>
+<p>diagnostic sont acceptés ; il ne s&#x27;agit pas d&#x27;un client audio général.</p>
+<h4>write_diagnostic</h4>
+<p>Source : <code>apps/local-engine/runtime_tools.py</code>, ligne 108.</p>
+<pre><code>write_diagnostic(root=ROOT)</code></pre>
+<p>Écrit un rapport local sans audio, transcription, jeton ni journal brut.</p>
+<h4>stop_engine</h4>
+<p>Source : <code>apps/local-engine/runtime_tools.py</code>, ligne 134.</p>
+<pre><code>stop_engine(root=ROOT)</code></pre>
+<p>Arrête seulement les lanceurs du dossier choisi, via l&#x27;outil installé.</p>
+<h4>start_engine</h4>
+<p>Source : <code>apps/local-engine/runtime_tools.py</code>, ligne 145.</p>
+<pre><code>start_engine(root=ROOT, precision=False, visible=False)</code></pre>
+<p>Lance le bon Python ; le modèle audio sera chargé à la demande.</p>
+<h4>main</h4>
+<p>Source : <code>apps/local-engine/runtime_tools.py</code>, ligne 168.</p>
+<pre><code>main()</code></pre>
+<p>Interface des raccourcis VBS et des lanceurs CMD de secours.</p>
+<h3>apps/local-engine/server.py</h3>
+<p>Serveur WebSocket local, diagnostic, association et traitement ordonné des commandes. Les erreurs sont renvoyées au client.</p>
+<h4>LocalService.__init__</h4>
+<p>Source : <code>apps/local-engine/server.py</code>, ligne 27.</p>
+<pre><code>__init__(self, engine)</code></pre>
+<p>Fonction interne du module ; son rôle est décrit par le flux du module et ses appels dans la source.</p>
+<h4>LocalService.handle</h4>
+<p>Source : <code>apps/local-engine/server.py</code>, ligne 33.</p>
+<pre><code>async handle(self, socket)</code></pre>
+<p>Gère une connexion WebSocket : diagnostic, association locale, file ordonnée de commandes et libération de la session.</p>
+<h4>LocalService.handle.send</h4>
+<p>Source : <code>apps/local-engine/server.py</code>, ligne 45.</p>
+<pre><code>async send(message)</code></pre>
+<p>Fonction interne du module ; son rôle est décrit par le flux du module et ses appels dans la source.</p>
+<h4>LocalService.handle.process_message</h4>
+<p>Source : <code>apps/local-engine/server.py</code>, ligne 56.</p>
+<pre><code>async process_message(message, received_at)</code></pre>
+<p>Valide et exécute un message du protocole local ; transforme les erreurs en réponses explicites.</p>
+<h4>LocalService.handle.process_message.synthesize</h4>
+<p>Source : <code>apps/local-engine/server.py</code>, ligne 128.</p>
+<pre><code>async synthesize()</code></pre>
+<p>Génère un WAV local avec Piper et la voix installée ; signale une voix absente au lieu de l’inventer.</p>
+<h4>LocalService.handle.engine_worker</h4>
+<p>Source : <code>apps/local-engine/server.py</code>, ligne 230.</p>
+<pre><code>async engine_worker()</code></pre>
+<p>Traite une commande de moteur à la fois afin de préserver l’ordre des textes et l’état de reconnaissance.</p>
+<h4>serve_local</h4>
+<p>Source : <code>apps/local-engine/server.py</code>, ligne 282.</p>
+<pre><code>async serve_local()</code></pre>
+<p>Initialise le moteur léger et ouvre le serveur WebSocket uniquement sur 127.0.0.1:47833.</p>
+<h4>main</h4>
+<p>Source : <code>apps/local-engine/server.py</code>, ligne 300.</p>
+<pre><code>async main()</code></pre>
+<p>Fonction interne du module ; son rôle est décrit par le flux du module et ses appels dans la source.</p>
+<h3>apps/local-engine/startup.py</h3>
+<p>Verrou système partagé par les lanceurs du même dossier moteur.</p>
+<h4>single_instance</h4>
+<p>Source : <code>apps/local-engine/startup.py</code>, ligne 10.</p>
+<pre><code>single_instance(root=ROOT)</code></pre>
+<p>Empêche deux moteurs du même dossier de démarrer simultanément grâce à un verrou système libéré à la fermeture.</p>
+<h3>apps/local-engine/terminology.py</h3>
+<p>Glossaire versionné : validation, appariement et traduction avec termes imposés.</p>
+<h4>validate_terms</h4>
+<p>Source : <code>apps/local-engine/terminology.py</code>, ligne 7.</p>
+<pre><code>validate_terms(value)</code></pre>
+<p>Valide le format versionné du glossaire, ses codes de langues, limites et doublons.</p>
+<h4>matching_terms</h4>
+<p>Source : <code>apps/local-engine/terminology.py</code>, ligne 35.</p>
+<pre><code>matching_terms(entries, text, source, target, domain)</code></pre>
+<p>Sélectionne les termes correspondant au texte, à la direction de traduction et au domaine.</p>
+<h4>translate_with_terms</h4>
+<p>Source : <code>apps/local-engine/terminology.py</code>, ligne 53.</p>
+<pre><code>translate_with_terms(text, matches, translate)</code></pre>
+<p>Essayer les marqueurs, puis conserver une traduction de phrase entière.</p>
+<p>Aucun remplacement aveugle ni assemblage de fragments indépendants.</p>
+<h3>apps/local-engine/translation_checks.py</h3>
+<p>Comparaison heuristique des nombres et négations. Ne vérifie pas le sens complet.</p>
+<h4>numbers</h4>
+<p>Source : <code>apps/local-engine/translation_checks.py</code>, ligne 14.</p>
+<pre><code>numbers(text)</code></pre>
+<p>Extrait les nombres écrits en chiffres et leurs occurrences pour comparer original et traduction.</p>
+<h4>translation_issues</h4>
+<p>Source : <code>apps/local-engine/translation_checks.py</code>, ligne 28.</p>
+<pre><code>translation_issues(original, translated, source, target)</code></pre>
+<p>Signale une sortie vide ou certains écarts de nombres et négations ; ne constitue pas une validation du sens.</p>
+<h3>apps/local-engine/validate_translation.py</h3>
+<p>Contrôles texte contre un moteur réellement lancé et rapport à relire.</p>
+<h4>write_report</h4>
+<p>Source : <code>apps/local-engine/validate_translation.py</code>, ligne 15.</p>
+<pre><code>write_report(report, output)</code></pre>
+<p>Enregistre les résultats observés du test de traduction en JSON et HTML, avec échappement du texte et rappel de relecture humaine.</p>
+<h4>validate</h4>
+<p>Source : <code>apps/local-engine/validate_translation.py</code>, ligne 35.</p>
+<pre><code>async validate(cases, url=&#x27;ws://127.0.0.1:47833&#x27;, engine=&#x27;classic&#x27;)</code></pre>
+<p>Teste de vrais échanges WebSocket texte avec le moteur lancé et relève traductions, avis et temps de réponse.</p>
+<h4>validate.send</h4>
+<p>Source : <code>apps/local-engine/validate_translation.py</code>, ligne 40.</p>
+<pre><code>async send(value)</code></pre>
+<p>Fonction interne du module ; son rôle est décrit par le flux du module et ses appels dans la source.</p>
+<h4>validate.receive</h4>
+<p>Source : <code>apps/local-engine/validate_translation.py</code>, ligne 41.</p>
+<pre><code>async receive()</code></pre>
+<p>Fonction interne du module ; son rôle est décrit par le flux du module et ses appels dans la source.</p>
+<h4>main</h4>
+<p>Source : <code>apps/local-engine/validate_translation.py</code>, ligne 91.</p>
+<pre><code>main()</code></pre>
+<p>Fonction interne du module ; son rôle est décrit par le flux du module et ses appels dans la source.</p>
+<h3>apps/local-engine/verification_legere.py</h3>
+<p>Comparaison locale de l’adaptateur léger avec des traductions de référence.</p>
+<h4>reference_data</h4>
+<p>Source : <code>apps/local-engine/verification_legere.py</code>, ligne 21.</p>
+<pre><code>reference_data(module)</code></pre>
+<p>Produit les traductions de référence locales utilisées pour comparer ancien et nouvel adaptateur.</p>
+<h4>compare</h4>
+<p>Source : <code>apps/local-engine/verification_legere.py</code>, ligne 38.</p>
+<pre><code>compare(module, items)</code></pre>
+<p>Compare l’adaptateur léger aux sorties de référence sur les mêmes modèles installés.</p>
+<h4>main</h4>
+<p>Source : <code>apps/local-engine/verification_legere.py</code>, ligne 50.</p>
+<pre><code>main()</code></pre>
+<p>Fonction interne du module ; son rôle est décrit par le flux du module et ses appels dans la source.</p>
+<h3>packages/shared/src/index.ts</h3>
+<p>Code historique Tauri, distinct du moteur Python actuel. Composant historique du bureau ou contrat associé : ne participe pas au moteur Python sur le port 47833.</p>
+<p>Données, types, composant ou initialisation au niveau du module ; pas de fonction nommée indexée.</p>
+<h3>scripts/build_documentation.py</h3>
+<p>Génération de cette référence et du manuel HTML hors ligne.</p>
+<h4>python_symbols</h4>
+<p>Source : <code>scripts/build_documentation.py</code>, ligne 59.</p>
+<pre><code>python_symbols(path)</code></pre>
+<p>Extrait les fonctions, méthodes et signatures par AST, sans imports IA.</p>
+<h4>python_symbols.visit</h4>
+<p>Source : <code>scripts/build_documentation.py</code>, ligne 64.</p>
+<pre><code>visit(node, scope=&#x27;&#x27;)</code></pre>
+<p>Fonction interne du module ; son rôle est décrit par le flux du module et ses appels dans la source.</p>
+<h4>lexical_symbols</h4>
+<p>Source : <code>scripts/build_documentation.py</code>, ligne 79.</p>
+<pre><code>lexical_symbols(path)</code></pre>
+<p>Indexe les fonctions nommées TS/TSX/Rust et leur commentaire voisin.</p>
+<h4>build_reference</h4>
+<p>Source : <code>scripts/build_documentation.py</code>, ligne 99.</p>
+<pre><code>build_reference()</code></pre>
+<p>Documente chaque module actif et inventorie séparément l’héritage Tauri.</p>
+<h4>inline</h4>
+<p>Source : <code>scripts/build_documentation.py</code>, ligne 116.</p>
+<pre><code>inline(text)</code></pre>
+<p>Échappe le texte et rend les liens internes du manuel sans HTML brut.</p>
+<h4>inline.link</h4>
+<p>Source : <code>scripts/build_documentation.py</code>, ligne 121.</p>
+<pre><code>link(match)</code></pre>
+<p>Fonction interne du module ; son rôle est décrit par le flux du module et ses appels dans la source.</p>
+<h4>render_markdown</h4>
+<p>Source : <code>scripts/build_documentation.py</code>, ligne 128.</p>
+<pre><code>render_markdown(text)</code></pre>
+<p>Rend le sous-ensemble utilisé dans le manuel avec la bibliothèque standard.</p>
+<h4>main</h4>
+<p>Source : <code>scripts/build_documentation.py</code>, ligne 157.</p>
+<pre><code>main()</code></pre>
+<p>Vérifie la référence ou écrit référence, Markdown et HTML autonome.</p>
+<h3>scripts/package_extension.py</h3>
+<p>Archive reproductible du moteur, de l’extension, des raccourcis et du manuel.</p>
+<h4>package</h4>
+<p>Source : <code>scripts/package_extension.py</code>, ligne 12.</p>
+<pre><code>package(output, extension_only=False)</code></pre>
+<p>Assemble uniquement les fichiers livrables et vérifie version/protocole.</p>
+<h3>scripts/windows_installer.py</h3>
+<p>Interface Tkinter d’installation et maintenance du moteur du dossier choisi.</p>
+<h4>copy_distribution</h4>
+<p>Source : <code>scripts/windows_installer.py</code>, ligne 15.</p>
+<pre><code>copy_distribution(source, destination)</code></pre>
+<p>Copie les fichiers livrés en préservant modèles, environnements et vocabulaire personnalisé existants.</p>
+<h4>installation_lock</h4>
+<p>Source : <code>scripts/windows_installer.py</code>, ligne 45.</p>
+<pre><code>installation_lock(folder)</code></pre>
+<p>Verrouille le dossier moteur pendant sa mise à jour pour éviter d’écraser un moteur actif.</p>
+<h4>run_logged</h4>
+<p>Source : <code>scripts/windows_installer.py</code>, ligne 63.</p>
+<pre><code>run_logged(args, cwd, log, env=None)</code></pre>
+<p>Exécute une commande d’installation et transmet sa sortie au journal de l’interface ; lève une erreur en cas d’échec.</p>
+<h4>stop_installed_engine</h4>
+<p>Source : <code>scripts/windows_installer.py</code>, ligne 73.</p>
+<pre><code>stop_installed_engine(destination)</code></pre>
+<p>Arrête uniquement les processus launcher.py/server.py appartenant au dossier choisi.</p>
+<h4>install</h4>
+<p>Source : <code>scripts/windows_installer.py</code>, ligne 98.</p>
+<pre><code>install(destination, startup, log)</code></pre>
+<p>Installe ou met à jour le dossier choisi, vérifie bibliothèques et modèles, crée les raccourcis puis demande le démarrage.</p>
+<h4>main</h4>
+<p>Source : <code>scripts/windows_installer.py</code>, ligne 168.</p>
+<pre><code>main()</code></pre>
+<p>Fonction interne du module ; son rôle est décrit par le flux du module et ses appels dans la source.</p>
+<h4>main.log</h4>
+<p>Source : <code>scripts/windows_installer.py</code>, ligne 190.</p>
+<pre><code>log(value)</code></pre>
+<p>Fonction interne du module ; son rôle est décrit par le flux du module et ses appels dans la source.</p>
+<h4>main.log.append</h4>
+<p>Source : <code>scripts/windows_installer.py</code>, ligne 191.</p>
+<pre><code>append()</code></pre>
+<p>Fonction interne du module ; son rôle est décrit par le flux du module et ses appels dans la source.</p>
+<h4>main.choose</h4>
+<p>Source : <code>scripts/windows_installer.py</code>, ligne 194.</p>
+<pre><code>choose()</code></pre>
+<p>Fonction interne du module ; son rôle est décrit par le flux du module et ses appels dans la source.</p>
+<h4>main.stop_engine</h4>
+<p>Source : <code>scripts/windows_installer.py</code>, ligne 198.</p>
+<pre><code>stop_engine()</code></pre>
+<p>Fonction interne du module ; son rôle est décrit par le flux du module et ses appels dans la source.</p>
+<h4>main.maintain</h4>
+<p>Source : <code>scripts/windows_installer.py</code>, ligne 205.</p>
+<pre><code>maintain(action)</code></pre>
+<p>Fonction interne du module ; son rôle est décrit par le flux du module et ses appels dans la source.</p>
+<h4>main.start</h4>
+<p>Source : <code>scripts/windows_installer.py</code>, ligne 222.</p>
+<pre><code>start()</code></pre>
+<p>Fonction interne du module ; son rôle est décrit par le flux du module et ses appels dans la source.</p>
+<h4>main.start.done</h4>
+<p>Source : <code>scripts/windows_installer.py</code>, ligne 227.</p>
+<pre><code>done(root=None, error=None)</code></pre>
+<p>Fonction interne du module ; son rôle est décrit par le flux du module et ses appels dans la source.</p>
+<h4>main.start.work</h4>
+<p>Source : <code>scripts/windows_installer.py</code>, ligne 235.</p>
+<pre><code>work()</code></pre>
+<p>Fonction interne du module ; son rôle est décrit par le flux du module et ses appels dans la source.</p>
+<h4>main.test_engine</h4>
+<p>Source : <code>scripts/windows_installer.py</code>, ligne 247.</p>
+<pre><code>test_engine()</code></pre>
+<p>Fonction interne du module ; son rôle est décrit par le flux du module et ses appels dans la source.</p>
+<h4>main.test_engine.work</h4>
+<p>Source : <code>scripts/windows_installer.py</code>, ligne 262.</p>
+<pre><code>work()</code></pre>
+<p>Fonction interne du module ; son rôle est décrit par le flux du module et ses appels dans la source.</p>
+<h4>main.test_engine.work.finish</h4>
+<p>Source : <code>scripts/windows_installer.py</code>, ligne 269.</p>
+<pre><code>finish()</code></pre>
+<p>Fonction interne du module ; son rôle est décrit par le flux du module et ses appels dans la source.</p></section><section id="07-BILAN-ET-LIMITES"><h2>Bilan technique de la réparation 1.25</h2>
+<p>Symptôme déclaré : l’extension s’ouvre mais ne se connecte pas au moteur. Sans journal du PC utilisateur, la cause exacte de cette installation n’est pas confirmée. L’examen du code a néanmoins permis de corriger plusieurs causes possibles et de rendre le diagnostic observable.</p>
+<div class="table"><table>
+<tr><th>Problème constaté dans le code</th><th>Correction</th></tr>
+<tr><td>Le lanceur caché ne présentait pas ses erreurs de démarrage.</td><td>Message Windows et journal proprement fermé, plus raccourci Diagnostic.</td></tr>
+<tr><td>Les anciens CMD ne visaient que <code>.venv</code> ou exigeaient un marqueur d’essai, malgré l’installation neuve en <code>.venv-leger</code>.</td><td>Sélection de l’environnement du dossier installé ; aucun marqueur d’essai requis pour démarrer.</td></tr>
+<tr><td>Le chargement Whisper et des modèles classiques conditionnait l’ouverture du serveur.</td><td>Chargement Whisper à la première session audio ; vérification des langues demandées à la session, serveur diagnostic disponible auparavant.</td></tr>
+<tr><td>Le chemin par défaut pouvait importer l’ancien adaptateur Argos complet.</td><td>Adaptateur léger par défaut ; ancien adaptateur uniquement par choix explicite d’environnement.</td></tr>
+<tr><td>Un fichier <code>installation-ok.txt</code> ancien pouvait masquer une installation de modèles incomplète.</td><td>Vérification des paires et fichiers Whisper au lieu du seul marqueur.</td></tr>
+<tr><td>Le popup ne distinguait pas moteur arrêté, ancien moteur ou connexion disponible.</td><td>Sonde de santé en lecture seule, bouton et messages précis ; purge des sessions périmées après perte du document hors écran.</td></tr>
+<tr><td>Les manuels historiques mélangeaient application Tauri, code d’association et moteur actuel.</td><td>Manuel actuel unique, carte des fichiers et limites explicites du code historique.</td></tr>
+</table></div>
+<p>Le protocole reste v12 ; les anciens moteurs sans sonde sont signalés comme nécessitant une mise à jour. Les modèles et environnements restent conservés lors de la copie. Cette réparation ne fournit pas de modèles africains préconvertis et ne prétend pas résoudre leur besoin mémoire.</p>
+<p>Vérifications réalisées et restantes : voir le compte rendu de livraison et les journaux de tests. Les tests automatiques n’évaluent pas la précision sur toutes les langues et ne remplacent pas l’essai de l’installation sur le Windows utilisateur. Un navigateur Chromium local n’était pas disponible et son téléchargement a été refusé par le réseau d’exécution ; aucun test de navigateur installé n’a donc été revendiqué. Le contrôle natif Windows reste nécessaire.</p></section></main></html>

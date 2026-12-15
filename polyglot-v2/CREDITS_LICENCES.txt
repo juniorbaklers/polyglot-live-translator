@@ -1,0 +1,40 @@
+POLYGLOT - CREDITS ET LICENCES DES COMPOSANTS
+Mis a jour : 15 decembre 2026
+Statut du projet : usage personnel / non commercial (decision de l'auteur).
+ATTENTION : plusieurs composants ci-dessous (marques NC ou GPL) INTERDISENT ou
+ENCADRENT une vente. A revoir avant toute commercialisation.
+
+RECONNAISSANCE VOCALE
+- faster-whisper (SYSTRAN) ............ MIT
+- Modeles Whisper (OpenAI) ............ MIT
+- CTranslate2 (OpenNMT) ............... MIT
+
+TRADUCTION HORS LIGNE
+- Argos Translate / modeles Argos ..... MIT (code) ; modeles : licence propre a chaque
+                                        paquet (souvent CC-BY / CC0) - a verifier paquet par paquet
+- NLLB-200 distilled 600M (Meta) ...... CC-BY-NC-4.0  (NON COMMERCIAL)
+  conversion CTranslate2 int8 : JustFrederik/nllb-200-distilled-600M-ct2-int8
+- Modele baoule (si installe) ......... CC-BY-NC  (NON COMMERCIAL) - en attente
+
+VOIX (lecture a voix haute)
+- Piper / piper-tts 1.8.0 (rhasspy / OHF-Voice) .. GPL-3.0
+- pyopenjtalk-plus, SudachiPy (japonais) ......... BSD / Apache-2.0
+- Voix Piper (rhasspy/piper-voices) .............. licence propre a chaque voix
+  (indiquee dans models/voices/<langue>.onnx.json -> dataset) ; ja : hi_fi_captain
+- Meta MMS-TTS (facebook/mms-tts-*) .............. CC-BY-NC-4.0 (NON COMMERCIAL)
+- transformers (Hugging Face) .................... Apache-2.0
+- uroman ......................................... Apache-2.0 / licence de l'auteur
+- Voix Windows (SAPI) ............................ fournies par Windows
+
+LECTEUR VIDEO
+- PyAV ............................................ BSD-3
+  la roue PyAV embarque FFmpeg compile avec libx264 -> GPL
+- Tkinter / Python ................................ PSF
+
+IA EN LIGNE (FACULTATIVE, desactivee par defaut)
+- Anthropic Claude, OpenAI, Google Gemini, Groq, Mistral, DeepSeek, OpenRouter :
+  services payants ou gratuits soumis aux conditions de chaque fournisseur.
+  L'utilisateur fournit sa propre cle. Aucune cle n'est livree avec Polyglot.
+
+EXTENSION CHROME
+- Code Polyglot ................................... voir LICENSE du depot

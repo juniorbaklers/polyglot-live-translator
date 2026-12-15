@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width"><title>Polyglot — IA en ligne</title>
+<style>
+*{box-sizing:border-box}body{font:14px/1.5 'Segoe UI',sans-serif;margin:0;color:#e9efff;background:radial-gradient(ellipse at top right,#1c3056 0%,#0f1829 52%,#0c1322 100%);min-height:100vh;color-scheme:dark}
+main{max-width:760px;margin:0 auto;padding:28px 22px 40px}.identity{display:flex;align-items:center;gap:12px;margin-bottom:6px}
+.logo{display:grid;place-items:center;width:42px;height:42px;border-radius:12px;background:linear-gradient(145deg,#7794ff,#425de2);color:#fff;font-size:24px;font-weight:700}
+h1{font-size:22px;margin:0}.sub{color:#a6b8db;font-size:12px}.intro{color:#c8d5ef;margin:14px 0 18px}
+.state{background:#21335980;border:1px solid #6983bc33;border-radius:11px;padding:10px 12px;margin:0 0 16px;font-size:13px}.state.error{background:#4c2532;color:#ffd6d6;border-color:#cb666b66}.state.ok{background:#1c3b33;color:#c6f6dc;border-color:#3fa16c66}
+section{background:#13203599;border:1px solid #6983bc33;border-radius:14px;padding:16px 16px 12px;margin-bottom:16px}h2{font-size:15px;margin:0 0 10px}
+label{display:block;font-size:12px;font-weight:600;color:#b9c9e7;margin:10px 0 4px}.check{display:flex;align-items:center;gap:8px;font-size:14px;color:#e9efff;margin:0 0 4px}.check input{width:auto}
+select,input{width:100%;padding:10px;border:1px solid #61739255;border-radius:9px;background:#152238;color:#f0f4ff;font:inherit}input[readonly]{opacity:.7}
+.row{display:flex;gap:8px;align-items:center}.row>input,.row>select{flex:1;min-width:0}
+button{padding:10px 14px;border:0;border-radius:10px;background:linear-gradient(110deg,#617fff,#4963e6);color:#fff;font-weight:700;cursor:pointer;font-size:13px;white-space:nowrap}button:disabled{opacity:.55;cursor:wait}
+.secondary{background:#182841;color:#d5e2ff;border:1px solid #7992c34d}a{color:#9db4ff}.result{font-size:13px;margin:10px 0 2px;min-height:20px;overflow-wrap:anywhere}.result.ok{color:#8ff0b5}.result.error{color:#ffb4b4}
+.hint{font-size:12px;color:#9cb0d1;margin:6px 0 0}.save{width:100%;padding:14px;font-size:15px;margin-top:4px}
+</style></head><body><main>
+<div class="identity"><span class="logo">P</span><div><h1>IA en ligne</h1><div class="sub">Polyglot Live · facultatif</div></div></div>
+<p class="intro">Avec une clé API, la traduction devient fluide et naturelle, et la reconnaissance vocale en ligne rend le direct rapide et précis, même sur un PC modeste. Le texte à traduire (et le son, si la reconnaissance en ligne est activée) est envoyé au service choisi, qui facture selon l'usage. Sans clé, Polyglot reste 100 % local et gratuit. En cas de panne du service, Polyglot revient tout seul au moteur local.</p>
+<div class="state" id="state">Connexion au moteur Polyglot…</div>
+
+<section data-section="translation">
+  <h2>1. Traduction par IA — fluide et naturelle</h2>
+  <label class="check"><input type="checkbox" class="enabled">Utiliser l'IA en ligne pour traduire</label>
+  <label>Service</label><div class="row"><select class="provider"></select><a class="keys" target="_blank" rel="noopener">Obtenir une clé ↗</a></div>
+  <label>Adresse</label><input class="url" readonly>
+  <label>Clé API</label><div class="row"><input class="key" type="password" autocomplete="off" spellcheck="false"><button class="secondary reveal" type="button">Afficher</button></div>
+  <label>Modèle</label><div class="row"><input class="model" list="models-translation" spellcheck="false"><datalist id="models-translation"></datalist><button class="secondary list" type="button">Lister les modèles</button><button class="secondary test" type="button">Tester</button></div>
+  <div class="result"></div>
+</section>
+
+<section data-section="speech">
+  <h2>2. Reconnaissance vocale en ligne — rend le direct rapide (conseil : Groq)</h2>
+  <label class="check"><input type="checkbox" class="enabled">Utiliser la reconnaissance vocale en ligne (Whisper large, très rapide)</label>
+  <label>Service</label><div class="row"><select class="provider"></select><a class="keys" target="_blank" rel="noopener">Obtenir une clé ↗</a></div>
+  <label>Adresse</label><input class="url" readonly>
+  <label>Clé API</label><div class="row"><input class="key" type="password" autocomplete="off" spellcheck="false"><button class="secondary reveal" type="button">Afficher</button></div>
+  <label>Modèle</label><div class="row"><input class="model" list="models-speech" spellcheck="false"><datalist id="models-speech"></datalist><button class="secondary list" type="button">Lister les modèles</button><button class="secondary test" type="button">Tester</button></div>
+  <div class="result"></div>
+</section>
+
+<button class="save" id="save" type="button">Enregistrer</button>
+<p class="hint">Les clés sont envoyées seulement au moteur Polyglot de votre PC (127.0.0.1), qui les garde chiffrées pour votre compte Windows. Elles ne sont pas stockées dans Chrome. Les réglages s'appliquent au prochain « Démarrer la traduction ».</p>
+</main><script src="ia.js"></script></body></html>
