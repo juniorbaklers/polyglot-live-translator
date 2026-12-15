@@ -8,7 +8,7 @@
 #  - estimate()    : taille et duree estimees d'une sortie.
 # Le fichier d'origine n'est jamais modifie ; on ecrit dans un fichier temporaire, renomme a la fin.
 # Licences : PyAV (BSD-3) / FFmpeg (LGPL) ; SVT-AV1 (BSD-2 + brevets AOM) ; libvpx (BSD-3) ; LAME (LGPL) ;
-#            Opus (BSD-3) ; FLAC (BSD-3). libx264 / libx265 (GPL) ne sont PAS utilises.
+#            Opus (BSD-3) ; FLAC (BSD-3) ; libx264 / libx265 (GPL, autorises par l'utilisateur le 15/12/2026).
 """Moteur d'exportation de GLOU Video : video, audio, sous-titres et transcription."""
 import csv
 import io
@@ -84,17 +84,18 @@ CONTAINER_AUDIO = {"mp4": "aac", "mov": "aac", "mkv": "aac", "avi": "mp3", "webm
 MUXERS = {"mp4": "mp4", "mov": "mov", "mkv": "matroska", "avi": "avi", "webm": "webm"}
 SOFT_SUBS = {"mkv": "subrip", "mp4": "mov_text", "mov": "mov_text", "webm": "webvtt"}
 
-ENGINES = {"auto": "Automatique", "nvenc": "NVIDIA NVENC", "amf": "AMD AMF", "qsv": "Intel Quick Sync", "cpu": "Processeur (CPU)"}
+ENGINES = {"auto": "Automatique", "nvenc": "NVIDIA NVENC", "amf": "AMD AMF", "qsv": "Intel Quick Sync", "cpu": "Processeur (CPU)",
+           "mf": "Encodeur de Windows"}
 ENCODER_NAMES = {
-    "h264": {"nvenc": "h264_nvenc", "amf": "h264_amf", "qsv": "h264_qsv", "cpu": "h264_mf"},
-    "hevc": {"nvenc": "hevc_nvenc", "amf": "hevc_amf", "qsv": "hevc_qsv", "cpu": "hevc_mf"},
+    "h264": {"nvenc": "h264_nvenc", "amf": "h264_amf", "qsv": "h264_qsv", "cpu": "libx264", "mf": "h264_mf"},
+    "hevc": {"nvenc": "hevc_nvenc", "amf": "hevc_amf", "qsv": "hevc_qsv", "cpu": "libx265", "mf": "hevc_mf"},
     "av1": {"nvenc": "av1_nvenc", "amf": "av1_amf", "qsv": "av1_qsv", "cpu": "libsvtav1"},
     "vp9": {"qsv": "vp9_qsv", "cpu": "libvpx-vp9"},
     "ffv1": {"cpu": "ffv1"}, "mpeg4": {"cpu": "mpeg4"}, "gif": {"cpu": "gif"},
 }
 PIX = {"h264_nvenc": "yuv420p", "hevc_nvenc": "yuv420p", "av1_nvenc": "yuv420p", "h264_amf": "nv12", "hevc_amf": "nv12",
        "av1_amf": "nv12", "h264_qsv": "nv12", "hevc_qsv": "nv12", "av1_qsv": "nv12", "vp9_qsv": "nv12",
-       "h264_mf": "nv12", "hevc_mf": "nv12", "libsvtav1": "yuv420p", "libvpx-vp9": "yuv420p", "ffv1": "bgr0",
+       "h264_mf": "nv12", "hevc_mf": "nv12", "libx264": "yuv420p", "libx265": "yuv420p", "libsvtav1": "yuv420p", "libvpx-vp9": "yuv420p", "ffv1": "bgr0",
        "mpeg4": "yuv420p", "gif": "rgb8"}
 
 # niveau -> (libelle, description, bits par pixel et par image, qualite constante pour 0..51)
@@ -158,7 +159,7 @@ class Capabilities:
     def load(self):
         try:
             saved = json.loads(CAPS_FILE.read_text(encoding="utf-8"))
-            if time.time() - saved.get("date", 0) < 30 * 86400 and saved.get("version") == 1:
+            if time.time() - saved.get("date", 0) < 30 * 86400 and saved.get("version") == 2:
                 self.data = {tuple(k.split("|")): v for k, v in saved["caps"].items()}
                 self.ready = True
                 return True
@@ -186,7 +187,7 @@ class Capabilities:
         with self.lock:
             self.data, self.ready = result, True
         try:
-            CAPS_FILE.write_text(json.dumps({"version": 1, "date": time.time(),
+            CAPS_FILE.write_text(json.dumps({"version": 2, "date": time.time(),
                                              "caps": {"|".join(k): v for k, v in result.items()}}, indent=1), encoding="utf-8")
         except OSError:
             pass
@@ -199,7 +200,7 @@ class Capabilities:
         """(possible, explication). engine 'auto' = le premier qui convient (GPU d'abord)."""
         if not self.ready:
             return True, "Détection des capacités en cours…"
-        engines = [engine] if engine != "auto" else ["nvenc", "amf", "qsv", "cpu"]
+        engines = [engine] if engine != "auto" else ["nvenc", "amf", "qsv", "cpu", "mf"]
         reasons = []
         for e in engines:
             entry = self.data.get((codec, e))
@@ -218,7 +219,7 @@ class Capabilities:
 
     def best(self, codec, engine, w, h):
         """Liste ordonnee des encodeurs a essayer : (nom, moteur)."""
-        order = ([engine] if engine not in ("auto", None) else []) + ["nvenc", "amf", "qsv", "cpu"]
+        order = ([engine] if engine not in ("auto", None) else []) + ["nvenc", "amf", "qsv", "cpu", "mf"]
         seen, result = set(), []
         for e in order:
             if e in seen or e not in ENCODER_NAMES.get(codec, {}):
@@ -258,6 +259,12 @@ def encoder_options(name, quality, w, h, fps, bitrate=None, crf=None):
     if name.endswith("_mf"):
         return {"hw_encoding": "1", "rate_control": "quality" if not bitrate else "cbr",
                 "quality": str(max(1, min(100, 100 - cq * 2)))}, target
+    if name in ("libx264", "libx265"):
+        if lossless:
+            return ({"preset": "medium", "qp": "0"} if name == "libx264" else {"preset": "medium", "x265-params": "lossless=1"}), None
+        if bitrate:
+            return {"preset": "medium"}, target
+        return {"preset": "medium", "crf": str(cq if name == "libx264" else cq + 2)}, None
     if name == "libsvtav1":
         return ({"preset": "8"} if bitrate else {"preset": "8", "crf": str(min(63, cq + 8))}), target if bitrate else None
     if name == "libvpx-vp9":
@@ -285,7 +292,7 @@ def estimate(duration, w, h, fps, quality, bitrate=None, audio_bitrate=192_000, 
         video_bps = w * h * fps * 24 * 0.45
     size = duration * (video_bps + (audio_bitrate if codec != "gif" else 0)) / 8
     pixels = w * h * fps
-    speed = {"nvenc": 2.6e8, "amf": 1.4e8, "qsv": 1.6e8, "cpu": 4.0e7}.get(engine if engine != "auto" else "nvenc", 1.0e8)
+    speed = {"nvenc": 2.6e8, "amf": 1.4e8, "qsv": 1.6e8, "cpu": 4.0e7, "mf": 8.0e7}.get(engine if engine != "auto" else "nvenc", 1.0e8)
     if codec in ("av1",) and engine in ("cpu", "auto"):
         speed = 1.6e7
     if codec == "vp9":
