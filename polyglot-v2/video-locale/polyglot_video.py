@@ -1110,6 +1110,8 @@ class App:
         for widget in (self.source, self.target, self.quality):
             widget.bind("<<ComboboxSelected>>", lambda e: self.settings_changed())
         ttk.Button(bar, text="💾  Exporter", command=self.export, takefocus=False).pack(side="right")
+        # Phase 5 : enregistrer une nouvelle video avec les sous-titres incrustes (fenetre_export.py).
+        ttk.Button(bar, text="🎬  Vidéo traduite", command=self.open_export, takefocus=False).pack(side="right", padx=(0, 8))
         ttk.Button(bar, text="🤖  IA en ligne", command=self.configure_ai, takefocus=False).pack(side="right", padx=(0, 8))
         self.wait_var = tk.BooleanVar(value=True)
         ttk.Checkbutton(bar, text="Attendre la traduction", variable=self.wait_var, takefocus=False).pack(side="right", padx=10)
@@ -1460,6 +1462,28 @@ class App:
         except OSError:
             pass
         self.last_save = time.monotonic()
+
+    # Ouvre la fenetre « Enregistrer la video traduite » (styles, apercu, correction, MP4 incruste).
+    def open_export(self):
+        if not self.video or not self.items:
+            messagebox.showinfo("Polyglot Vidéo", "Ouvrez d'abord une vidéo et attendez que des phrases soient traduites.")
+            return
+        if not self.size:
+            messagebox.showinfo("Polyglot Vidéo", "Ce fichier est un son sans image : utilisez « Exporter » pour les sous-titres (.srt) et le texte.")
+            return
+        if not self.complete and not messagebox.askyesno(
+                "Polyglot Vidéo", "La traduction de toute la vidéo n'est pas encore terminée.\n\n"
+                          "Ouvrir quand même ? Seules les phrases déjà traduites seront incrustées."):
+            return
+        if self.audio and self.audio.playing:
+            self.toggle()
+        try:
+            import fenetre_export
+            position = self.audio.position() if self.audio else 0.0
+            fenetre_export.ExportWindow(self.root, self, self.video, self.items, self.language,
+                                        TARGETS[self.target.current()][1], self.duration, position)
+        except ImportError as error:
+            messagebox.showerror("Polyglot Vidéo", f"Module manquant : {error}.\nRelancez INSTALLER_POLYGLOT_VIDEO.vbs (installe Pillow).")
 
     # Exporte les sous-titres (.srt) et le texte (.txt).
     def export(self, silent=False):

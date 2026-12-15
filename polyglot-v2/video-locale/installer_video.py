@@ -1,5 +1,5 @@
 """Installe Polyglot Video : compile le .exe avec son icone et cree les raccourcis
-Bureau et menu Demarrer. Aucun droit administrateur, aucun telechargement."""
+Bureau et menu Demarrer, installe Pillow si besoin (Internet une fois). Aucun droit administrateur."""
 import ctypes
 import os
 import subprocess
@@ -30,8 +30,21 @@ def ps_quote(value):
     return "'" + str(value).replace("'", "''") + "'"
 
 
+def ensure_pillow():
+    """Phase 5 : Pillow (licence MIT-CMU) dessine les sous-titres incrustes. Installe s'il manque."""
+    try:
+        import PIL  # noqa: F401
+        return
+    except ImportError:
+        pass
+    result = subprocess.run([sys.executable, "-m", "pip", "install", "pillow"], capture_output=True, text=True,
+                            creationflags=0x08000000)
+    write("Pillow : " + (result.stdout + result.stderr).strip()[-500:])
+
+
 def main():
     LOG.write_text("", encoding="utf-8")
+    ensure_pillow()
     csc = find_csc()
     if csc is None:
         raise RuntimeError("Compilateur C# de Windows introuvable (.NET Framework 4).")

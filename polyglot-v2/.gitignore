@@ -12,3 +12,4 @@ __pycache__/
 video-locale/_tests/
 _sauvegarde*/
 moteur-local/memoire_traductions.sqlite3*
+video-locale/styles_perso.json

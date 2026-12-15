@@ -28,7 +28,11 @@ VOIX (lecture a voix haute)
 - uroman ......................................... Apache-2.0 / licence de l'auteur
 - Voix Windows (SAPI) ............................ fournies par Windows
 
-LECTEUR VIDEO
+LECTEUR VIDEO ET EXPORT VIDEO (Phase 5)
+- Pillow 13 (dessin des sous-titres incrustes) .... MIT-CMU (permissive, vente possible)
+- Polices : celles de Windows (Arial, Segoe UI...), utilisees sur le PC de l'utilisateur, non redistribuees
+- Encodage H.264 : carte NVIDIA (h264_nvenc) ou AMD (h264_amf) ou Windows (h264_mf),
+  secours : encodeur mpeg4 interne de FFmpeg (LGPL). libx264 / libx265 (GPL) NE SONT PAS utilises par l'export.
 - PyAV ............................................ BSD-3
   la roue PyAV embarque FFmpeg compile avec libx264 -> GPL
 - Tkinter / Python ................................ PSF
