@@ -48,7 +48,7 @@ from tkinter import filedialog, messagebox, ttk
 
 from anti_repetition import collapse_repetitions, loudness, noise_text, suspicious_segment
 
-SOURCES = [("Automatique", "auto"), ("Anglais", "en"), ("Français", "fr"), ("Espagnol", "es"), ("Chinois (mandarin)", "zh"),
+SOURCES = [("Détection automatique", "auto"), ("Anglais", "en"), ("Français", "fr"), ("Espagnol", "es"), ("Chinois (mandarin)", "zh"),
            ("Allemand", "de"), ("Italien", "it"), ("Portugais", "pt"), ("Arabe", "ar"), ("Russe", "ru"), ("Néerlandais", "nl"), ("Turc", "tr"), ("Japonais", "ja"), ("Coréen", "ko"), ("Hindi", "hi"), ("Persan", "fa"), ("Polonais", "pl"), ("Ukrainien", "uk"), ("Vietnamien", "vi"), ("Indonésien", "id"), ("Swahili", "sw"), ("Haoussa", "ha"), ("Yoruba", "yo"), ("Lingala", "ln"), ("Amharique", "am"), ("Somali", "so")]
 TARGETS = [("Français", "fr"), ("Anglais", "en"), ("Espagnol", "es"), ("Chinois simplifié", "zh"),
            ("Dioula (expérimental)", "dyu"), ("Baoulé (expérimental)", "bci"), ("Wolof (expérimental)", "wol"),
@@ -57,7 +57,7 @@ AFRICAN = {"dyu", "bci", "wol"} | {'de', 'it', 'pt', 'ar', 'ru', 'nl', 'tr', 'ja
 QUALITIES = [("Normale (recommandée)", "base", 1), ("Rapide, moins précise", "tiny", 1), ("Précise, plus lente", "base", 5)]
 # Les modeles plus gros (small, large-v3-turbo) ont ete essayes le 15/12/2026 : moins bons dans ce lecteur
 # (langue mal reconnue, ponctuation perdue). Ils restent reserves a Polyglot Direct.
-DISPLAY = ["Traduction", "Traduction + original", "Original"]
+DISPLAY = ["Traduction", "Traduction + original", "Original", "Sous-titres masqués"]
 AUDIO_CODES = {"en", "fr", "es", "zh"} | {'am', 'ar', 'de', 'fa', 'ha', 'hi', 'id', 'it', 'ja', 'ko', 'ln', 'nl', 'pl', 'pt', 'ru', 'so', 'sw', 'tr', 'uk', 'vi', 'yo'}
 LANG_NAMES = {"en": "anglais", "fr": "français", "es": "espagnol", "zh": "chinois",
               "dyu": "dioula", "bci": "baoulé", "wol": "wolof",
@@ -65,7 +65,44 @@ LANG_NAMES = {"en": "anglais", "fr": "français", "es": "espagnol", "zh": "chino
 MEDIA_TYPES = [("Vidéos et audios", "*.mp4 *.mkv *.avi *.mov *.webm *.m4v *.wmv *.flv *.mpg *.mpeg *.ts *.3gp *.mp3 *.wav *.m4a *.ogg *.aac *.flac *.wma"),
                ("Tous les fichiers", "*.*")]
 import glou_theme as theme                         # palettes et mode sombre / clair (glou_theme.py)
+import glou_ui as ui                               # composants modernes (boutons, cartes, menus, messages...)
+import glou_video_ui as vui                        # frise, transcription en cartes, ecran video
 APP_TITLE = f"{theme.APP_NAME} Vidéo"
+VIDEO_PREFS = ROOT / "glou_video_prefs.json"       # langues, volume, disposition... (cree au premier reglage)
+DEFAULT_SPLIT = 0.6                                # lecteur 60 % / transcription 40 %
+SPEEDS = [(0.5, "0,5×"), (0.75, "0,75×"), (1.0, "1×"), (1.25, "1,25×"), (1.5, "1,5×"), (2.0, "2×")]
+FRAME_RATIOS = [(9 / 16, "9:16 · TikTok, Reels, Shorts"), (1.0, "1:1 · carré"), (4 / 5, "4:5 · portrait Instagram"),
+                (16 / 9, "16:9 · YouTube, ordinateur"), (21 / 9, "21:9 · panoramique")]
+SUB_COLOR, SUB_ORIGINAL = "#F5F6F8", "#AEB4BF"     # sous-titres sous l'image (ecran toujours sombre)
+
+
+def load_video_prefs():
+    try:
+        data = json.loads(VIDEO_PREFS.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def save_video_prefs(prefs):
+    try:
+        tmp = VIDEO_PREFS.with_suffix(".tmp")
+        tmp.write_text(json.dumps(prefs, ensure_ascii=False, indent=1), encoding="utf-8")
+        os.replace(tmp, VIDEO_PREFS)
+    except OSError:
+        pass
+
+
+def friendly_error(text):
+    """Message comprehensible a partir d'une erreur technique."""
+    low = text.lower()
+    if "memory" in low or "mémoire" in low:
+        return "L'ordinateur manque de mémoire. Fermez d'autres programmes ou choisissez une qualité plus rapide."
+    if "network" in low or "connexion" in low or "http" in low or "timeout" in low:
+        return "Le service en ligne ne répond pas. Vérifiez la connexion Internet ou repassez en mode 100 % local."
+    if "model" in low or "modèle" in low:
+        return "Un modèle d'IA nécessaire est indisponible. Relancez l'installation des modèles."
+    return text if len(text) < 160 else "Une erreur est survenue pendant la traduction. Les détails techniques sont ci-dessous."
 
 
 # Ecrit une ligne horodatee dans polyglot-video.log (a lire en cas de probleme).
@@ -107,6 +144,23 @@ def probe(path):
             if rate is not None and float(rate) >= 1 and video.codec_context.width:
                 size = (video.codec_context.width, video.codec_context.height)
     return duration, size, audio is not None
+
+
+def audio_tracks(path):
+    """Noms des pistes audio du fichier : ['Piste 1 · français · stéréo', ...]."""
+    import av
+    names = []
+    with av.open(str(path)) as container:
+        for i, stream in enumerate(container.streams.audio):
+            parts = [f"Piste {i + 1}"]
+            language = (stream.metadata or {}).get("language")
+            if language and language != "und":
+                parts.append(language)
+            channels = getattr(stream.codec_context, "channels", 0) or 0
+            if channels:
+                parts.append("mono" if channels == 1 else "stéréo" if channels == 2 else f"{channels} canaux")
+            names.append(" · ".join(parts))
+    return names
 
 
 def read_audio(container, stream, start, end, rate, layout, fmt):
@@ -227,8 +281,9 @@ class AudioPlayer:
     """
     CHUNK = 60.0
 
-    def __init__(self, path, duration, has_audio, tmpdir):
+    def __init__(self, path, duration, has_audio, tmpdir, track=0, speed=1.0):
         self.path, self.duration, self.tmp = path, duration, Path(tmpdir)
+        self.track, self.speed = track, speed           # piste audio choisie ; vitesse de lecture (1 = normale)
         self.has_audio = has_audio and sys.platform == "win32"
         self.ready, self.pending = {}, set()
         self.lock = threading.Lock()
@@ -243,7 +298,7 @@ class AudioPlayer:
         import av
         try:
             container = av.open(str(self.path))
-            stream = container.streams.audio[0]
+            stream = container.streams.audio[min(self.track, len(container.streams.audio) - 1)]
         except Exception as error:
             self.error = str(error)
             return
@@ -254,7 +309,7 @@ class AudioPlayer:
             try:
                 start = index * self.CHUNK
                 data = read_audio(container, stream, start, min(self.duration, start + self.CHUNK), 44100, "stereo", "s16")
-                out = self.tmp / f"son{index}.wav"
+                out = self.tmp / f"son{self.track}_{index}.wav"
                 with wave.open(str(out), "wb") as handle:
                     handle.setnchannels(2)
                     handle.setsampwidth(2)
@@ -301,12 +356,17 @@ class AudioPlayer:
                 mci(f"setaudio {alias} volume to {self.volume}")
             except RuntimeError:
                 pass
+            if self.speed != 1.0:
+                try:
+                    mci(f"set {alias} speed {int(self.speed * 1000)}")
+                except RuntimeError as error:
+                    log(f"Vitesse non prise en charge : {error}")
             mci(f"play {alias} from {int(offset * 1000)}")
         except RuntimeError as error:
             log(f"Son indisponible : {error}")
             self.error = str(error)
             self.has_audio = False
-            self.clock_start = time.monotonic() - (index * self.CHUNK + offset)
+            self.base_pos, self.clock_start = index * self.CHUNK + offset, time.monotonic()
             return True
         self.alias, self.index = alias, index
         # Liberer le disque : garder seulement les tranches proches.
@@ -322,7 +382,7 @@ class AudioPlayer:
         at = max(0.0, min(at, max(0.0, self.duration - 0.05)))
         self.paused_pos, self.playing = at, True
         if not self.has_audio:
-            self.clock_start = time.monotonic() - at
+            self.base_pos, self.clock_start = at, time.monotonic()
             return
         self._close()
         index = int(at // self.CHUNK)
@@ -342,6 +402,13 @@ class AudioPlayer:
             self.paused_pos = max(0.0, min(at, self.duration))
             self.prepare(int(self.paused_pos // self.CHUNK))
 
+    def set_speed(self, speed):
+        """Change la vitesse de lecture (le son repart a la meme position)."""
+        position = self.position()
+        self.speed = speed
+        if self.playing:
+            self.play(position)
+
     def set_volume(self, value):
         self.volume = int(value)
         if self.alias:
@@ -354,7 +421,7 @@ class AudioPlayer:
         if not self.playing:
             return self.paused_pos
         if not self.has_audio:
-            return min(self.duration, time.monotonic() - self.clock_start)
+            return min(self.duration, getattr(self, "base_pos", 0.0) + (time.monotonic() - self.clock_start) * self.speed)
         if self.waiting:
             return self.waiting[0] * self.CHUNK + self.waiting[1]
         if self.alias:
@@ -1067,11 +1134,19 @@ class App:
         self.tmpdir = tempfile.mkdtemp(prefix="polyglot-video-")
         self.last_save = 0.0
         self.dirty = False
-        self.sub_size = 20
+        # Preferences de GLOU Video (langues, volume, disposition...) : glou_video_prefs.json.
+        self.prefs = load_video_prefs()
+        self.sub_size = int(self.prefs.get("sub_size", 20))
+        self.speed = float(self.prefs.get("speed", 1.0))
+        self.tracks = []
+        self.muted = False
+        self.side_visible = bool(self.prefs.get("side_visible", True))
+        self._segments_count = -1
+        self._compact = 0
 
         root.title(APP_TITLE)
-        root.geometry("1200x760")
-        root.minsize(860, 560)
+        root.geometry("1280x780")
+        root.minsize(900, 600)
         try:
             root.state("zoomed")
         except tk.TclError:
@@ -1083,22 +1158,34 @@ class App:
                 pass
         # Apparence GLOU : palette et mode choisis par l'utilisateur (bouton « Apparence »).
         self.T = theme.apply(root)
+        ui.init_fonts(root)
+        ui.follow_titlebar(root)
         theme.on_change(self.theme_changed)
 
         self.build_toolbar()
         # Barre de lecture et barre d'etat placees en premier en bas : toujours visibles,
         # meme sur un petit ecran (la video prend seulement la place restante).
         self.build_controls()
-        body = theme.paint(tk.PanedWindow(root, orient="horizontal", sashwidth=6, bd=0), bg="bg")
-        body.pack(fill="both", expand=True)
+        # Split View : lecteur (60 %) | transcription (40 %), separateur deplacable et memorise.
+        body = theme.paint(tk.PanedWindow(root, orient="horizontal", sashwidth=ui.S(root, 8), bd=0,
+                                          sashrelief="flat", opaqueresize=True), bg="bg")
+        body.pack(fill="both", expand=True, padx=ui.S(root, 12), pady=(ui.S(root, 4), ui.S(root, 6)))
+        self.body = body
         self.build_player(body)
         self.build_side(body)
+        body.bind("<ButtonRelease-1>", lambda e: self.root.after(50, self.remember_split), add="+")
+        if not self.side_visible:
+            body.forget(self.side)
+        root.after(300, lambda: self.apply_split(self.prefs.get("split", DEFAULT_SPLIT)))
 
         root.bind("<space>", self.key_toggle)
         root.bind("<Left>", lambda e: self.jump(-5))
         root.bind("<Right>", lambda e: self.jump(5))
+        root.bind("<Up>", lambda e: self.step_sentence(-1))
+        root.bind("<Down>", lambda e: self.step_sentence(1))
         root.bind("<F11>", lambda e: self.toggle_fullscreen())
         root.bind("<Escape>", lambda e: self.toggle_fullscreen(False))
+        root.bind("<Control-f>", lambda e: self.focus_search())
         root.protocol("WM_DELETE_WINDOW", self.close)
         root.after(15, self.tick)
         root.after(150, self.poll)
@@ -1108,177 +1195,715 @@ class App:
 
     # ---- construction
     def build_toolbar(self):
-        bar = ttk.Frame(self.root, style="Tool.TFrame", padding=(12, 10))
+        """Barre superieure : logo, import, langues source -> cible, qualite, attente, Assistant IA,
+        apparence, apercu et export. Dans une fenetre etroite, les commandes secondaires passent dans « ⋯ »."""
+        S = lambda px: ui.S(self.root, px)
+        bar = theme.paint(tk.Frame(self.root), bg="toolbar")
         bar.pack(fill="x")
         self.toolbar = bar
-        # Logo et nom GLOU (le logo est redessine aux couleurs de la palette choisie).
-        self.logo = theme.logo_image(30, self.T)
-        self.logo_label = ttk.Label(bar, image=self.logo, style="Tool.TLabel")
+        inner = theme.paint(tk.Frame(bar), bg="toolbar")
+        inner.pack(fill="x", padx=S(16), pady=S(10))
+        theme.paint(tk.Frame(bar, height=1), bg="border").pack(fill="x", side="bottom")
+        # Logo (redessine aux couleurs de la palette) + nom.
+        brand = theme.paint(tk.Frame(inner), bg="toolbar")
+        brand.pack(side="left")
+        self.logo = theme.logo_image(S(34), self.T)
+        self.logo_label = theme.paint(tk.Label(brand, image=self.logo, bd=0), bg="toolbar")
         self.logo_label.pack(side="left")
-        ttk.Label(bar, text=APP_TITLE, style="Brand.TLabel").pack(side="left", padx=(8, 16))
-        # Boutons de droite places AVANT les listes : dans une fenetre etroite, ce sont les listes
-        # qui se reduisent, jamais ces boutons (Tkinter retrecit d'abord les derniers places).
-        ttk.Button(bar, text="💾  Exporter", command=self.export, takefocus=False).pack(side="right")
-        ttk.Button(bar, text="🎨", width=3, command=lambda: theme.ThemeDialog(self.root), takefocus=False).pack(side="right", padx=(8, 0))
-        # Phase 5 : enregistrer une nouvelle video avec les sous-titres incrustes (fenetre_export.py).
-        ttk.Button(bar, text="🎬  Vidéo traduite", style="Accent.TButton", command=self.open_export, takefocus=False).pack(side="right", padx=(0, 8))
-        ttk.Button(bar, text="🤖  IA", command=self.configure_ai, takefocus=False).pack(side="right", padx=(0, 8))
-        self.wait_var = tk.BooleanVar(value=True)
-        ttk.Checkbutton(bar, text="Attendre", variable=self.wait_var, style="Tool.TCheckbutton",
-                        takefocus=False).pack(side="right", padx=10)
-        ttk.Button(bar, text="📂  Ouvrir", command=self.choose, takefocus=False).pack(side="left")
-        self.source = self.combo(bar, "Langue", [n for n, _ in SOURCES], 15)
-        self.target = self.combo(bar, "→", [n for n, _ in TARGETS], 14)
-        self.quality = self.combo(bar, "Qualité", [n for n, *_ in QUALITIES], 16)
-        for widget in (self.source, self.target, self.quality):
-            widget.bind("<<ComboboxSelected>>", lambda e: self.settings_changed())
+        words = theme.paint(tk.Frame(brand), bg="toolbar")
+        words.pack(side="left", padx=(S(10), S(18)))
+        self.brand_words = words
+        theme.paint(tk.Label(words, text=APP_TITLE, font=ui.font("card"), bd=0), bg="toolbar", fg="text").pack(anchor="w")
+        theme.paint(tk.Label(words, text="Traduction · Sous-titres · Doublage", font=ui.font("tiny"), bd=0),
+                    bg="toolbar", fg="muted").pack(anchor="w")
+        # Droite (placee avant le reste : jamais ecrasee).
+        right = theme.paint(tk.Frame(inner), bg="toolbar")
+        right.pack(side="right")
+        self.export_button = ui.Button(right, "Exporter ma vidéo", "download", self.export_center, variant="primary",
+                                       bg="toolbar", tooltip="Vidéo, audio, sous-titres et transcription : choisissez les formats")
+        self.export_button.pack(side="right")
+        self.preview_button = ui.Button(right, "Aperçu de la traduction", "film", self.open_export, bg="toolbar",
+                                        tooltip="Voir la vidéo avec les sous-titres incrustés, choisir le style et corriger")
+        self.preview_button.pack(side="right", padx=(0, S(8)))
+        self.more_button = ui.IconButton(right, "more", self.more_menu, "Plus d'options", bg="toolbar", variant="secondary")
+        self.theme_button = ui.IconButton(right, "palette", lambda: theme.ThemeDialog(self.root), "Apparence et thèmes",
+                                          bg="toolbar", variant="secondary")
+        self.theme_button.pack(side="right", padx=(0, S(8)))
+        self.ai_button = ui.Button(right, "Assistant IA", "sparkles", self.configure_ai, variant="ai", bg="toolbar",
+                                   tooltip="Traduction et reconnaissance plus fluides avec un service en ligne (facultatif)")
+        self.ai_button.pack(side="right", padx=(0, S(8)))
+        # Attendre la traduction (interrupteur).
+        self.wait_var = tk.BooleanVar(value=bool(self.prefs.get("wait", True)))
+        self.wait_box = theme.paint(tk.Frame(right), bg="toolbar")
+        self.wait_box.pack(side="right", padx=(0, S(16)))
+        ui.Toggle(self.wait_box, self.wait_var, command=self.save_video_prefs, bg="toolbar").pack(side="left")
+        wait_label = theme.paint(tk.Label(self.wait_box, text="Attendre la traduction", font=ui.font("label"), cursor="hand2"),
+                                 bg="toolbar", fg="text")
+        wait_label.pack(side="left", padx=(S(8), 0))
+        wait_label.bind("<Button-1>", lambda e: (self.wait_var.set(not self.wait_var.get()), self.save_video_prefs()))
+        ui.Tooltip(self.wait_box, "Met la lecture en pause quelques instants quand la traduction n'est pas encore prête, "
+                                  "pour ne jamais voir la vidéo sans sous-titres.")
+        # Gauche : importer, langues, qualite.
+        self.toolbar_inner, self.brand, self.right_tools = inner, brand, right
+        self.import_button = ui.Button(inner, "Importer une vidéo", "upload", self.choose, variant="outline", bg="toolbar",
+                                       tooltip="Ouvrir une vidéo ou un son de votre ordinateur")
+        self.import_button.pack(side="left")
+        langs = theme.paint(tk.Frame(inner), bg="toolbar")
+        self.langs = langs
+        langs.pack(side="left", padx=(S(14), 0))
+        self.source = ui.Select(langs, [(n, n) for n, _ in SOURCES], self.pref_value("source", SOURCES),
+                                command=lambda v: self.settings_changed(), bg="toolbar", width=190, icon_name="mic",
+                                title="Langue source (parlée dans la vidéo)")
+        self.source.pack(side="left")
+        ui.Tooltip(self.source, "Langue source : la langue parlée dans la vidéo")
+        self.swap_button = ui.IconButton(langs, "swap", self.swap_languages, "Inverser les langues", bg="toolbar")
+        self.swap_button.pack(side="left", padx=S(4))
+        self.target = ui.Select(langs, [(n, n) for n, _ in TARGETS], self.pref_value("target", TARGETS),
+                                command=lambda v: self.settings_changed(), bg="toolbar", width=190, icon_name="languages",
+                                title="Langue cible (traduction)")
+        self.target.pack(side="left")
+        ui.Tooltip(self.target, "Langue cible : la langue des sous-titres et de la voix")
+        self.quality_box = theme.paint(tk.Frame(inner), bg="toolbar")
+        self.quality_box.pack(side="left", padx=(S(14), 0))
+        self.quality = ui.Select(self.quality_box, [(n, n) for n, *_ in QUALITIES], self.pref_value("quality", QUALITIES),
+                                 command=lambda v: self.settings_changed(), bg="toolbar", width=210, icon_name="gauge",
+                                 title="Qualité de traitement")
+        self.quality.pack(side="left")
+        ui.Tooltip(self.quality, "Qualité de traitement : précision de la reconnaissance de la parole")
+        self.update_swap()
+        bar.bind("<Configure>", lambda e: self.root.after_idle(self.responsive_toolbar))
 
-    # Cree une liste deroulante avec son etiquette.
-    def combo(self, parent, label, values, width):
-        ttk.Label(parent, text=label, style="Tool.TLabel").pack(side="left", padx=(12, 4))
-        widget = ttk.Combobox(parent, values=values, state="readonly", width=width)
-        widget.current(0)
-        widget.pack(side="left")
-        return widget
+    def pref_value(self, key, table):
+        """Nom memorise d'une liste (langue, qualite) s'il existe encore, sinon le premier."""
+        names = [entry[0] for entry in table]
+        value = self.prefs.get(key)
+        return value if value in names else names[0]
 
-    # Zone noire de la video et sous-titres superposes.
+    def responsive_toolbar(self, force=False):
+        """Fenetre etroite : on replie les commandes une a une (menu « ⋯ », icones seules...) jusqu'a ce que
+        tout tienne, en mesurant la place vraiment necessaire (fonctionne a 100 %, 125 %, 150 %, 200 %)."""
+        width = self.toolbar.winfo_width()
+        if width < 50 or (not force and abs(width - getattr(self, "_toolbar_width", 0)) < 8):
+            return
+        self._toolbar_width = width
+        for level in range(0, 8):
+            self.toolbar_level(level)
+            self.toolbar_inner.update_idletasks()
+            if self.toolbar_inner.winfo_reqwidth() <= width - ui.S(self.root, 28):
+                break
+        self._compact = level
+
+    def toolbar_level(self, level):
+        """Applique un niveau de repli (0 = tout visible ... 7 = le plus compact)."""
+        S = lambda px: ui.S(self.root, px)
+        for widget in (self.brand, self.import_button, self.langs, self.quality_box):
+            widget.pack_forget()
+        for widget in (self.export_button, self.preview_button, self.more_button, self.theme_button, self.ai_button,
+                       self.wait_box):
+            widget.pack_forget()
+        self.brand_words.pack_forget()
+        self.brand.pack(side="left")
+        if level < 5:
+            self.brand_words.pack(side="left", padx=(S(10), S(18)))
+        else:
+            self.brand_words.pack_forget()
+            self.logo_label.pack_configure(padx=(0, S(12)))
+        self.import_button.set_text("" if level >= 7 else "Importer une vidéo")
+        self.import_button.pack(side="left")
+        for select in (self.source, self.target):
+            select.fixed_width = 150 if level >= 6 else 190
+            select.draw()
+        self.langs.pack(side="left", padx=(S(14), 0))
+        if level < 1:
+            self.quality_box.pack(side="left", padx=(S(14), 0))
+        self.export_button.set_text("Exporter" if level >= 6 else "Exporter ma vidéo")
+        self.export_button.pack(side="right")
+        self.preview_button.set_text("" if level >= 4 else "Aperçu de la traduction")
+        self.preview_button.pack(side="right", padx=(0, S(8)))
+        if level >= 1:
+            self.more_button.pack(side="right", padx=(0, S(8)))
+        if level < 3:
+            self.theme_button.pack(side="right", padx=(0, S(8)))
+            self.ai_button.pack(side="right", padx=(0, S(8)))
+        if level < 2:
+            self.wait_box.pack(side="right", padx=(0, S(16)))
+
+    def more_menu(self):
+        options = []
+        if self._compact >= 1:
+            options.append(("quality", f"Qualité de traitement : {self.quality.get()}", "gauge"))
+        if self._compact >= 2:
+            options.append(("wait", ("Ne plus attendre" if self.wait_var.get() else "Attendre") + " la traduction", "hourglass"))
+        if self._compact >= 3:
+            options.append(("ai", "Assistant IA", "sparkles"))
+            options.append(("theme", "Apparence et thèmes", "palette"))
+
+        def chosen(value):
+            if value == "quality":
+                ui.Dropdown(self.more_button, self.quality.values, self.quality.get(),
+                            lambda v: (self.quality.set(v), self.settings_changed()), title="Qualité de traitement")
+            elif value == "wait":
+                self.wait_var.set(not self.wait_var.get())
+                self.save_video_prefs()
+                ui.toast(self.root, "Attente de la traduction " + ("activée." if self.wait_var.get() else "désactivée."), "info")
+            elif value == "ai":
+                self.configure_ai()
+            elif value == "theme":
+                theme.ThemeDialog(self.root)
+        ui.Dropdown(self.more_button, options, None, chosen)
+
+    def swap_languages(self):
+        """Inverse langue source et langue cible quand les deux langues existent dans les deux listes."""
+        source_code = SOURCES[self.source.current()][1]
+        target_code = TARGETS[self.target.current()][1]
+        new_source = next((n for n, c in SOURCES if c == target_code), None)
+        new_target = next((n for n, c in TARGETS if c == source_code), None)
+        if source_code == "auto" or not new_source or not new_target:
+            ui.toast(self.root, "Inversion impossible : choisissez d'abord une langue source précise "
+                                "présente dans les deux listes.", "warning", 4200)
+            return
+        self.source.set(new_source)
+        self.target.set(new_target)
+        self.settings_changed()
+
+    def update_swap(self):
+        source_code = SOURCES[self.source.current()][1]
+        target_code = TARGETS[self.target.current()][1]
+        possible = source_code != "auto" and any(c == target_code for _, c in SOURCES) and any(c == source_code for _, c in TARGETS)
+        self.swap_button.set_enabled(possible)
+
+    # Zone de la video (carte sombre arrondie) et sous-titres sous l'image.
     def build_player(self, body):
+        S = lambda px: ui.S(self.root, px)
         player = theme.paint(tk.Frame(body), bg="bg")
-        body.add(player, stretch="always", minsize=480)
-        self.screen = theme.paint(tk.Frame(player), bg="video")
+        body.add(player, stretch="always", minsize=S(420))
+        self.player = player
+        card = ui.Card(player, padding=6, radius=16, fill="video", shadow=False, stretch=True)
+        card.pack(fill="both", expand=True)
+        self.player_card = card
+        self.screen = vui.VideoScreen(card.body, on_click=lambda: self.choose() if self.video is None else self.toggle(),
+                                      on_double=self.toggle_fullscreen)
         self.screen.pack(fill="both", expand=True)
-        self.picture = theme.paint(tk.Label(self.screen, font=("Segoe UI", 15), cursor="hand2",
-                                            text="Ouvrez une vidéo pour commencer\n\n📂  Cliquez ici"),
-                                   bg="video", fg="video_text")
-        self.picture.place(relx=0.5, rely=0.5, anchor="center")
-        self.picture.bind("<Button-1>", lambda e: self.choose() if self.video is None else self.toggle())
-        self.picture.bind("<Double-Button-1>", lambda e: self.toggle_fullscreen())
-        self.screen.bind("<Configure>", self.resized)
-        self.subtitle = theme.paint(tk.Label(player, font=("Segoe UI", self.sub_size, "bold"),
-                                             wraplength=900, justify="center", text="", height=2), bg="bg", fg="text")
-        self.subtitle.pack(fill="x", pady=(6, 0))
-        self.original = theme.paint(tk.Label(player, font=("Segoe UI", 12, "italic"),
-                                             wraplength=900, justify="center", text=""), bg="bg", fg="muted")
-        self.original.pack(fill="x", pady=(0, 6))
+        self.screen.bind("<Configure>", self.resized, add="+")
+        self.screen.bind("<<ZoomChanged>>", lambda e: self.zoom_changed())
+        self.screen.show_placeholder()
+        # Commandes flottantes de l'ecran (zoom, cadre du format, zones de securite).
+        tools = theme.paint(tk.Frame(self.screen), bg="video")
+        self.screen_tools = tools
+        ui.IconButton(tools, "zoom-out", lambda: self.screen.set_zoom(self.screen.zoom / 1.25), "Dézoomer",
+                      size="sm", variant="secondary", bg="video").pack(side="left")
+        self.zoom_label = theme.paint(tk.Label(tools, text="100 %", font=ui.font("tiny"), width=5), bg="video", fg="video_text")
+        self.zoom_label.pack(side="left")
+        ui.IconButton(tools, "zoom-in", lambda: self.screen.set_zoom(self.screen.zoom * 1.25),
+                      "Zoomer (ou Ctrl + molette) ; glissez l'image pour la déplacer", size="sm", variant="secondary",
+                      bg="video").pack(side="left")
+        ui.IconButton(tools, "crop", self.frame_menu, "Aperçu d'un format de sortie (9:16, 1:1, 4:5...)", size="sm",
+                      variant="secondary", bg="video").pack(side="left", padx=(S(8), 0))
+        ui.IconButton(tools, "layers", self.safe_menu, "Afficher les zones de sécurité des réseaux sociaux", size="sm",
+                      variant="secondary", bg="video").pack(side="left", padx=(S(4), 0))
+        ui.IconButton(tools, "maximize", self.toggle_fullscreen, "Plein écran (F11)", size="sm", variant="secondary",
+                      bg="video").pack(side="left", padx=(S(8), 0))
+        self.screen.create_window(0, 0, window=tools, anchor="ne", tags="tools")
+        self.screen.bind("<Configure>", lambda e: self.screen.coords("tools", e.width - S(10), S(10)), add="+")
+        # Sous-titres sous l'image (dans la carte sombre).
+        sub_font = ui._families.get("display-bold", "Segoe UI")
+        self.subtitle = theme.paint(tk.Label(card.body, font=(sub_font, self.sub_size, "bold"), wraplength=900,
+                                             justify="center", text="", height=2), bg="video")
+        self.subtitle.configure(fg=SUB_COLOR)
+        self.subtitle.pack(fill="x", pady=(S(8), 0))
+        self.original = theme.paint(tk.Label(card.body, font=ui.font("small"), wraplength=900, justify="center", text=""),
+                                    bg="video")
+        self.original.configure(fg=SUB_ORIGINAL)
+        self.original.pack(fill="x", pady=(0, S(8)))
 
-    # Panneau de droite : texte complet qui defile avec la phrase en cours surlignee.
+    # Panneau de droite : transcription en cartes, recherche, copie, suivi de la lecture.
     def build_side(self, body):
-        side = theme.paint(tk.Frame(body), bg="surface")
-        body.add(side, minsize=280, width=440)
+        S = lambda px: ui.S(self.root, px)
+        side = theme.paint(tk.Frame(body), bg="bg")
+        body.add(side, minsize=S(300), width=S(480))
         self.side = side
-        theme.paint(tk.Label(side, text="Transcription traduite", font=("Segoe UI Semibold", 13)),
-                    bg="surface", fg="text").pack(anchor="w", padx=12, pady=(12, 2))
-        theme.paint(tk.Label(side, text="Cliquez une phrase pour y aller.", font=("Segoe UI", 9)),
-                    bg="surface", fg="muted").pack(anchor="w", padx=12)
-        frame = theme.paint(tk.Frame(side), bg="surface")
-        frame.pack(fill="both", expand=True, padx=8, pady=8)
-        self.show_source = tk.BooleanVar(value=True)
-        theme.paint(tk.Checkbutton(side, text="Afficher aussi le texte original", variable=self.show_source,
-                                   command=self.rebuild_transcript, font=("Segoe UI", 9), takefocus=0, bd=0),
-                    bg="surface", fg="text", selectcolor="surface2", activebackground="surface",
-                    activeforeground="text").pack(anchor="w", padx=10, before=frame)
-        self.transcript = theme.paint(tk.Text(frame, wrap="word", font=("Segoe UI", 11), relief="flat", bd=0,
-                                              padx=10, pady=8, cursor="arrow", spacing1=3, spacing3=8, takefocus=0,
-                                              highlightthickness=0),
-                                      bg="surface", fg="text", insertbackground="text")
-        scroll = ttk.Scrollbar(frame, command=self.transcript.yview)
-        self.transcript.configure(yscrollcommand=scroll.set, state="disabled")
-        self.transcript.pack(side="left", fill="both", expand=True)
-        scroll.pack(side="right", fill="y")
-        self.style_transcript(self.T)
-        for sequence in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
-            self.transcript.bind(sequence, self.manual_scroll, add="+")
-        scroll.bind("<ButtonPress-1>", self.manual_scroll, add="+")
-        self.follow_button = theme.paint(tk.Button(frame, text="⤓  Suivre la lecture", command=self.resume_follow,
-                                                   relief="flat", font=("Segoe UI", 9, "bold"), padx=10, pady=4,
-                                                   cursor="hand2", takefocus=0, bd=0),
-                                         bg="accent", fg="accent_text", activebackground="accent_hover",
-                                         activeforeground="accent_text")
-        self.progress_label = theme.paint(tk.Label(side, text="", font=("Segoe UI", 10), wraplength=400, justify="left"),
-                                          bg="surface", fg="accent2")
-        self.progress_label.pack(anchor="w", padx=10, pady=(0, 10))
+        card = ui.Card(side, padding=14, radius=16, stretch=True)
+        card.pack(fill="both", expand=True)
+        b = card.body
+        head = theme.paint(tk.Frame(b), bg="surface")
+        head.pack(fill="x")
+        ui.IconButton(head, "copy", self.copy_all, "Copier toute la transcription", bg="surface",
+                      variant="secondary").pack(side="right")
+        ui.IconButton(head, "panel", self.toggle_side, "Masquer la transcription (agrandit le lecteur)",
+                      bg="surface", variant="secondary").pack(side="right", padx=(0, S(6)))
+        words = theme.paint(tk.Frame(head), bg="surface")
+        words.pack(side="left", fill="x", expand=True)
+        theme.paint(tk.Label(words, text="Transcription", font=ui.font("section"), anchor="w"), bg="surface", fg="text").pack(fill="x")
+        hint = theme.paint(tk.Label(words, text="Cliquez une phrase pour y aller · double-clic pour la corriger",
+                                    font=ui.font("small"), anchor="w", justify="left"), bg="surface", fg="muted")
+        hint.pack(fill="x")
+        words.bind("<Configure>", lambda e: hint.configure(wraplength=max(120, e.width)))
+        # recherche
+        search = theme.paint(tk.Frame(b), bg="surface")
+        search.pack(fill="x", pady=(S(12), S(8)))
+        box = ui.Card(search, padding=0, radius=10, fill="surface2", bg="surface", shadow=False)
+        box.pack(side="left", fill="x", expand=True)
+        inner = box.body
+        self._search_icon = ui.icon("search", S(16), self.T["muted"])
+        icon_label = theme.paint(tk.Label(inner, image=self._search_icon, bd=0), bg="surface2")
+        icon_label.pack(side="left", padx=(S(10), S(4)), pady=S(7))
+        self.search_var = tk.StringVar()
+        self.search_entry = theme.paint(tk.Entry(inner, textvariable=self.search_var, relief="flat", bd=0,
+                                                 font=ui.font("body"), highlightthickness=0),
+                                        bg="surface2", fg="text", insertbackground="text")
+        self.search_entry.pack(side="left", fill="x", expand=True, pady=S(7))
+        self.search_entry.bind("<KeyRelease>", lambda e: self.search_changed() if e.keysym not in ("Return", "Escape") else None)
+        self.search_entry.bind("<Return>", lambda e: self.search_step(1))
+        self.search_entry.bind("<Escape>", lambda e: (self.search_var.set(""), self.search_changed()))
+        self.search_count = theme.paint(tk.Label(inner, text="", font=ui.font("tiny")), bg="surface2", fg="muted")
+        self.search_count.pack(side="left", padx=(S(4), S(8)))
+        ui.IconButton(search, "chevron-up", lambda: self.search_step(-1), "Résultat précédent", size="sm",
+                      bg="surface").pack(side="left", padx=(S(6), 0))
+        ui.IconButton(search, "chevron-down", lambda: self.search_step(1), "Résultat suivant (Entrée)", size="sm",
+                      bg="surface").pack(side="left")
+        # options d'affichage
+        options = theme.paint(tk.Frame(b), bg="surface")
+        options.pack(fill="x", pady=(0, S(8)))
+        self.show_source = tk.BooleanVar(value=bool(self.prefs.get("show_source", True)))
+        ui.Toggle(options, self.show_source, command=self.source_toggled, bg="surface").pack(side="left")
+        label = theme.paint(tk.Label(options, text="Afficher aussi le texte original", font=ui.font("label"), cursor="hand2"),
+                            bg="surface", fg="text")
+        label.pack(side="left", padx=(S(8), 0))
+        label.bind("<Button-1>", lambda e: (self.show_source.set(not self.show_source.get()), self.source_toggled()))
+        # liste
+        holder = theme.paint(tk.Frame(b), bg="surface")
+        holder.pack(fill="both", expand=True)
+        self.transcript = vui.TranscriptList(holder, self)
+        self.transcript.pack(fill="both", expand=True)
+        self.transcript.on_user_scroll = self.manual_scroll
+        self.follow_button = ui.Button(holder, "Suivre la lecture", "follow", self.resume_follow, variant="primary",
+                                       size="sm", bg="surface")
+        self.progress_label = theme.paint(tk.Label(b, text="", font=ui.font("small"), wraplength=S(420), justify="left",
+                                                   anchor="w"), bg="surface", fg="muted")
+        self.progress_label.pack(fill="x", pady=(S(10), 0))
 
-    # Couleurs des lignes du texte (heure, original, phrase en cours) selon le theme.
+    # Couleurs de la transcription : gerees par TranscriptList (cartes) selon le theme.
     def style_transcript(self, t):
-        self.transcript.tag_configure("time", foreground=t["accent2"], font=("Segoe UI", 9, "bold"))
-        self.transcript.tag_configure("source", foreground=t["muted"], font=("Segoe UI", 9, "italic"))
-        self.transcript.tag_configure("past", foreground=t["muted"])
-        self.transcript.tag_configure("current", background=t["current"], foreground=t["current_text"],
-                                      lmargin1=4, lmargin2=4, rmargin=4)
+        self.transcript.retheme(t)
 
     # Palette ou mode change (fenetre Apparence) : on repeint ce qui n'est pas automatique.
     def theme_changed(self, t):
         self.T = t
-        self.style_transcript(t)
-        self.logo = theme.logo_image(30, t)
+        self.logo = theme.logo_image(ui.S(self.root, 34), t)
         self.logo_label.configure(image=self.logo)
-        if self.subtitle.cget("fg") not in (t["muted"],):
-            self.subtitle.configure(fg=t["text"])
+        self._search_icon = ui.icon("search", ui.S(self.root, 16), t["muted"])
+        try:
+            self.search_entry.master.winfo_children()[0].configure(image=self._search_icon)
+        except Exception:
+            pass
         self.draw_coverage()
 
-    # Barre du bas : retour/avance 10 s, lecture, volume, mode sous-titres, taille, voix, synchro, plein ecran.
+    # Barre de lecture : frise, commandes groupees (navigation, lecture, son, affichage, synchro, voix).
     def build_controls(self):
-        self.status = tk.StringVar(value="Prêt. Ouvrez une vidéo de votre ordinateur.")
-        theme.paint(tk.Label(self.root, textvariable=self.status, anchor="w", font=("Segoe UI", 9), padx=12, pady=3),
-                    bg="status", fg="muted").pack(side="bottom", fill="x")
+        S = lambda px: ui.S(self.root, px)
+        self.status = tk.StringVar(value="Prêt. Importez une vidéo de votre ordinateur.")
+        status = theme.paint(tk.Frame(self.root), bg="status")
+        status.pack(side="bottom", fill="x")
+        theme.paint(tk.Label(status, textvariable=self.status, anchor="w", font=ui.font("small"), padx=S(16), pady=S(4)),
+                    bg="status", fg="muted").pack(side="left", fill="x", expand=True)
         bar = theme.paint(tk.Frame(self.root), bg="toolbar")
         bar.pack(side="bottom", fill="x")
+        theme.paint(tk.Frame(bar, height=1), bg="border").pack(fill="x", side="top")
         self.controls = bar
-        top = theme.paint(tk.Frame(bar), bg="toolbar")
-        top.pack(fill="x", padx=10, pady=(6, 0))
         self.position_var = tk.DoubleVar(value=0)
-        self.seekbar = ttk.Scale(top, from_=0, to=1, variable=self.position_var, orient="horizontal")
-        self.seekbar.pack(fill="x")
-        self.seekbar.bind("<ButtonPress-1>", self.seek_press)
-        self.seekbar.bind("<ButtonRelease-1>", self.seek_release)
-        self.coverage = theme.paint(tk.Canvas(top, height=4, highlightthickness=0), bg="surface2")
-        self.coverage.pack(fill="x", pady=(2, 0))
+        self.timeline = vui.Timeline(bar, self.timeline_seek, self.timeline_drag)
+        self.timeline.pack(fill="x", padx=S(10), pady=(S(6), 0))
         row = theme.paint(tk.Frame(bar), bg="toolbar")
-        row.pack(fill="x", padx=10, pady=6)
-        button = dict(relief="flat", font=("Segoe UI", 11), padx=12, pady=4, bd=0, cursor="hand2", takefocus=0)
-        roles = dict(bg="surface2", fg="text", activebackground="border", activeforeground="text")
+        row.pack(fill="x", padx=S(14), pady=(S(2), S(10)))
+        # navigation + lecture
+        nav = theme.paint(tk.Frame(row), bg="toolbar")
+        nav.pack(side="left")
+        ui.IconButton(nav, "prev", lambda: self.step_sentence(-1), "Phrase précédente (↑)", bg="toolbar").pack(side="left")
+        ui.IconButton(nav, "back10", lambda: self.jump(-10), "Reculer de 10 secondes", bg="toolbar").pack(side="left", padx=(S(2), 0))
+        self.play_button = ui.Button(nav, "", "play", self.toggle, variant="primary", size="xl", bg="toolbar",
+                                     radius=26, tooltip="Lecture / pause (barre d'espace)")
+        self.play_button.pack(side="left", padx=S(8))
+        ui.IconButton(nav, "fwd10", lambda: self.jump(10), "Avancer de 10 secondes", bg="toolbar").pack(side="left", padx=(0, S(2)))
+        ui.IconButton(nav, "next", lambda: self.step_sentence(1), "Phrase suivante (↓)", bg="toolbar").pack(side="left")
+        self.time_label = theme.paint(tk.Label(row, text="00:00 / 00:00", font=ui.font("mono")), bg="toolbar", fg="text")
+        self.time_label.pack(side="left", padx=(S(16), 0))
+        # droite : son | vitesse, sous-titres, taille | piste, synchro, voix | disposition, plein ecran
+        right = theme.paint(tk.Frame(row), bg="toolbar")
+        right.pack(side="right")
 
-        def make(parent, accent=False, **options):
-            """Bouton de la barre du bas, aux couleurs du theme (accent = bouton principal)."""
-            colors = dict(bg="accent", fg="accent_text", activebackground="accent_hover",
-                          activeforeground="accent_text") if accent else roles
-            return theme.paint(tk.Button(parent, **button, **options), **colors)
-        make(row, text="⏪ 10 s", command=lambda: self.jump(-10)).pack(side="left")
-        self.play_button = make(row, accent=True, text="▶  Lecture", width=10, command=self.toggle)
-        self.play_button.pack(side="left", padx=6)
-        make(row, text="10 s ⏩", command=lambda: self.jump(10)).pack(side="left")
-        self.time_label = theme.paint(tk.Label(row, text="00:00 / 00:00", font=("Segoe UI", 11)), bg="toolbar", fg="text")
-        self.time_label.pack(side="left", padx=14)
-        make(row, text="⛶", command=self.toggle_fullscreen).pack(side="right")
-        make(row, text="+", command=lambda: self.shift_sync(0.25)).pack(side="right")
-        self.sync_label = theme.paint(tk.Label(row, text="+0.00 s", font=("Segoe UI", 10), width=7), bg="toolbar", fg="text")
-        self.sync_label.pack(side="right")
-        make(row, text="−", command=lambda: self.shift_sync(-0.25)).pack(side="right")
-        theme.paint(tk.Label(row, text="Synchro", font=("Segoe UI", 10)), bg="toolbar", fg="muted").pack(side="right", padx=(10, 4))
-        self.voice_mode = ttk.Combobox(row, values=VOICE_MODES, state="readonly", width=24)
-        self.voice_mode.current(0)
-        self.voice_mode.pack(side="right", padx=(8, 12))
-        self.voice_mode.bind("<<ComboboxSelected>>", lambda e: self.voice_changed())
-        theme.paint(tk.Label(row, text="🗣", font=("Segoe UI", 12)), bg="toolbar", fg="text").pack(side="right")
-        make(row, text="A+", command=lambda: self.font_step(2)).pack(side="right", padx=(4, 6))
-        make(row, text="A−", command=lambda: self.font_step(-2)).pack(side="right")
-        self.display = ttk.Combobox(row, values=DISPLAY, state="readonly", width=18)
-        self.display.current(0)
-        self.display.pack(side="right", padx=8)
-        self.display.bind("<<ComboboxSelected>>", lambda e: self.show_subtitle(force=True))
-        theme.paint(tk.Label(row, text="Sous-titres", font=("Segoe UI", 10)), bg="toolbar", fg="muted").pack(side="right")
-        self.volume = ttk.Scale(row, from_=0, to=1000, orient="horizontal", length=110,
-                                command=lambda v: self.apply_volume())
-        self.volume.set(800)
-        self.volume.pack(side="right", padx=(4, 16))
-        theme.paint(tk.Label(row, text="🔊", font=("Segoe UI", 11)), bg="toolbar", fg="text").pack(side="right")
+        self.controls_right = right
+        self.separators = []
+
+        def separator():
+            line = theme.paint(tk.Frame(right, width=1, height=S(24)), bg="border")
+            self.separators.append(line)
+            line.pack(side="left", padx=S(10))
+        self.mute_button = ui.IconButton(right, "volume", self.toggle_mute, "Couper / remettre le son", bg="toolbar")
+        self.mute_button.pack(side="left")
+        self.volume = ui.Slider(right, 0, 1000, command=lambda v: self.volume_changed(), length=100, bg="toolbar")
+        self.volume.set(self.prefs.get("volume", 800), notify=False)
+        self.volume.pack(side="left", padx=(S(2), 0))
+        separator()
+        self.speed_select = ui.Select(right, SPEEDS, self.speed if self.speed in dict(SPEEDS) else 1.0,
+                                      command=self.speed_changed, bg="toolbar", size="sm", width=78, title="Vitesse de lecture")
+        self.speed_select.pack(side="left")
+        ui.Tooltip(self.speed_select, "Vitesse de lecture")
+        self.display = ui.Select(right, [(i, n) for i, n in enumerate(DISPLAY)], int(self.prefs.get("display", 0)) % len(DISPLAY),
+                                 command=lambda v: (self.show_subtitle(force=True), self.save_video_prefs()), bg="toolbar",
+                                 size="sm", width=196, icon_name="captions", title="Sous-titres affichés")
+        self.display.pack(side="left", padx=(S(6), 0))
+        self.size_box = theme.paint(tk.Frame(right), bg="toolbar")
+        self.size_box.pack(side="left", padx=(S(6), 0))
+        ui.IconButton(self.size_box, "minus", lambda: self.font_step(-2), "Réduire la taille des sous-titres", size="sm",
+                      bg="toolbar").pack(side="left")
+        ui.IconButton(self.size_box, "type", lambda: self.font_step(0), "Taille des sous-titres (cliquez pour revenir à 20)",
+                      size="sm", bg="toolbar").pack(side="left")
+        ui.IconButton(self.size_box, "plus", lambda: self.font_step(2), "Agrandir les sous-titres", size="sm",
+                      bg="toolbar").pack(side="left")
+        separator()
+        self.track_select = ui.Select(right, [(0, "Piste 1")], 0, command=self.track_changed, bg="toolbar", size="sm",
+                                      width=124, icon_name="music", title="Piste audio")
+        self.track_select.pack(side="left")
+        ui.Tooltip(self.track_select, "Piste audio de la vidéo (si elle en a plusieurs)")
+        sync = theme.paint(tk.Frame(right), bg="toolbar")
+        sync.pack(side="left", padx=(S(8), 0))
+        self.sync_box = sync
+        ui.IconButton(sync, "minus", lambda: self.shift_sync(-0.25), "Sous-titres et voix : 0,25 s plus tôt", size="sm",
+                      bg="toolbar").pack(side="left")
+        self.sync_label = theme.paint(tk.Label(sync, text="+0.00 s", font=ui.font("mono"), width=7), bg="toolbar", fg="text")
+        self.sync_label.pack(side="left")
+        ui.Tooltip(self.sync_label, "Synchronisation des sous-titres et de la voix")
+        ui.IconButton(sync, "plus", lambda: self.shift_sync(0.25), "Sous-titres et voix : 0,25 s plus tard", size="sm",
+                      bg="toolbar").pack(side="left")
+        self.voice_mode = ui.Select(right, [(i, n) for i, n in enumerate(VOICE_MODES)], 0,
+                                    command=lambda v: self.voice_changed(), bg="toolbar", size="sm", width=200,
+                                    icon_name="mic", title="Voix de doublage en direct")
+        self.voice_mode.pack(side="left", padx=(S(8), 0))
+        separator()
+        self.settings_button = ui.IconButton(right, "sliders", self.playback_menu, "Réglages de lecture", bg="toolbar")
+        self.layout_button = ui.IconButton(right, "layout", self.layout_menu, "Disposition : lecteur / transcription",
+                                           bg="toolbar")
+        self.layout_button.pack(side="left")
+        self.full_button = ui.IconButton(right, "maximize", self.toggle_fullscreen, "Plein écran (F11)", bg="toolbar")
+        self.full_button.pack(side="left", padx=(S(2), 0))
+        self.controls_row = row
+        self._controls_width = 0
+        self.controls_level = 0
+        row.bind("<Configure>", lambda e: self.root.after_idle(self.responsive_controls))
+
+    def responsive_controls(self, force=False):
+        """Barre de lecture etroite : voix, synchro, vitesse et taille passent dans « Réglages de lecture »."""
+        width = self.controls_row.winfo_width()
+        if width < 50 or (not force and abs(width - self._controls_width) < 8):
+            return
+        self._controls_width = width
+        for level in range(0, 7):
+            self.controls_layout(level)
+            self.controls_row.update_idletasks()
+            if self.controls_row.winfo_reqwidth() <= width:
+                break
+        self.controls_level = level
+
+    def controls_layout(self, level):
+        S = lambda px: ui.S(self.root, px)
+        right = self.controls_right
+        for child in right.winfo_children():
+            child.pack_forget()
+        sep = iter(self.separators)
+        self.mute_button.pack(side="left")
+        self.volume.length = 70 if level >= 5 else 100
+        self.volume.draw()
+        self.volume.pack(side="left", padx=(S(2), 0))
+        next(sep).pack(side="left", padx=S(10))
+        if level < 4:
+            self.speed_select.pack(side="left", padx=(0, S(6)))
+        self.display.fixed_width = 150 if level >= 5 else 196
+        self.display.draw()
+        self.display.pack(side="left")
+        if level < 6:
+            self.size_box.pack(side="left", padx=(S(6), 0))
+        next(sep).pack(side="left", padx=S(10))
+        if len(self.tracks) > 1 and level < 1:
+            self.track_select.pack(side="left", padx=(0, S(8)))
+        if level < 3:
+            self.sync_box.pack(side="left", padx=(0, S(8)))
+        if level < 2:
+            self.voice_mode.pack(side="left")
+        if level >= 1:
+            self.settings_button.pack(side="left")
+        next(sep).pack(side="left", padx=S(10))
+        self.layout_button.pack(side="left")
+        self.full_button.pack(side="left", padx=(S(2), 0))
+
+    def playback_menu(self):
+        """Commandes repliees de la barre de lecture (fenetre etroite)."""
+        level = self.controls_level
+        options = []
+        if level >= 4:
+            options.append(("speed", f"Vitesse de lecture : {dict(SPEEDS)[self.speed]}", "gauge"))
+        if level >= 6:
+            options.append(("size", f"Taille des sous-titres : {self.sub_size}", "type"))
+        if len(self.tracks) > 1:
+            options.append(("track", f"Piste audio : {self.track_select.get() + 1}", "music"))
+        if level >= 3:
+            options.append(("sync", f"Synchronisation : {self.sync_offset:+.2f} s", "clock"))
+        if level >= 2:
+            options.append(("voice", VOICE_MODES[self.voice_mode.current()], "mic"))
+        anchor = self.settings_button
+
+        def chosen(value):
+            if value == "speed":
+                ui.Dropdown(anchor, SPEEDS, self.speed, lambda v: (self.speed_select.set(v), self.speed_changed(v)),
+                            title="Vitesse de lecture")
+            elif value == "size":
+                ui.Dropdown(anchor, [(-2, "Plus petits", "minus"), (0, "Taille normale (20)", "type"), (2, "Plus grands", "plus")],
+                            None, self.font_step, title="Taille des sous-titres")
+            elif value == "track":
+                ui.Dropdown(anchor, self.track_select.values, self.track_select.get(),
+                            lambda v: (self.track_select.set(v), self.track_changed(v)), title="Piste audio")
+            elif value == "sync":
+                ui.Dropdown(anchor, [(-0.5, "0,5 s plus tôt"), (-0.25, "0,25 s plus tôt"), (0, "Réglage d'origine"),
+                                     (0.25, "0,25 s plus tard"), (0.5, "0,5 s plus tard")], None,
+                            lambda v: self.shift_sync(v) if v else self.shift_sync(-self.sync_offset), title="Synchronisation")
+            elif value == "voice":
+                ui.Dropdown(anchor, self.voice_mode.values, self.voice_mode.get(),
+                            lambda v: (self.voice_mode.set(v), self.voice_changed()), title="Voix de doublage en direct")
+        ui.Dropdown(anchor, options, None, chosen, title="Réglages de lecture")
+
+    # ---- disposition (Split View)
+    def apply_split(self, ratio):
+        """Place le separateur : ratio = part de la largeur donnee au lecteur."""
+        if not self.side_visible:
+            return
+        self.root.update_idletasks()
+        width = self.body.winfo_width()
+        if width > 100:
+            try:
+                self.body.sash_place(0, int(width * max(0.2, min(0.85, ratio))), 0)
+            except tk.TclError:
+                pass
+
+    def remember_split(self):
+        if not self.side_visible:
+            return
+        try:
+            x = self.body.sash_coord(0)[0]
+        except tk.TclError:
+            return
+        width = max(1, self.body.winfo_width())
+        ratio = round(x / width, 3)
+        if abs(ratio - self.prefs.get("split", DEFAULT_SPLIT)) > 0.01:
+            self.prefs["split"] = ratio
+            self.prefs["split_user"] = True
+            self.save_video_prefs()
+
+    def toggle_side(self, show=None):
+        show = (not self.side_visible) if show is None else show
+        if show == self.side_visible:
+            return
+        self.side_visible = show
+        if show:
+            self.body.add(self.side, minsize=ui.S(self.root, 300), width=ui.S(self.root, 480))
+            self.root.after(60, lambda: self.apply_split(self.prefs.get("split", DEFAULT_SPLIT)))
+        else:
+            self.body.forget(self.side)
+        self.save_video_prefs()
+
+    def layout_menu(self):
+        options = [("defaut", "Disposition par défaut (60 % / 40 %)", "layout"),
+                   ("lecteur", "Agrandir le lecteur vidéo", "maximize"),
+                   ("texte", "Agrandir la transcription", "list"),
+                   ("cacher", "Afficher la transcription" if not self.side_visible else "Masquer la transcription", "panel")]
+
+        def chosen(value):
+            if value == "cacher":
+                self.toggle_side()
+                return
+            self.toggle_side(True)
+            ratio = {"defaut": self.orientation_split(None), "lecteur": 0.78, "texte": 0.36}[value]
+            self.prefs["split"] = ratio
+            self.prefs["split_user"] = value != "defaut"
+            self.root.after(80, lambda: self.apply_split(ratio))
+            self.save_video_prefs()
+        ui.Dropdown(self.layout_button, options, None, chosen, title="Disposition")
+
+    def orientation_split(self, size):
+        """Part du lecteur adaptee a l'orientation : verticale 42 %, carree 50 %, horizontale 60 %."""
+        size = size or self.size
+        if not size:
+            return DEFAULT_SPLIT
+        ratio = size[0] / max(1, size[1])
+        return 0.42 if ratio < 0.85 else 0.5 if ratio < 1.2 else DEFAULT_SPLIT
+
+    # ---- preferences de GLOU Video
+    def save_video_prefs(self):
+        try:
+            self.prefs.update({"source": self.source.get(), "target": self.target.get(), "quality": self.quality.get(),
+                               "wait": bool(self.wait_var.get()), "show_source": bool(self.show_source.get()),
+                               "volume": int(self.volume.get()), "speed": self.speed, "sub_size": self.sub_size,
+                               "display": int(self.display.get()), "side_visible": self.side_visible})
+        except Exception:
+            pass
+        save_video_prefs(self.prefs)
+
+    # ---- son : volume, muet, vitesse, piste
+    def volume_changed(self):
+        if self.muted and self.volume.get() > 0:
+            self.muted = False
+            self.mute_button.set_text(icon_name="volume")
+        self.apply_volume()
+        self.save_video_prefs()
+
+    def toggle_mute(self):
+        self.muted = not self.muted
+        self.mute_button.set_text(icon_name="mute" if self.muted else "volume")
+        self.apply_volume()
+
+    def speed_changed(self, value):
+        self.speed = float(value)
+        if self.audio:
+            self.audio.set_speed(self.speed)
+        self.save_video_prefs()
+        if self.voice_on() and self.speed != 1.0:
+            ui.toast(self.root, "La voix de doublage en direct reste plus juste à vitesse normale (1×).", "info", 4000)
+
+    def track_changed(self, value):
+        if not self.audio or not self.video:
+            return
+        position = self.audio.position()
+        playing = self.audio.playing
+        self.audio.close()
+        self.audio = AudioPlayer(self.video, self.duration, bool(self.tracks), self.tmpdir, track=int(value), speed=self.speed)
+        self.apply_volume()
+        self.audio.seek(position)
+        if playing:
+            self.audio.play(position)
+        self.update_play_button()
+        ui.toast(self.root, f"Piste audio {int(value) + 1} sélectionnée.", "info")
+
+    # ---- navigation par phrase
+    def step_sentence(self, step):
+        if not self.audio or not self.items:
+            return
+        position = self.audio.position() + self.sync_offset
+        index = bisect.bisect_right(self.starts, position + 0.05) - 1
+        if step < 0 and index >= 0 and position - self.items[index]["start"] > 1.5:
+            target = index                                  # retour au debut de la phrase en cours
+        else:
+            target = max(0, min(len(self.items) - 1, index + step))
+        self.seek(self.items[target]["start"] - self.sync_offset)
+
+    # ---- transcription : recherche, copie, correction
+    def focus_search(self):
+        if not self.side_visible:
+            self.toggle_side(True)
+        self.search_entry.focus_set()
+        return "break"
+
+    def search_changed(self):
+        count = self.transcript.search(self.search_var.get())
+        query = self.search_var.get().strip()
+        self.search_count.configure(text="" if not query else (f"1/{count}" if count else "0 résultat"))
+        if count:
+            self.follow_after = time.monotonic() + 8.0
+
+    def search_step(self, step):
+        if not self.transcript.matches:
+            return "break"
+        self.transcript.next_match(step)
+        self.follow_after = time.monotonic() + 8.0
+        self.search_count.configure(text=f"{self.transcript.match_index + 1}/{len(self.transcript.matches)}")
+        self.follow_button.place(relx=1.0, rely=1.0, x=-ui.S(self.root, 18), y=-ui.S(self.root, 12), anchor="se")
+        return "break"
+
+    def copy_text(self, text, message="Copié dans le presse-papiers."):
+        self.root.clipboard_clear()
+        self.root.clipboard_append(text)
+        ui.toast(self.root, message)
+
+    def copy_all(self):
+        if not self.items:
+            ui.toast(self.root, "La transcription est encore vide.", "info")
+            return
+        lines = []
+        for item in self.items:
+            lines.append(f"[{clock(item['start'])}] {item['translation']}")
+            if self.show_source.get() and item["original"] != item["translation"]:
+                lines.append(f"          {item['original']}")
+        self.copy_text("\n".join(lines), f"Transcription copiée ({len(self.items)} phrases).")
+
+    def edit_item(self, index):
+        """Corriger la traduction d'une phrase (gardee dans le cache, utilisee par les exports)."""
+        if not (0 <= index < len(self.items)):
+            return
+        item = self.items[index]
+        t = theme.current()
+        S = lambda px: ui.S(self.root, px)
+        modal = ui.Modal(self.root, width=560, blur=False)
+        tk.Label(modal.body, text="Corriger la phrase", font=ui.font("section"), bg=t["surface"], fg=t["text"],
+                 anchor="w").pack(fill="x")
+        tk.Label(modal.body, text=f"{clock(item['start'])} · texte d'origine :", font=ui.font("small"), bg=t["surface"],
+                 fg=t["muted"], anchor="w").pack(fill="x", pady=(S(8), 0))
+        tk.Label(modal.body, text=item["original"], font=ui.font("body"), bg=t["surface"], fg=t["muted"], anchor="w",
+                 justify="left", wraplength=S(500)).pack(fill="x")
+        tk.Label(modal.body, text="Traduction :", font=ui.font("label"), bg=t["surface"], fg=t["text"],
+                 anchor="w").pack(fill="x", pady=(S(12), S(4)))
+        area = tk.Text(modal.body, height=4, wrap="word", font=ui.font("body"), relief="flat", bg=t["surface2"],
+                       fg=t["text"], insertbackground=t["text"], padx=S(10), pady=S(8), highlightthickness=1,
+                       highlightbackground=t["border"], highlightcolor=t["accent"])
+        area.insert("1.0", item["translation"])
+        area.pack(fill="x")
+        area.after(80, area.focus_set)
+        row = tk.Frame(modal.body, bg=t["surface"])
+        row.pack(fill="x", pady=(S(16), 0))
+
+        def save():
+            text = " ".join(area.get("1.0", "end").split())
+            modal.close(text or None)
+        ui.Button(row, "Enregistrer", "check", save, variant="primary", bg="surface").pack(side="right")
+        ui.Button(row, "Annuler", None, lambda: modal.close(None), bg="surface").pack(side="right", padx=(0, S(8)))
+        text = modal.show()
+        if text and text != item["translation"]:
+            item["translation"] = text
+            item["modifie"] = True
+            self.dirty = True
+            self.save_cache(force=True)
+            self.transcript.relayout()
+            self.show_subtitle(force=True)
+            ui.toast(self.root, "Les sous-titres ont été mis à jour.")
+
+    def source_toggled(self):
+        self.transcript.relayout()
+        self.save_video_prefs()
+
+    # ---- ecran : zoom, cadre, zones de securite
+    def zoom_changed(self):
+        self.zoom_label.configure(text=f"{round(self.screen.zoom * 100)} %")
+        self.fit_picture()
+
+    def frame_menu(self):
+        options = [(None, "Aucun cadre (image entière)")] + [(r, label) for r, label in FRAME_RATIOS]
+
+        def chosen(value):
+            self.screen.frame_ratio = value
+            self.screen.layout()
+        ui.Dropdown(self.screen_tools, options, self.screen.frame_ratio, chosen, title="Aperçu du format de sortie")
+
+    def safe_menu(self):
+        options = [(None, "Masquer les zones de sécurité")] + [(n, f"Zones de sécurité : {n}") for n in vui.SAFE_ZONES]
+
+        def chosen(value):
+            self.screen.safe_zone = value
+            self.screen.layout()
+        ui.Dropdown(self.screen_tools, options, self.screen.safe_zone, chosen, title="Zones de sécurité")
 
     # ---- voix
     def apply_volume(self):
         if not self.audio:
             return
         mode = self.voice_mode.current() if hasattr(self, "voice_mode") else 0
-        self.audio.set_volume(float(self.volume.get()) * VOICE_DUCK.get(mode, 1.0))
+        level = 0.0 if getattr(self, "muted", False) else float(self.volume.get())
+        self.audio.set_volume(level * VOICE_DUCK.get(mode, 1.0))
 
     # Reaction au choix d'une voix dans la liste.
     def voice_changed(self):
@@ -1369,12 +1994,13 @@ class App:
     # Met a jour le bouton 'IA en ligne' selon le reglage actif.
     def show_ai_state(self):
         state = cloud_status()
-        self.status.set("IA en ligne active : " + state if state else "Mode 100 % local (gratuit). Bouton « 🤖 IA » pour une traduction plus fluide.")
+        self.status.set("Assistant IA actif : " + state if state else
+                        "Mode 100 % local (gratuit et privé). « Assistant IA » pour une traduction plus fluide.")
 
     # ---- fichiers
     def choose(self):
         start = Path(self.video).parent if self.video else Path.home() / "Videos"
-        path = filedialog.askopenfilename(title="Ouvrir une vidéo", initialdir=str(start), filetypes=MEDIA_TYPES)
+        path = filedialog.askopenfilename(title="Importer une vidéo", initialdir=str(start), filetypes=MEDIA_TYPES)
         if path:
             self.open(Path(path))
 
@@ -1398,16 +2024,21 @@ class App:
     # Ouvre une video : lecture, cache des traductions, demarrage de la traduction.
     def open(self, path):
         if not path.is_file():
-            messagebox.showwarning(APP_TITLE, f"Fichier introuvable :\n{path}")
+            ui.message(self.root, "warning", "Fichier introuvable",
+                       "Ce fichier n'existe plus à cet endroit. Il a peut-être été déplacé ou renommé.", details=str(path))
             return
         try:
             duration, size, has_audio = probe(path)
+            self.tracks = audio_tracks(path)
         except Exception as error:
             log(traceback.format_exc())
-            messagebox.showerror(APP_TITLE, f"Ce fichier ne peut pas être lu.\n\n{error}")
+            ui.message(self.root, "error", "Cette vidéo ne peut pas être lue",
+                       "Le fichier est peut-être abîmé ou dans un format non pris en charge. Essayez une autre vidéo "
+                       "(MP4, MKV, MOV, WebM...).", details=f"{path}\n\n{error}")
             return
         if duration <= 0:
-            messagebox.showerror(APP_TITLE, "Durée de la vidéo inconnue : ce fichier ne peut pas être lu.")
+            ui.message(self.root, "error", "Durée inconnue", "La durée de ce fichier est introuvable : il ne peut pas être lu.",
+                       details=str(path))
             return
         self.stop_media()
         self.video, self.duration, self.size = path, duration, size
@@ -1418,25 +2049,33 @@ class App:
         self.rebuild_transcript()
         self.subtitle.configure(text="")
         self.original.configure(text="")
-        self.seekbar.configure(to=duration)
+        self.timeline.set_duration(duration)
+        self.timeline.set_position(0)
         self.position_var.set(0)
+        self.track_select.set_values([(i, label) for i, label in enumerate(self.tracks)] or [(0, "Aucune piste")], 0)
+        self.track_select.set_enabled(len(self.tracks) > 1)
+        self.responsive_controls(force=True)
         self.load_cache()
-        self.audio = AudioPlayer(path, duration, has_audio, self.tmpdir)
+        self.audio = AudioPlayer(path, duration, has_audio, self.tmpdir, track=0, speed=self.speed)
         self.apply_volume()
         self.audio.prepare(0)
+        self.screen.set_zoom(1.0)
         if size:
-            self.picture.configure(text="", image="", cursor="")
-            self.picture.place(relx=0.5, rely=0.5, anchor="center")
+            self.screen.placeholder = False
+            self.screen.show_placeholder("Chargement de l'image…", "film")
             self.decoder = VideoDecoder(path)
             self.fit_picture()
             self.decoder.start()
             self.decoder.seek(0.0)
             self.need_frame = True
+            if not self.prefs.get("split_user"):
+                self.root.after(100, lambda: self.apply_split(self.orientation_split(size)))
         else:
             self.photo = None
-            self.picture.configure(image="", text="🎵\n" + path.name, font=("Segoe UI", 18), cursor="")
+            self.screen.show_placeholder(path.name, "music")
         self.start_transcriber()
         self.update_play_button()
+        self.update_swap()
 
     # Demarre la reconnaissance + traduction avec les reglages choisis.
     def start_transcriber(self):
@@ -1454,6 +2093,8 @@ class App:
 
     # Un reglage a change (langue, qualite) : on relance la traduction.
     def settings_changed(self):
+        self.update_swap()
+        self.save_video_prefs()
         if not self.video:
             return
         self.stop_transcriber_only()
@@ -1509,18 +2150,22 @@ class App:
             pass
         self.last_save = time.monotonic()
 
-    # Ouvre la fenetre « Enregistrer la video traduite » (styles, apercu, correction, MP4 incruste).
+    # Ouvre la fenetre « Apercu de la traduction » (styles, apercu, correction, MP4 incruste).
     def open_export(self):
         if not self.video or not self.items:
-            messagebox.showinfo(APP_TITLE, "Ouvrez d'abord une vidéo et attendez que des phrases soient traduites.")
+            ui.message(self.root, "info", "Pas encore de traduction",
+                       "Importez d'abord une vidéo et attendez que quelques phrases soient traduites.")
             return
         if not self.size:
-            messagebox.showinfo(APP_TITLE, "Ce fichier est un son sans image : utilisez « Exporter » pour les sous-titres (.srt) et le texte.")
+            ui.message(self.root, "info", "Fichier audio sans image",
+                       "Ce fichier est un son : utilisez « Exporter ma vidéo » pour les sous-titres et la transcription.")
             return
-        if not self.complete and not messagebox.askyesno(
-                APP_TITLE, "La traduction de toute la vidéo n'est pas encore terminée.\n\n"
-                          "Ouvrir quand même ? Seules les phrases déjà traduites seront incrustées."):
-            return
+        if not self.complete:
+            choice = ui.message(self.root, "question", "Traduction pas encore terminée",
+                                "Seules les phrases déjà traduites apparaîtront dans l'aperçu et dans la vidéo exportée.",
+                                buttons=[("Attendre", "secondary"), ("Ouvrir quand même", "primary")])
+            if choice != "Ouvrir quand même":
+                return
         if self.audio and self.audio.playing:
             self.toggle()
         try:
@@ -1529,26 +2174,44 @@ class App:
             fenetre_export.ExportWindow(self.root, self, self.video, self.items, self.language,
                                         TARGETS[self.target.current()][1], self.duration, position)
         except ImportError as error:
-            messagebox.showerror(APP_TITLE, f"Module manquant : {error}.\nRelancez INSTALLER_POLYGLOT_VIDEO.vbs (installe Pillow).")
+            ui.message(self.root, "error", "Module manquant",
+                       "Relancez INSTALLER_POLYGLOT_VIDEO.vbs pour installer les éléments nécessaires.", details=str(error))
+
+    # « Exporter ma video » : centre d'exportation (lot 4) ; en attendant, sous-titres + texte.
+    def export_center(self):
+        try:
+            import centre_export
+        except ImportError:
+            self.export()
+            return
+        if not self.video or not self.items:
+            ui.message(self.root, "info", "Rien à exporter pour l'instant",
+                       "Importez une vidéo et attendez que des phrases soient traduites.")
+            return
+        centre_export.open_center(self)
 
     # Exporte les sous-titres (.srt) et le texte (.txt).
     def export(self, silent=False):
         if not self.items:
             if not silent:
-                messagebox.showinfo(APP_TITLE, "Aucun sous-titre à exporter pour l'instant.")
+                ui.message(self.root, "info", "Rien à exporter pour l'instant", "Aucun sous-titre n'est encore prêt.")
             return
         try:
             outputs = export_files(self.video, self.items, self.language, TARGETS[self.target.current()][1])
         except OSError as error:
             log(f"Export impossible : {error}")
             if not silent:
-                messagebox.showerror(APP_TITLE, f"Écriture impossible : {error}")
+                ui.message(self.root, "error", "Enregistrement impossible",
+                           "Les fichiers n'ont pas pu être écrits à côté de la vidéo (dossier protégé ou disque plein).",
+                           details=str(error))
             return
         if silent:
             return
-        partial = "" if self.complete else "\n\nLa traduction n'est pas encore terminée : seules les parties prêtes sont exportées."
-        if messagebox.askyesno(APP_TITLE, "Sous-titres enregistrés à côté de la vidéo :\n\n" +
-                               "\n".join(p.name for p in outputs) + partial + "\n\nOuvrir le dossier ?"):
+        partial = " La traduction n'est pas encore terminée : seules les parties prêtes sont exportées." if not self.complete else ""
+        choice = ui.message(self.root, "success", "Vos sous-titres sont prêts !",
+                            "Enregistrés à côté de la vidéo : " + ", ".join(p.name for p in outputs) + "." + partial,
+                            buttons=[("Fermer", "secondary"), ("Ouvrir le dossier", "primary")])
+        if choice == "Ouvrir le dossier":
             subprocess.Popen(["explorer", "/select,", str(outputs[0])])
 
     # ---- lecture
@@ -1575,7 +2238,7 @@ class App:
 
     def update_play_button(self):
         playing = bool(self.audio and (self.audio.playing or self.auto_paused))
-        self.play_button.configure(text="⏸  Pause" if playing else "▶  Lecture")
+        self.play_button.set_text(icon_name="pause" if playing else "play")
 
     # Saute a la position 'at' (secondes) : son, image et traduction suivent.
     def seek(self, at):
@@ -1593,66 +2256,58 @@ class App:
         if self.transcriber:
             self.transcriber.playhead = at
         self.position_var.set(at)
+        self.timeline.set_position(at)
         self.show_subtitle(force=True)
+
+    def timeline_drag(self, dragging):
+        self.dragging = dragging
+
+    def timeline_seek(self, at):
+        self.dragging = False
+        self.seek(at)
 
     # Avance ou recule de 'delta' secondes.
     def jump(self, delta):
         if self.audio:
             self.seek(self.audio.position() + delta)
 
-    def seek_press(self, event):
-        self.dragging = True
-
-    def seek_release(self, event):
-        self.dragging = False
-        width = max(1, self.seekbar.winfo_width())
-        self.seek(max(0.0, min(1.0, event.x / width)) * self.duration)
-
     # Clic sur une phrase du texte : la video va a cet endroit.
     def transcript_click(self, index):
         if 0 <= index < len(self.items):
             self.seek(self.items[index]["start"])
 
-    # Affiche une ligne dans le panneau de texte.
     def render_item(self, index):
-        item, tag = self.items[index], f"i{index}"
-        text = self.transcript
-        text.insert("end", clock(item["start"]) + "  ", ("time", tag))
-        text.insert("end", item["translation"] + "\n", (tag,))
-        if self.show_source.get() and item["original"] != item["translation"]:
-            text.insert("end", item["original"] + "\n", ("source", tag))
-        text.tag_bind(tag, "<Button-1>", lambda e, i=index: self.transcript_click(i))
+        self.transcript.append(index)
 
-    # Redessine tout le panneau de texte (apres changement de mode ou de taille).
+    # Redessine toute la transcription (apres changement de mode ou de taille).
     def rebuild_transcript(self):
-        text = self.transcript
-        position = text.yview()[0]
-        text.configure(state="normal")
-        text.delete("1.0", "end")
-        for index in range(len(self.items)):
-            self.render_item(index)
-        text.configure(state="disabled")
-        text.yview_moveto(position)
+        self.transcript.active = None
+        self.transcript.relayout(keep=True)
         self.current_item = -1
         self.highlight_item = -1
 
     # La fenetre a change de taille : on adapte l'image.
     def resized(self, event=None):
         self.fit_picture()
-        self.subtitle.configure(wraplength=max(300, self.screen.winfo_width() - 60))
-        self.original.configure(wraplength=max(300, self.screen.winfo_width() - 60))
+        width = max(300, self.screen.winfo_width() - 60)
+        self.subtitle.configure(wraplength=width)
+        self.original.configure(wraplength=width)
 
-    # Calcule la taille de l'image pour remplir l'ecran sans deformer.
+    # Calcule la taille de l'image pour remplir l'ecran sans deformer (x zoom).
     def fit_picture(self):
         if not (self.decoder and self.size):
             return
         width = max(160, self.screen.winfo_width())
         height = max(90, self.screen.winfo_height())
         vw, vh = self.size
-        scale = min(width / vw, height / vh, 1.0 if vw >= 960 else 2.0)
+        zoom = self.screen.zoom
+        scale = min(width / vw, height / vh, 1.0 if vw >= 960 else 2.0) * zoom
         w = max(2, int(vw * scale) // 2 * 2)
         h = max(2, int(vh * scale) // 2 * 2)
-        w, h = min(w, 1280), min(h, 720)
+        limit_w, limit_h = (1280, 720) if zoom <= 1.0 else (2560, 1440)
+        if w > limit_w or h > limit_h:
+            k = min(limit_w / w, limit_h / h)
+            w, h = max(2, int(w * k) // 2 * 2), max(2, int(h * k) // 2 * 2)
         if (w, h) != self.decoder.size:
             self.decoder.size = (w, h)
             if self.audio and not self.audio.playing:
@@ -1660,10 +2315,11 @@ class App:
                 self.decoder.seek(self.audio.position())
                 self.need_frame = True
 
-    # Agrandit / reduit les sous-titres (A- / A+).
+    # Agrandit / reduit les sous-titres (- / +), 0 = taille d'origine.
     def font_step(self, delta):
-        self.sub_size = max(12, min(40, self.sub_size + delta))
-        self.subtitle.configure(font=("Segoe UI", self.sub_size, "bold"))
+        self.sub_size = 20 if delta == 0 else max(12, min(44, self.sub_size + delta))
+        self.subtitle.configure(font=(ui._families.get("display-bold", "Segoe UI"), self.sub_size, "bold"))
+        self.save_video_prefs()
 
     # Plein ecran (touche F11 ou bouton).
     def toggle_fullscreen(self, state=None):
@@ -1671,10 +2327,13 @@ class App:
         self.root.attributes("-fullscreen", state)
         if state:
             self.toolbar.pack_forget()
-            self.side.master.forget(self.side)
+            if self.side_visible:
+                self.body.forget(self.side)
         else:
-            self.toolbar.pack(fill="x", before=self.side.master)
-            self.side.master.add(self.side, minsize=280, width=440)
+            self.toolbar.pack(fill="x", before=self.controls)
+            if self.side_visible and str(self.side) not in [str(p) for p in self.body.panes()]:
+                self.body.add(self.side, minsize=ui.S(self.root, 300), width=ui.S(self.root, 480))
+                self.root.after(80, lambda: self.apply_split(self.prefs.get("split", DEFAULT_SPLIT)))
 
     # ---- boucle d'affichage
     def tick(self):
@@ -1714,7 +2373,7 @@ class App:
                 width, height = self.decoder.size
                 try:
                     self.photo = tk.PhotoImage(width=width, height=height, data=latest[2], format="PPM")
-                    self.picture.configure(image=self.photo)
+                    self.screen.set_image(self.photo)
                 except tk.TclError:
                     log("Image non affichable : " + traceback.format_exc())
         # Attendre la traduction quand la lecture la rattrape.
@@ -1736,6 +2395,7 @@ class App:
                 self.update_play_button()
         if not self.dragging:
             self.position_var.set(position)
+            self.timeline.set_position(position)
         self.time_label.configure(text=f"{clock(position)} / {clock(self.duration)}")
         self.show_subtitle()
 
@@ -1778,66 +2438,44 @@ class App:
                 self.show_waiting(position)
             return
         self.current_item = item
-        if item is None:
+        mode = int(self.display.get())
+        if item is None or mode == 3:
             self.subtitle.configure(text="")
             self.original.configure(text="")
-            self.show_waiting(position)
+            if mode != 3:
+                self.show_waiting(position)
             return
         data = self.items[item]
-        mode = self.display.current()
         main = data["original"] if mode == 2 else data["translation"]
-        self.subtitle.configure(text=main, fg=self.T["text"], font=("Segoe UI", self.sub_size, "bold"))
+        self.subtitle.configure(text=main, fg=SUB_COLOR, font=(ui._families.get("display-bold", "Segoe UI"), self.sub_size, "bold"))
         self.original.configure(text=data["original"] if mode == 1 and data["original"] != data["translation"] else "")
 
     def highlight(self, index):
-        """Surligne la phrase en cours, grise les phrases deja entendues et fait defiler la liste."""
-        text = self.transcript
-        for tag in ("current", "past", "marker"):
-            text.tag_remove(tag, "1.0", "end")
-        if index is None:
-            return
-        ranges = text.tag_ranges(f"i{index}")
-        if not ranges:
-            return
-        text.tag_add("past", "1.0", ranges[0])
-        text.tag_add("current", ranges[0], ranges[-1])
-        text.tag_raise("current")
-        if time.monotonic() >= self.follow_after:
-            self.scroll_to(ranges[0])
+        """Met en valeur la carte de la phrase en cours et fait defiler la liste (sauf si l'utilisateur lit ailleurs)."""
+        self.transcript.set_active(index, follow=time.monotonic() >= self.follow_after)
 
     def scroll_to(self, index):
-        """Garde la phrase en cours vers le tiers haut de la liste."""
-        text = self.transcript
-        text.update_idletasks()
-        line = int(str(index).split(".")[0])
-        total = max(1, int(text.index("end-1c").split(".")[0]))
-        first, last = text.yview()
-        visible = max(0.05, last - first)
-        text.yview_moveto(max(0.0, (line - 1) / total - visible / 3))
-        if text.bbox(index) is None:
-            text.see(index)
+        self.transcript.scroll_to(index)
 
     # L'utilisateur fait defiler lui-meme : on arrete de suivre et on montre le bouton 'Suivre la lecture'.
     def manual_scroll(self, event=None):
-        # L'utilisateur fait defiler la liste lui-meme : suspendre le suivi quelques secondes.
         self.follow_after = time.monotonic() + 6.0
-        self.follow_button.place(relx=1.0, rely=1.0, x=-18, y=-12, anchor="se")
+        self.follow_button.place(relx=1.0, rely=1.0, x=-ui.S(self.root, 18), y=-ui.S(self.root, 12), anchor="se")
+        self.follow_button.lift()
 
     # Bouton 'Suivre la lecture' : le texte suit a nouveau la video.
     def resume_follow(self):
         self.follow_after = 0.0
         self.follow_button.place_forget()
         if self.highlight_item is not None:
-            ranges = self.transcript.tag_ranges(f"i{self.highlight_item}")
-            if ranges:
-                self.scroll_to(ranges[0])
+            self.transcript.scroll_to(self.highlight_item)
 
     # Message 'traduction en cours' quand la video attend la traduction.
     def show_waiting(self, position):
         if self.auto_paused or (self.audio.playing and not self.is_covered(position) and self.transcriber and self.transcriber.is_alive()):
-            self.subtitle.configure(text="… traduction en préparation …", fg=self.T["muted"], font=("Segoe UI", 13, "italic"))
+            self.subtitle.configure(text="… traduction en préparation …", fg=SUB_ORIGINAL, font=ui.font("card"))
         elif self.subtitle.cget("text").startswith("…"):
-            self.subtitle.configure(text="", fg=self.T["text"], font=("Segoe UI", self.sub_size, "bold"))
+            self.subtitle.configure(text="", fg=SUB_COLOR, font=(ui._families.get("display-bold", "Segoe UI"), self.sub_size, "bold"))
 
     # ---- messages du traducteur
     def add_item(self, item, save=True):
@@ -1846,13 +2484,10 @@ class App:
             return
         self.starts.insert(index, item["start"])
         self.items.insert(index, item)
-        # Les identifiants suivent l'ordre : reconstruire la liste si on insere au milieu.
         if index == len(self.items) - 1:
-            self.transcript.configure(state="normal")
             self.render_item(index)
-            self.transcript.configure(state="disabled")
         else:
-            self.rebuild_transcript()
+            self.transcript.relayout()
         self.current_item = -1
         self.highlight_item = -1
         if save:
@@ -1869,6 +2504,9 @@ class App:
             pass
         if self.dirty and time.monotonic() - self.last_save > 15:
             self.save_cache()
+        if len(self.items) != self._segments_count:
+            self._segments_count = len(self.items)
+            self.timeline.set_segments([(i["start"], i["end"]) for i in self.items])
         self.root.after(150, self.poll)
 
     # Traite un evenement (ligne, progression, langue detectee, erreur).
@@ -1877,13 +2515,13 @@ class App:
             self.status.set(data)
         elif kind == "ready":
             language = LANG_NAMES.get(self.language, self.language or "?")
-            hint = " Si c'est faux, choisissez la bonne langue dans « Langue de la vidéo »." if SOURCES[self.source.current()][1] == "auto" else ""
+            hint = " Si c'est faux, choisissez la bonne « Langue source »." if SOURCES[self.source.current()][1] == "auto" else ""
             self.status.set(f"Prêt — langue de la vidéo : {language}.{hint} Lancez la lecture : la traduction avance devant la vidéo.")
         elif kind == "language":
             self.language = data
             self.draw_coverage()
             if SOURCES[self.source.current()][1] == "auto":
-                self.status.set(f"Langue détectée : {LANG_NAMES.get(data, data)}. Si c'est faux, choisissez la bonne langue dans « Langue de la vidéo ».")
+                self.status.set(f"Langue détectée : {LANG_NAMES.get(data, data)}. Si c'est faux, choisissez la bonne « Langue source ».")
             else:
                 self.status.set(f"Langue de la vidéo : {LANG_NAMES.get(data, data)}.")
         elif kind == "item":
@@ -1898,37 +2536,37 @@ class App:
             if self.items:
                 self.export(silent=True)
                 self.status.set(f"Traduction terminée : {len(self.items)} phrases. Sous-titres enregistrés à côté de la vidéo.")
+                ui.toast(self.root, f"Votre transcription est prête ({len(self.items)} phrases).")
             else:
                 self.status.set("Traduction terminée : aucune parole reconnue dans ce fichier.")
         elif kind == "error":
             self.status.set("Erreur : " + data)
             self.auto_paused = False
             self.update_play_button()
-            messagebox.showerror(APP_TITLE, data)
+            ui.message(self.root, "error", "La traduction s'est arrêtée", friendly_error(data), details=data)
 
-    # Dessine la barre qui montre la partie de la video deja traduite.
+    # Frise : parties deja traduites ; texte de progression sous la transcription.
     def draw_coverage(self):
-        canvas = self.coverage
-        canvas.delete("all")
-        width = max(1, canvas.winfo_width())
-        if self.duration:
-            for a, b in self.covered:
-                canvas.create_rectangle(a / self.duration * width, 0, b / self.duration * width, 4, fill=self.T["accent"], width=0)
+        self.timeline.set_covered(self.covered)
         ready = sum(b - a for a, b in self.covered)
         percent = 100 if self.complete else min(100, ready / self.duration * 100) if self.duration else 0
         text = "Traduction de toute la vidéo terminée." if self.complete else f"Traduction préparée : {percent:.0f} % de la vidéo."
         if self.language:
-            text = f"Langue de la vidéo : {LANG_NAMES.get(self.language, self.language)}\n" + text
+            text = f"Langue de la vidéo : {LANG_NAMES.get(self.language, self.language)} · " + text
         if not self.complete and self.audio:
             position = self.audio.position()
             for a, b in self.covered:
                 if a <= position < b:
-                    text += f"\nPrête jusqu'à {clock(b)} (lecture à {clock(position)})."
+                    text += f" Prête jusqu'à {clock(b)}."
                     break
+        if not self.video:
+            text = ""
         self.progress_label.configure(text=text)
 
     # Ferme proprement (arrete les fils, sauvegarde, supprime les fichiers temporaires).
     def close(self):
+        self.remember_split()
+        self.save_video_prefs()
         if self.voice:
             self.voice.close()
         self.stop_media()

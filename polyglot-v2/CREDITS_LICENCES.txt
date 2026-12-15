@@ -59,6 +59,19 @@ IA EN LIGNE (FACULTATIVE, desactivee par defaut)
 APPARENCE
 - Palettes et calcul des couleurs (glou_theme.py, glou-theme.js) : code GLOU, sans composant externe
 - Logo GLOU : dessine par le programme (Pillow)
+- 22 palettes, mode auto, themes perso, selecteur de couleurs (glou_apparence.py) : code GLOU
+- Composants modernes et icones au trait (glou_ui.py, glou_video_ui.py) : code GLOU, dessins
+  originaux inspires du style « Lucide » (aucun fichier Lucide copie)
+- Polices : Segoe UI Variable / Cascadia (fournies avec Windows, non distribuees par GLOU)
+
+EXPORTATION (moteur_export.py, rendu_format.py) - aucun composant ajoute, tout vient de PyAV deja installe
+- PyAV ............................................. BSD-3 ; FFmpeg ...................... LGPL-2.1+
+- Encodeurs utilises : NVIDIA NVENC / AMD AMF (pilotes), Windows Media Foundation,
+  SVT-AV1 (BSD-2 + licence brevets AOM), libvpx VP9 (BSD-3), FFV1 et MPEG-4 (FFmpeg, LGPL),
+  LAME MP3 (LGPL), Opus (BSD-3), FLAC (BSD-3), AAC natif de FFmpeg (LGPL)
+- libx264 / libx265 (GPL) : presents dans PyAV mais NON utilises (en attente d'accord)
+- XLSX : ecrit par GLOU (zipfile, bibliotheque standard) ; DOCX : python-docx (MIT) ;
+  PDF : pages dessinees avec Pillow (MIT-CMU)
 
 EXTENSION CHROME
 - Code Polyglot ................................... voir LICENSE du depot

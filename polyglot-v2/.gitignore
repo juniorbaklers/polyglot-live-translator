@@ -13,3 +13,8 @@ video-locale/_tests/
 _sauvegarde*/
 moteur-local/memoire_traductions.sqlite3*
 video-locale/styles_perso.json
+# Preferences personnelles de GLOU (creees sur chaque ordinateur)
+glou_theme.json
+glou_themes_perso.json
+glou_video_prefs.json
+glou_encodeurs.json

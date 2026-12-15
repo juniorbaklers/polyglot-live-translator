@@ -31,7 +31,9 @@ KOKORO = {"en": ("en-us", "af_heart"), "fr": ("fr-fr", "ff_siwis"), "es": ("es",
           "zh": ("cmn", "zf_xiaobei")}
 # Japonais volontairement absent : espeak-ng le lit mal (8 s pour une phrase de 2 s, teste le 15/12/2026).
 # Il utilise la voix Piper japonaise. Pour essayer Kokoro : ajouter "ja": ("ja", "jf_alpha").
-MODES = {"fond": "Garder le son d'origine en fond", "remplacer": "Remplacer le son d'origine"}
+MODES = {"fond": "Garder le son d'origine en fond", "remplacer": "Remplacer le son d'origine",
+         "ensemble": "Son d'origine et doublage ensemble"}
+ENSEMBLE = 0.65           # volume du son d'origine pendant la voix (mode « ensemble » : a peine baisse)
 
 
 def kokoro_installed():
@@ -146,7 +148,7 @@ class DubTrack:
                 continue
             index = np.arange(start, start + count)
             inside = np.clip(np.minimum(index - a, b - index) / max(1, ramp), 0, 1)   # 0 dehors -> 1 dedans
-            gain = np.minimum(gain, 1 - inside * (1 - DUCK))
+            gain = np.minimum(gain, 1 - inside * (1 - (ENSEMBLE if self.mode == "ensemble" else DUCK)))
         return gain
 
     def mix(self, original, start):

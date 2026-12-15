@@ -223,10 +223,13 @@ class SubtitleRenderer:
     """Dessine les sous-titres pour une taille de video donnee. Les images sont gardees en cache :
     chaque sous-titre (et chaque mot surligne) n'est dessine qu'une fois."""
 
-    def __init__(self, style, width, height, target=None, language=None):
+    def __init__(self, style, width, height, target=None, language=None, margins=None):
         from PIL import ImageFont
         self.style = full_style(style)
         self.width, self.height = width, height
+        # margins (rendu_format.text_layout) : zone ou le texte doit rester (zones de securite, image en « ajuster »).
+        # None = ancien comportement (inchange).
+        self.margins = margins
         self.vertical = is_vertical(width, height)
         unit = width if self.vertical else height
         scale = 1.12 if self.vertical else 1.0
@@ -237,6 +240,14 @@ class SubtitleRenderer:
         self.cache = {}
 
     def _y(self, block_height):
+        if self.margins:
+            top, bottom = int(self.height * self.margins["top"]), int(self.height * self.margins["bottom"])
+            position = self.style["position"]
+            if position == "haut":
+                return top
+            if position == "milieu":
+                return top + (self.height - top - bottom - block_height) // 2
+            return self.height - bottom - block_height
         margin = int(self.height * (0.06 if not self.vertical else 0.05))
         position = self.style["position"]
         if position == "haut":
@@ -281,7 +292,8 @@ class SubtitleRenderer:
         pad_x, pad_y = (int(self.font_px * 0.45), int(self.font_px * 0.22)) if s["background"] else (0, 0)
         blur = int(s["shadow"] * self.font_px / 40) if s["shadow"] else 0
         margin = stroke + blur * 3 + 4
-        limit = int(self.width * 0.92)
+        limit = int(self.width * (0.92 if not self.margins else
+                                  max(0.3, 1 - self.margins["left"] - self.margins["right"])))
         if shrink == 1.0 and max(widths) + 2 * pad_x > limit:
             return self._draw(cue, word_index, shrink=limit / (max(widths) + 2 * pad_x) * 0.97)
         block_w = min(self.width, max(widths) + 2 * (pad_x + margin))
@@ -318,6 +330,9 @@ class SubtitleRenderer:
             image.alpha_composite(shadow, (offset, offset))
         image.alpha_composite(text_layer)
         x0 = (self.width - block_w) // 2
+        if self.margins:
+            left, right = int(self.width * self.margins["left"]), int(self.width * self.margins["right"])
+            x0 = left + (self.width - left - right - block_w) // 2
         y0 = max(0, min(self.height - block_h, self._y(block_h)))
         array = np.asarray(image)
         # Partie visible seulement (une police tres grande ne doit pas deborder de l'image).
