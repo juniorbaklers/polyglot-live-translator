@@ -254,8 +254,11 @@ class ExportWindow:
                 var = tk.StringVar()
                 swatch = tk.Canvas(holder, width=S(root, 64), height=S(root, 28), highlightthickness=0, bd=0, cursor="hand2")
                 theme.paint(swatch, bg="surface")
-                swatch.pack()
+                swatch.pack(side="right")
                 swatch.bind("<Button-1>", lambda e, k=key: self.pick_color(k))
+                ui.IconButton(holder, "reset", lambda k=key: self.reset_color(k),
+                              "Rétablir la couleur de base du style", size="sm", bg="surface").pack(
+                    side="right", padx=(0, S(root, 6)))
                 self.color_buttons[key] = swatch
             self.vars[key] = var
 
@@ -374,6 +377,16 @@ class ExportWindow:
             self.vars[key].set(self.style[key])
             self.paint_swatch(key)
             self.schedule_preview()
+
+    def reset_color(self, key):
+        """Remet une seule couleur a sa valeur de base (celle du style choisi), sans toucher au reste."""
+        base = self.styles.get(self.style_box.get(), {}).get(key) or ev.DEFAUT.get(key)
+        if not base:
+            return
+        self.style[key] = base.upper()
+        self.vars[key].set(self.style[key])
+        self.paint_swatch(key)
+        self.schedule_preview()
 
     def save_style(self):
         self.read_settings()
