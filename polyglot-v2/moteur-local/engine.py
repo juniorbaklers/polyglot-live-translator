@@ -10,6 +10,7 @@
 import io
 import os
 import re
+import time
 import uuid
 from collections import OrderedDict
 from contextual_translation import contextual_translation
@@ -181,6 +182,23 @@ class LocalEngine:
         segments, info = self.model.transcribe(window, **options)
         return list(segments), info
 
+    def learned_vocabulary(self, language):
+        """Mots appris par GUELAGLOU (noms propres, mots rares des videos) pour aider la reconnaissance ; garde 5 min."""
+        if not language:
+            return ""
+        cache = getattr(self, "_learned_words", {})
+        entry = cache.get(language)
+        if entry and time.monotonic() - entry[0] < 300:
+            return entry[1]
+        try:
+            import apprentissage
+            words = " ".join(apprentissage.memoire().mots_cles(language, 30))
+        except Exception:
+            words = ""
+        cache[language] = (time.monotonic(), words)
+        self._learned_words = cache
+        return words
+
     def configure_session(self, options):
         """Valide les préférences puis initialise vocabulaire, corrections, glossaire, expert et contexte de cette session."""
         preferences = validate_preferences(options)
@@ -251,6 +269,16 @@ class LocalEngine:
                 return item["translation"]
         if language == target:
             return text
+        if final:
+            # Traductions apprises par GUELAGLOU (sous-titres de videos et de sites, corrections) : partagees par
+            # GUELAGLOU Video, GUELAGLOU Direct et l'extension Chrome (meme memoire, apprentissage.sqlite3).
+            try:
+                import apprentissage
+                learned = apprentissage.memoire().chercher(text, language, target)
+                if learned:
+                    return learned
+            except Exception:
+                pass
         model_text = translation_input(text, language, getattr(self, "session_domain", "general"))
         african_pair = language in NLLB_ROUTED or target in NLLB_ROUTED
         if african_pair:
@@ -506,11 +534,12 @@ class LocalEngine:
             return events
         language = source if source != "auto" else self.detected_language
         prompt = " ".join(part for part in (self.vocabulary, getattr(self, "session_vocabulary", ""), self.context) if part) or None
+        learned_words = self.learned_vocabulary(language)
         # Recherche plus large facultative, sans télécharger ni forcer un modèle lourd.
         beam = max(self.beam_size, 5) if getattr(self, "recognition_quality", "balanced") == "precise" else self.beam_size
         options = dict(language=language, beam_size=beam,
             temperature=0.0, initial_prompt=prompt, word_timestamps=True,
-            hotwords=getattr(self, "session_vocabulary", "") or None,
+            hotwords=" ".join(part for part in (getattr(self, "session_vocabulary", ""), learned_words) if part) or None,
             vad_filter=True, vad_parameters={"threshold": 0.35, "speech_pad_ms": 400},
             condition_on_previous_text=False, hallucination_silence_threshold=2.0,
             no_repeat_ngram_size=0, repetition_penalty=1.05)

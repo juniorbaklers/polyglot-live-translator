@@ -20,10 +20,24 @@ from pathlib import Path
 FICHIER = Path(__file__).resolve().parent / "apprentissage.sqlite3"
 SEUIL = 0.9                    # similarite minimale pour reprendre une phrase « presque identique »
 ORIGINES = {"video": "sous-titres incrustés", "piste": "piste de sous-titres", "fichier": "fichier de sous-titres",
-            "correction": "correction manuelle", "site": "sous-titres d'un site (lien)"}
+            "correction": "correction manuelle", "site": "sous-titres d'un site (lien)",
+            "doublage": "doublage d'un site (lien)"}
 MOTS_COURANTS = {"le", "la", "les", "un", "une", "des", "de", "du", "et", "ou", "the", "a", "an", "and", "or", "of", "to",
                  "in", "on", "is", "it", "i", "you", "we", "they", "he", "she", "this", "that", "je", "tu", "il", "elle",
                  "nous", "vous", "ils", "elles", "ce", "cet", "cette", "mais", "so", "but", "now", "well", "oh", "ok", "okay"}
+
+
+INVISIBLES = re.compile("[\u200b-\u200f\u2060\ufeff\u00ad]")
+# Qui l'emporte quand deux sources donnent une traduction differente pour la meme phrase :
+# correction a la main > sous-titres ecrits (fichier, piste, site, video) > doublage d'un site (reconnu par Whisper).
+PRIORITE = {"correction": 3, "fichier": 2, "piste": 2, "site": 2, "video": 2, "doublage": 1}
+
+
+def propre(texte):
+    """Retire les caracteres invisibles et les tirets de dialogue des sous-titres (« - Bonjour »)."""
+    texte = INVISIBLES.sub("", texte or "")
+    texte = re.sub(r"(^|\s)[-–—]\s+", r"\1", texte)
+    return re.sub(r"\s+", " ", texte).strip()
 
 
 def normaliser(texte):
@@ -55,14 +69,14 @@ class Apprentissage:
         with self.verrou:
             base = self._ouvrir()
             for texte, traduction in paires:
-                texte, traduction = (texte or "").strip(), (traduction or "").strip()
+                texte, traduction = propre(texte), propre(traduction)
                 cle = normaliser(texte)
                 if len(cle) < 2 or not traduction or normaliser(traduction) == cle and source != cible:
                     continue
                 ancien = base.execute("SELECT origine FROM paires WHERE source=? AND cible=? AND cle=?",
                                       (source, cible, cle)).fetchone()
-                if ancien and ancien[0] == "correction" and origine != "correction":
-                    continue                     # une correction faite a la main passe avant tout le reste
+                if ancien and PRIORITE.get(ancien[0], 2) > PRIORITE.get(origine, 2):
+                    continue                     # une source plus sure a deja donne sa traduction
                 base.execute("""INSERT INTO paires (source, cible, cle, texte, traduction, origine, video, date)
                                 VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(source, cible, cle) DO UPDATE SET
                                 traduction=excluded.traduction, origine=excluded.origine, video=excluded.video,
@@ -96,7 +110,7 @@ class Apprentissage:
             with self.verrou:
                 lignes = self._ouvrir().execute("SELECT cle, traduction FROM paires WHERE source=? AND cible=?",
                                                 (source, cible)).fetchall()
-            self.cache[(source, cible)] = dict(lignes)
+            self.cache[(source, cible)] = {cle: propre(traduction) for cle, traduction in lignes}
         return self.cache[(source, cible)]
 
     def chercher(self, texte, source, cible):

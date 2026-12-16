@@ -1495,6 +1495,8 @@ class App:
             self.status.set(f"Sous-titres de la vidéo utilisés ({len(self.reference)} sous-titres).")
             if is_link(self.video) and self.reference_kind in ("site", "site_auto") and not getattr(self, "site_align", None):
                 self.fetch_site_align()               # sous-titres repris du cache : on recupere les reperes de temps
+            if is_link(self.video):
+                self.start_dub_listener(TARGETS[self.target.current()][1])
             return
         if getattr(self, "reference_choice", None) == "non" and not force:
             return
@@ -1531,6 +1533,48 @@ class App:
         threading.Thread(target=work, daemon=True).start()
         if force:
             self.status.set("Recherche de sous-titres dans la vidéo…")
+
+    def start_dub_listener(self, target):
+        """Doublage du site dans la langue cible : GUELAGLOU l'ecoute en arriere-plan et apprend ses traductions
+        (doublage_site.py). Pas sur les petits ordinateurs (le calcul generait la lecture)."""
+        import source_lien
+        import doublage_site
+        if getattr(self, "dub_listener", None):
+            self.dub_listener.stopped = True
+            self.dub_listener = None
+        found = source_lien.dub_info(self.video, target)
+        if not found or getattr(self, "capacity", {}).get("niveau") == "modeste":
+            return
+        track, automatic = found
+        self.dub_cues, self.dub_auto, self.dub_learned = [], automatic, 0
+        quality = QUALITIES[self.quality.current()]
+        token = self.scout_token
+        self.dub_listener = doublage_site.DubListener(self.video, track, target, self.duration, quality[1], quality[2],
+                                                      self.ui_events, token, log, (load_tools, open_media, read_audio))
+        self.dub_listener.start()
+
+    def learn_from_dub(self, cues):
+        """Nouveaux morceaux du doublage du site : rapproches des phrases, paires sures apprises."""
+        import doublage_site
+        import sous_titres_video as stv
+        self.dub_cues = sorted(self.dub_cues + cues, key=lambda c: c["start"])
+        items = sorted(self.items, key=lambda i: i["start"])
+        learn = []
+        for item, text, sure in doublage_site.pairs(items, self.dub_cues, stv.assign):
+            item["doublage_site"] = text                  # garde pour comparaison (fichier de traduction)
+            if sure and not self.dub_auto and not item.get("appris_doublage"):
+                item["appris_doublage"] = True
+                learn.append((item["original"], text))
+        if learn:
+            try:
+                import apprentissage
+                count = apprentissage.memoire().apprendre(learn, self.language or "auto", TARGETS[self.target.current()][1],
+                                                          "doublage", self.video)
+                self.dub_learned += count or len(learn)
+                self.status.set(f"Doublage du site : {self.dub_learned} traductions apprises pour les prochaines vidéos.")
+            except Exception:
+                log("Apprentissage du doublage : " + traceback.format_exc())
+        self.dirty = True
 
     def fetch_site_align(self):
         """Sous-titres du site dans la langue parlee, pour recaler les sous-titres traduits (rouverture d'une video)."""
@@ -1572,6 +1616,7 @@ class App:
         if target in dubs and not getattr(self, "dub_offered", None) == self.video:
             self.dub_offered = self.video
             self.ui_events.put(("site_dub", {"track": dubs[target], "language": target}, token))
+        self.start_dub_listener(target)
 
         def spoken_cues():
             """Sous-titres du site dans la langue parlee (ecrits, sinon automatiques) : servent a recaler le temps."""
@@ -1625,6 +1670,9 @@ class App:
         if kind == "cues":
             self.site_align = data.get("align")
             self.use_reference(data["cues"], data["kind"])
+            return
+        if kind == "dub":
+            self.learn_from_dub(data)
             return
         if kind == "align":
             import sous_titres_video as stv
@@ -2497,6 +2545,9 @@ class App:
         if self.audio:
             self.audio.close()
         self.audio = self.decoder = self.transcriber = None
+        if getattr(self, "dub_listener", None):
+            self.dub_listener.stopped = True
+            self.dub_listener = None
         if self.video and is_link(self.video):
             try:
                 import source_lien
@@ -2974,7 +3025,7 @@ class App:
     def manual_scroll(self, event=None):
         self.follow_after = time.monotonic() + 6.0
         self.follow_button.place(relx=1.0, rely=1.0, x=-ui.S(self.root, 18), y=-ui.S(self.root, 12), anchor="se")
-        self.follow_button.lift()
+        tk.Misc.tkraise(self.follow_button)   # le bouton est un Canvas : lift() y designe autre chose
 
     # Bouton 'Suivre la lecture' : le texte suit a nouveau la video.
     def resume_follow(self):

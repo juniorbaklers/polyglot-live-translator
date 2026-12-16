@@ -231,10 +231,18 @@ class Listener(threading.Thread):
         from anti_repetition import collapse_repetitions, noise_text
         began = time.time()
         try:
-            segments, info = self.model.transcribe(
-                segment, language=self.language, beam_size=1 if self.device == "processeur" else 3,
-                vad_filter=False, condition_on_previous_text=False, without_timestamps=True,
-                initial_prompt=self.previous[-200:] or None)
+            # mots appris par GUELAGLOU (videos, sites) : aident Whisper a reconnaitre noms propres et mots rares
+            words = self.engine.learned_vocabulary(self.language) if self.language and self.engine else ""
+            try:
+                segments, info = self.model.transcribe(
+                    segment, language=self.language, beam_size=1 if self.device == "processeur" else 3,
+                    vad_filter=False, condition_on_previous_text=False, without_timestamps=True,
+                    initial_prompt=self.previous[-200:] or None, hotwords=words or None)
+            except TypeError:                                  # ancienne version de faster-whisper sans « hotwords »
+                segments, info = self.model.transcribe(
+                    segment, language=self.language, beam_size=1 if self.device == "processeur" else 3,
+                    vad_filter=False, condition_on_previous_text=False, without_timestamps=True,
+                    initial_prompt=self.previous[-200:] or None)
             text = " ".join(s.text.strip() for s in segments).strip()
         except Exception as error:
             log("Whisper : " + traceback.format_exc())

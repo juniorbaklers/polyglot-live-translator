@@ -96,8 +96,11 @@ def choose(raw, height):
             prefix = f.get("language") or ""
             selector = (f"ba[language^={prefix}][ext=m4a][protocol=https]/ba[language^={prefix}][protocol=https]/ba[language^={prefix}]"
                         if prefix else "ba[ext=m4a]/ba")
+            notes = " ".join((g.get("format_note") or "").lower() for g in raw.get("formats") or []
+                             if (g.get("language") or "").split("-")[0] == lang)
             audios.append({"url": f["url"], "headers": _headers(f, raw), "language": lang, "original": original,
-                           "dubbed": not original, "ext": f.get("ext"), "format_id": f.get("format_id"), "selector": selector})
+                           "dubbed": not original, "auto_dub": (not original) and "auto" in notes,
+                           "ext": f.get("ext"), "format_id": f.get("format_id"), "selector": selector})
         audios.sort(key=lambda a: (not a["original"], a["dubbed"], a["language"]))
     else:
         pool = [f for f in combined if fits(f)] or combined or formats
@@ -263,13 +266,26 @@ def progress_of(link):
     return [round(f.fraction, 3) for f in data]
 
 
+def _open_growing(link, kind, until, track, stop=None):
+    """Ouvre le fichier temporaire ; tant que son en-tete n'est pas complet (debut de la reception), on reessaie."""
+    import av
+    for attempt in range(60):
+        local = ensure(link, kind, until, track, stop)
+        try:
+            return av.open(str(local))
+        except av.error.InvalidDataError:
+            if feed(link, kind, track).done or attempt == 59:
+                raise
+            time.sleep(0.5)
+            until += 2.0                                   # attendre un peu plus de donnees
+
+
 def open_media(path, kind="video", track=0, until=3.0, stop=None):
     """Conteneur PyAV : fichier local, ou fichier temporaire d'une video en ligne (attend les premieres secondes)."""
     import av
     if not is_link(path):
         return av.open(str(path))
-    local = ensure(path, kind, until, track, stop)
-    container = av.open(str(local))
+    container = _open_growing(path, kind, until, track, stop)
     _LINKED[id(container)] = (str(path), kind, track)
     return container
 
@@ -282,12 +298,11 @@ def reopen(container, until, stop=None):
     """Pour un conteneur d'une video en ligne : attend le passage voulu et rouvre le fichier (qui a grandi)."""
     import av
     link, kind, track = _LINKED.pop(id(container))
-    local = ensure(link, kind, until, track, stop)
     try:
         container.close()
     except Exception:
         pass
-    fresh = av.open(str(local))
+    fresh = _open_growing(link, kind, until, track, stop)
     _LINKED[id(fresh)] = (link, kind, track)
     return fresh
 
@@ -296,7 +311,7 @@ def fresh(container, kind_until):
     """Conteneur neuf (non enregistre) sur le fichier temporaire, une fois le passage voulu arrive."""
     import av
     link, kind, track = _LINKED[id(container)]
-    return av.open(str(ensure(link, kind, kind_until, track)))
+    return _open_growing(link, kind, kind_until, track)
 
 
 def feed_done(container):
@@ -370,6 +385,14 @@ def audio_tracks(path):
     return names
 
 
+def dub_info(path, language):
+    """(numero de piste, doublage automatique ?) du doublage du site dans cette langue, ou None."""
+    for i, audio in enumerate(load(path)["audios"]):
+        if audio["language"] == language and not audio.get("original"):
+            return i, bool(audio.get("auto_dub"))
+    return None
+
+
 def dub_tracks(path):
     """{langue: numero de piste} des doublages proposes par le site."""
     return {a["language"]: i for i, a in enumerate(load(path)["audios"]) if not a.get("original")}
@@ -387,6 +410,8 @@ def parse_vtt(text, automatic=False):
 
     def clean(line):
         line = re.sub(r"<[^>]+>", "", line).replace("&nbsp;", " ").replace("&amp;", "&").replace("&gt;", ">").replace("&lt;", "<")
+        line = re.sub("[\u200b-\u200f\u2060\ufeff]", "", line)        # caracteres invisibles
+        line = re.sub(r"^\s*[-–—]\s+", "", line)                           # tiret de dialogue
         return re.sub(r"\s+", " ", line).strip()
     cues = []
     for block in re.split(r"\n\s*\n", text.replace("\r", "")):
