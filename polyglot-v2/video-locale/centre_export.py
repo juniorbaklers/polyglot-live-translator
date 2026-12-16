@@ -16,6 +16,7 @@ import queue
 import random
 import shutil
 import subprocess
+import tempfile
 import threading
 import time
 import tkinter as tk
@@ -432,6 +433,21 @@ class ExportCenter:
                       bg="surface").pack(side="left", padx=(S(root, 4), 0))
         theme.paint(tk.Label(preview_card.body, text="Molette : zoomer / dézoomer · Glisser : déplacer l'image",
                              font=font("tiny"), anchor="w"), bg="surface", fg="muted").pack(fill="x", pady=(S(root, 4), 0))
+        # Previsualisation : un court extrait fabrique avec exactement les reglages de l'export, puis lu.
+        trial = theme.paint(tk.Frame(preview_card.body), bg="surface")
+        trial.pack(fill="x", pady=(S(root, 10), 0))
+        self.trial_button = ui.Button(trial, "Prévisualiser", "play", self.preview_export, variant="outline", size="sm",
+                                      bg="surface", tooltip="Fabrique un court extrait avec tous vos réglages "
+                                                             "(cadrage, sous-titres, doublage, qualité) et le lit")
+        self.trial_button.pack(side="left")
+        self.trial_length = ui.Select(trial, [(10, "10 s"), (20, "20 s"), (30, "30 s"), (60, "1 min")], 20, bg="surface",
+                                      width=96, size="sm", title="Durée de l'extrait")
+        self.trial_length.pack(side="left", padx=(S(root, 6), 0))
+        self.trial_label = theme.paint(tk.Label(preview_card.body, font=font("tiny"), anchor="w", justify="left",
+                                                text="À partir du début de l'extrait choisi, ou de la position de lecture."),
+                                       bg="surface", fg="muted")
+        self.trial_label.pack(fill="x", pady=(S(root, 4), 0))
+        self._trial = None
         summary = ui.Card(right, padding=14, radius=16)
         summary.pack(fill="both", expand=True, pady=(S(root, 10), S(root, 10)))
         theme.paint(tk.Label(summary.body, text="Récapitulatif", font=font("card"), anchor="w"), bg="surface", fg="text").pack(fill="x")
@@ -980,6 +996,11 @@ class ExportCenter:
             warnings.append("Dossier d'enregistrement introuvable.")
         if self.state["quality"] == "lossless" and self.state["format"] != "mkv" and me.CONTENTS[self.state["content"]][1] == "video":
             warnings.append("« Sans perte » utilise le codec FFV1 : choisissez le format MKV.")
+        if self.state["range_on"]:
+            a = parse_clock(self.state["range_start"])
+            if a is not None and a >= (self.app.duration or 0) - 0.5:
+                warnings.append(f"Le début de l'extrait ({self.state['range_start']}) dépasse la durée de la vidéo "
+                                f"({vui_clock(self.app.duration)}) : corrigez « Extrait seulement ».")
         if self.state["format"] == "gif":
             warnings.append("GIF : sans son, 60 secondes au plus, 960 px au plus.")
         if self.state["content"] == "video_piste_st" and self.state["format"] in ("mp4", "mov", "avi"):
@@ -1194,7 +1215,109 @@ class ExportCenter:
         self.close()
         ProgressModal(self.app, jobs, self.state["open_folder"]).run()
 
+    # ---- previsualisation de l'export (court extrait reel, lu dans le lecteur de Windows)
+    def preview_export(self):
+        if self._trial is not None:                      # deuxieme clic : on annule
+            self._trial["cancel"].set()
+            return
+        jobs = [j for j in self.jobs() if j["kind"] in ("video", "audio")]
+        if not jobs:
+            ui.message(self.win, "info", "Rien à prévisualiser",
+                       "La prévisualisation montre une vidéo ou un son. Pour les sous-titres et la transcription, "
+                       "l'aperçu au-dessus montre déjà le rendu.")
+            return
+        job = dict(jobs[0])
+        length = float(self.trial_length.get() or 20)
+        chosen = job.get("range")
+        if chosen and chosen[0] < self.app.duration - 0.5:
+            start, limit = chosen[0], min(chosen[1], self.app.duration)
+        else:
+            start = self.app.audio.position() if self.app.audio else 0.0
+            limit = self.app.duration
+            if limit - start < 3:
+                start = max(0.0, limit - length)
+        end = min(start + length, limit)
+        job["range"] = (start, end)
+        folder = Path(tempfile.gettempdir()) / "GUELAGLOU-apercu"
+        folder.mkdir(parents=True, exist_ok=True)
+        for old in folder.glob("apercu-*"):
+            try:
+                old.unlink()                             # anciens extraits (sauf celui encore ouvert dans un lecteur)
+            except OSError:
+                pass
+        extension = me.FORMATS[job["format"]][2] if job["format"] in me.FORMATS else ".mp4"
+        job["destination"] = str(folder / f"apercu-{int(time.time())}{extension}")
+        state = {"cancel": threading.Event(), "events": queue.Queue()}
+        self._trial = state
+        self.trial_button.set_text("Annuler", icon_name="x")
+        self.trial_label.configure(text="Préparation de l'extrait…")
+
+        def work():
+            events = state["events"]
+            try:
+                if str(job["video"]).lower().endswith(".lien"):
+                    import source_lien
+                    events.put(("step", "Réception du passage en ligne", 0.0))
+                    job["video"] = str(source_lien.clip_copy(job["video"], start, end, cancel=state["cancel"],
+                                                             progress=lambda f: events.put(("step", "Réception du passage en ligne", f))))
+                names = {"prepare": "Préparation", "translate": "Traduction", "dub": "Doublage", "voice": "Doublage",
+                         "subs": "Sous-titres"}
+                result = me.run_job(job, lambda step, f, info: events.put(("step", names.get(step, "Fabrication"), f)),
+                                    state["cancel"])
+                events.put(("done", result, None))
+            except me.Cancelled:
+                events.put(("cancel", None, None))
+            except InterruptedError:
+                events.put(("cancel", None, None))
+            except Exception as error:
+                import traceback
+                events.put(("fail", str(error) or error.__class__.__name__, traceback.format_exc()))
+        threading.Thread(target=work, daemon=True).start()
+        self.win.after(150, self._trial_poll)
+
+    def _trial_poll(self):
+        state = self._trial
+        if state is None:
+            return
+        try:
+            while True:
+                kind, a, b = state["events"].get_nowait()
+                if kind == "step":
+                    self.trial_label.configure(text=f"{a}… {int(max(0, min(1, b)) * 100)} %")
+                    continue
+                self._trial = None
+                self.trial_button.set_text("Prévisualiser", icon_name="play")
+                if kind == "done":
+                    path = Path((a or {}).get("path") or (a or {}).get("chemin") or "")
+                    if not path.is_file():
+                        found = sorted(Path(tempfile.gettempdir(), "GUELAGLOU-apercu").glob("apercu-*"),
+                                       key=lambda f: f.stat().st_mtime)
+                        path = found[-1] if found else path
+                    self.trial_label.configure(text="Extrait prêt : il s'ouvre dans votre lecteur vidéo. "
+                                                    "Si le rendu vous plaît, cliquez sur « Exporter ».")
+                    self._trial_file = path
+                    try:
+                        os.startfile(str(path))
+                    except Exception as error:
+                        ui.message(self.win, "error", "Lecture impossible", "L'extrait n'a pas pu être ouvert.",
+                                   details=f"{path}\n{error}")
+                elif kind == "cancel":
+                    self.trial_label.configure(text="Prévisualisation annulée.")
+                else:
+                    self.trial_label.configure(text="La prévisualisation n'a pas abouti.")
+                    ui.message(self.win, "error", "Prévisualisation impossible",
+                               "L'extrait n'a pas pu être fabriqué.", details=f"{a}\n\n{b}")
+                return
+        except queue.Empty:
+            pass
+        try:
+            self.win.after(150, self._trial_poll)
+        except tk.TclError:
+            pass
+
     def close(self):
+        if self._trial is not None:
+            self._trial["cancel"].set()
         ExportCenter._open = None
         try:
             self.win.destroy()

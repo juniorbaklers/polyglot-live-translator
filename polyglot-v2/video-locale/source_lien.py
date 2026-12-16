@@ -498,6 +498,59 @@ def local_copy(path, progress=None, cancel=None):
     return Path(result)
 
 
+def clip_copy(path, start, end, progress=None, cancel=None):
+    """Petit passage [start, end] d'une video en ligne dans un fichier local (pour la previsualisation d'export) :
+    on attend seulement que ce passage soit arrive, sans attendre toute la video. Les temps d'origine sont gardes."""
+    import av
+    data = load(path)
+    image, sound = feed(path, "video"), feed(path, "audio", 0)
+    need = end + 3.0
+    while True:
+        ready = [f.done or f.available() >= need for f in (image, sound)]
+        if all(ready):
+            break
+        for current in (image, sound):
+            if current.error and not current.thread.is_alive():
+                raise RuntimeError(current.error)
+        if cancel is not None and cancel.is_set():
+            raise InterruptedError("Récupération annulée")
+        if progress:
+            got = min(1.0 if f.done else f.available() / need for f in (image, sound))
+            progress(max(0.0, min(0.99, got)))
+        time.sleep(0.3)
+    sources = [(image, "video")] + ([] if sound.file() == image.file() else [(sound, "audio")])
+    target = TEMP / f"apercu-{data.get('id') or 'lien'}-{int(start)}.mkv"
+    TEMP.mkdir(parents=True, exist_ok=True)
+    out = av.open(str(target), "w")
+    inputs = []
+    try:
+        pairs = []
+        for current, kind in sources:
+            container = _open_growing(path, kind, need, 0)
+            inputs.append(container)
+            streams = [container.streams.video[0]] if kind == "video" else []
+            if container.streams.audio and (kind == "audio" or len(sources) == 1):
+                streams.append(container.streams.audio[0])
+            for stream in streams:
+                pairs.append((container, stream, out.add_stream_from_template(stream)))
+        for container, stream, copy in pairs:
+            container.seek(int(max(0.0, start - 1.0) / stream.time_base), stream=stream, backward=True, any_frame=False)
+            for packet in container.demux(stream):
+                if packet.dts is None:
+                    continue
+                if packet.pts is not None and float(packet.pts * stream.time_base) > end + 1.0:
+                    break
+                packet.stream = copy
+                out.mux(packet)
+    finally:
+        out.close()
+        for container in inputs:
+            container.close()
+    if progress:
+        progress(1.0)
+    return target
+
+
 def forget_copies():
     """Efface les copies temporaires faites pour l'export."""
     for copy in list(_COPIES.values()):
