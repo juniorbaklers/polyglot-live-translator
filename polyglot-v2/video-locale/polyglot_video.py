@@ -2603,7 +2603,8 @@ class App:
         if self.video and is_link(self.video):
             try:
                 import source_lien
-                source_lien.stop_feeds()             # video en ligne fermee : fichiers temporaires effaces
+                if not getattr(self, "_keep_feeds", False):   # « Actualiser » : on garde ce qui est deja recu
+                    source_lien.stop_feeds()         # video en ligne fermee : fichiers temporaires effaces
             except Exception:
                 log("Arret de la lecture en ligne : " + traceback.format_exc())
         while not self.events.empty():
@@ -3325,7 +3326,11 @@ class App:
                 video = self.video
                 self.status.set("Actualisation…")
                 self.root.update_idletasks()
-                self.open(video)                          # arrete et relance lecture, traduction et voix
+                self._keep_feeds = is_link(video)
+                try:
+                    self.open(video)                      # arrete et relance lecture, traduction et voix
+                finally:
+                    self._keep_feeds = False
 
                 def resume(tries=0):
                     if self.video and self.audio and self.duration > 0:

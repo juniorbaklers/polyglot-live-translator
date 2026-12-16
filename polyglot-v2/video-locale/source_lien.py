@@ -171,7 +171,9 @@ class Feed:
         data = load(link)
         self.duration = float(data.get("duree") or 0)
         source = data["video"] if kind == "video" else data["audios"][max(0, min(track, len(data["audios"]) - 1))]
-        self.folder = TEMP / f"lecture-{data.get('id') or 'lien'}"
+        # dossier propre a chaque ouverture : l'effacement de l'ancien (fermeture, « Actualiser ») ne touche jamais
+        # les fichiers de la nouvelle reception (avant : meme dossier -> fichiers effaces pendant la lecture, blocage)
+        self.folder = TEMP / f"lecture-{data.get('id') or 'lien'}-{_SESSION[0]}"
         self.folder.mkdir(parents=True, exist_ok=True)
         self.name = f"{kind}{track}"
         self.fraction, self.done, self.error, self.process = 0.0, False, None, None
@@ -228,6 +230,7 @@ class Feed:
 
 
 _FEEDS = {}
+_SESSION = [1]                                         # numero de la reception en cours (change a chaque arret)
 _LINKED = {}                                           # id(conteneur PyAV) -> (lien, nature, piste)
 
 
@@ -247,6 +250,9 @@ def ensure(link, kind, until, track=0, stop=None, timeout=None):
     """Attend que le passage [0, until] soit arrive ; renvoie le fichier temporaire."""
     current = feed(link, kind, track)
     started = time.monotonic()
+    import threading
+    if timeout is None and threading.current_thread() is threading.main_thread():
+        timeout = 40                    # jamais de fenetre figee : au pire un message clair apres 40 s
     while True:
         path = current.file()
         if path is not None and path.exists() and (current.done or (current.available() >= until and path.stat().st_size > 200_000)):
@@ -323,19 +329,23 @@ def feed_done(container):
 
 def stop_feeds():
     """Arrete les receptions en cours et efface leurs fichiers (video fermee)."""
-    for current in list(_FEEDS.values()):
+    import threading
+    stopped = list(_FEEDS.values())
+    for current in stopped:
         current.stop()
-    folders = []
-    for current in list(_FEEDS.values()):
-        try:
-            if current.process:
-                current.process.wait(timeout=3)
-        except Exception:
-            pass
-        folders.append(current.folder)
     _FEEDS.clear()
     _LINKED.clear()
-    _remove_later(folders)
+    _SESSION[0] += 1
+
+    def finish():                      # en arriere-plan : la fenetre ne reste jamais figee pendant l'arret
+        for current in stopped:
+            try:
+                if current.process:
+                    current.process.wait(timeout=5)
+            except Exception:
+                pass
+        _remove_later([current.folder for current in stopped])
+    threading.Thread(target=finish, daemon=False).start()
 
 
 def _remove_later(folders):
