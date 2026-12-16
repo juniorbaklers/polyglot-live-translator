@@ -18,6 +18,8 @@ glou_theme.json
 glou_themes_perso.json
 glou_video_prefs.json
 glou_encodeurs.json
+glou_export.json
+glou_export_profils.json
 # Memoire d apprentissage de GLOU (propre a chaque ordinateur)
 moteur-local/apprentissage.sqlite3*
 moteur-local/fichiers_ecrits_par_glou.json

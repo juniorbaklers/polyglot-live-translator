@@ -1161,6 +1161,7 @@ class Dim:
 
     def __init__(self, root, blur=True, strength=0.45):
         self.win = None
+        self.canvas = None
         try:
             root.update_idletasks()
             x, y, w, h = root.winfo_rootx(), root.winfo_rooty(), root.winfo_width(), root.winfo_height()
@@ -1175,7 +1176,10 @@ class Dim:
                     small = shot.resize((max(1, w // 4), max(1, h // 4))).filter(ImageFilter.GaussianBlur(3))
                     shot = ImageEnhance.Brightness(small.resize((w, h))).enhance(1 - strength)
                     self._img = ImageTk.PhotoImage(shot)
-                    tk.Label(self.win, image=self._img, bd=0).pack(fill="both", expand=True)
+                    # Canvas (et pas Label) : on peut y dessiner des confettis (fenetre de reussite).
+                    self.canvas = tk.Canvas(self.win, width=w, height=h, highlightthickness=0, bd=0)
+                    self.canvas.pack(fill="both", expand=True)
+                    self.canvas.create_image(0, 0, image=self._img, anchor="nw")
                     shown = True
                 except Exception:
                     shown = False

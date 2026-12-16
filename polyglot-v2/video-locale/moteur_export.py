@@ -299,6 +299,8 @@ def estimate(duration, w, h, fps, quality, bitrate=None, audio_bitrate=192_000, 
         speed = 8e6
     if codec == "gif":
         speed = 2.5e7
+    # le cadrage et les sous-titres (Python) limitent le debit a ~5e7 pixels/s, mesure sur l'ordinateur (RTX 3070)
+    speed = min(speed, 5.0e7)
     return int(size), max(2.0, duration * pixels / speed + 2.0)
 
 

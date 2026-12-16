@@ -1087,7 +1087,7 @@ class Transcriber(threading.Thread):
                             self.emit("status", notice)
                     self.recent = (self.recent + [translation])[-4:]
                     self.emit("item", {"start": round(start + a, 3), "end": round(start + b, 3),
-                                              "original": text, "translation": translation})
+                                              "original": text, "translation": translation, "cible": self.target})
                 if self.stopped:
                     break
                 self.cover(start, covered_to)
@@ -2311,6 +2311,7 @@ class App:
         self.save_video_prefs()
         if not self.video:
             return
+        self.dirty = False                      # l'ancienne traduction est deja enregistree ; ne pas la reecrire
         self.stop_transcriber_only()
         self.items, self.starts, self.covered = [], [], []
         self.language, self.complete, self.current_item = None, False, None
@@ -2359,6 +2360,10 @@ class App:
     # Sauvegarde les traductions (au plus toutes les quelques secondes, sauf force=True).
     def save_cache(self, force=False):
         if not self.video or not self.items or not (self.dirty or force):
+            return
+        target = TARGETS[self.target.current()][1]
+        if any(item.get("cible") not in (None, target) for item in self.items):
+            log("Cache non enregistre : phrases de plusieurs langues cibles.")
             return
         data = {"version": 3, "target": TARGETS[self.target.current()][1], "quality": QUALITIES[self.quality.current()][0],
                 "online": cloud_status(), "reference": self.reference, "reference_mode": self.reference_mode,
@@ -2709,6 +2714,10 @@ class App:
 
     # ---- messages du traducteur
     def add_item(self, item, save=True):
+        # Une phrase traduite vers une autre langue (ancien reglage) n'est jamais melangee aux nouvelles.
+        target = TARGETS[self.target.current()][1]
+        if item.get("cible") and item["cible"] != target:
+            return
         index = bisect.bisect_left(self.starts, item["start"])
         if index < len(self.starts) and abs(self.starts[index] - item["start"]) < 0.01:
             return
