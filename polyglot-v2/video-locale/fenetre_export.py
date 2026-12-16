@@ -107,6 +107,12 @@ class ExportWindow:
         self.picture_box.bind("<Configure>", lambda e: self.schedule_preview())
         nav = theme.paint(tk.Frame(lb), bg="surface")
         nav.pack(fill="x", pady=(S(root, 10), 0))
+        # Lecture de la video ici meme, avec les sous-titres du style choisi (et le son de GUELAGLOU).
+        self.play_button = ui.IconButton(nav, "play", self.toggle_play, "Lire la vidéo avec ces réglages (Espace)",
+                                         variant="primary", bg="surface")
+        self.play_button.pack(side="left", padx=(0, S(root, 8)))
+        self.win.bind("<space>", lambda e: (self.toggle_play(), "break")[1]
+                      if not isinstance(e.widget, (tk.Entry, ttk.Entry)) else None)
         ui.Button(nav, "Phrase précédente", "chevron-left", lambda: self.step(-1), bg="surface", size="sm").pack(side="left")
         ui.Button(nav, "Phrase suivante", "chevron-right", lambda: self.step(1), bg="surface", size="sm").pack(
             side="left", padx=(S(root, 6), 0))
@@ -114,7 +120,7 @@ class ExportWindow:
         self.time_label.pack(side="right")
         self.time_var = tk.DoubleVar(value=0.0)
         self.time_slider = ui.Slider(nav, 0, max(1.0, self.duration), self.time_var,
-                                     command=lambda _v: self.schedule_preview(new_frame=True), length=S(root, 300), bg="surface")
+                                     command=lambda _v: self.slider_moved(), length=S(root, 300), bg="surface")
         self.time_slider.pack(side="left", fill="x", expand=True, padx=S(root, 12))
         self.format_label = theme.paint(tk.Label(lb, font=font("small"), anchor="w", justify="left"), bg="surface", fg="muted")
         self.format_label.pack(fill="x", pady=(S(root, 6), 0))
@@ -381,12 +387,159 @@ class ExportWindow:
         ui.toast(self.win, f"Style « {name} » enregistré : il sera proposé à chaque export.")
 
     # ---------------------------------------------------------------- apercu
+    # ---------------------------------------------------------------- lecture dans l'apercu
+    def slider_moved(self):
+        if getattr(self, "playing", False):
+            self.start_play(self.time_var.get())
+        else:
+            self.schedule_preview(new_frame=True)
+
+    def toggle_play(self):
+        if getattr(self, "playing", False):
+            self.stop_play()
+        else:
+            self.start_play(self.time_var.get())
+
+    def start_play(self, t):
+        """Lit la video a partir de t : un fil decode les images a la taille de l'apercu, les sous-titres sont
+        dessines avec le style en cours (changer un reglage pendant la lecture se voit tout de suite).
+        Le son vient de la fenetre principale de GUELAGLOU (son d'origine et doublage selon ses reglages)."""
+        self.stop_play(keep_button=True)
+        self.playing = True
+        self.play_stop = threading.Event()
+        self.play_frames = queue.Queue(maxsize=12)
+        self.play_renderer = None
+        self.play_image = None
+        box_w = max(320, self.picture_box.winfo_width() - 4)
+        box_h = max(200, self.picture_box.winfo_height() - 4)
+        self.play_thread = threading.Thread(target=self._decode, args=(t, box_w, box_h, self.play_stop, self.play_frames),
+                                            daemon=True)
+        self.play_thread.start()
+        self.play_button.set_text(icon_name="pause")
+        self.sound = False
+        app = self.app
+        try:
+            if app is not None and getattr(app, "audio", None) and str(app.video) == str(self.video):
+                app.seek(t)
+                if not app.audio.playing:
+                    app.toggle()
+                self.sound = True
+        except Exception:
+            self.sound = False
+        self.play_origin = (time.monotonic(), t)
+        self.win.after(15, self._play_tick)
+
+    def stop_play(self, keep_button=False):
+        if getattr(self, "playing", False):
+            self.play_stop.set()
+            self.playing = False
+            if getattr(self, "sound", False):
+                try:
+                    if self.app.audio.playing:
+                        self.app.toggle()
+                except Exception:
+                    pass
+        if not keep_button and hasattr(self, "play_button"):
+            self.play_button.set_text(icon_name="play")
+
+    def _clock(self):
+        if getattr(self, "sound", False):
+            try:
+                return self.app.audio.position()
+            except Exception:
+                pass
+        started, t = self.play_origin
+        return t + time.monotonic() - started
+
+    def _decode(self, t, box_w, box_h, stop, frames):
+        import av
+        import numpy as np
+        try:
+            if str(self.video).lower().endswith(".lien"):
+                import source_lien
+                container = source_lien.open_media(self.video, "video", until=t + 20, stop=stop.is_set)
+            else:
+                container = av.open(str(self.video))
+            with container:
+                stream = container.streams.video[0]
+                stream.thread_type = "AUTO"
+                container.seek(int(max(0.0, t) / stream.time_base), stream=stream, backward=True)
+                size = None
+                for frame in container.decode(stream):
+                    if stop.is_set():
+                        return
+                    if frame.time is None or frame.time < t - 0.04:
+                        continue
+                    if size is None:
+                        rotation = ev.rotation_of(frame, stream)
+                        fw, fh = (frame.height, frame.width) if rotation % 2 else (frame.width, frame.height)
+                        k = min(box_w / fw, box_h / fh, 1.0)
+                        size = (max(2, int(frame.width * k) // 2 * 2), max(2, int(frame.height * k) // 2 * 2), rotation)
+                    image = frame.to_ndarray(format="rgb24", width=size[0], height=size[1])
+                    if size[2]:
+                        image = np.ascontiguousarray(np.rot90(image, size[2]))
+                    while not stop.is_set():
+                        try:
+                            frames.put((frame.time, image), timeout=0.2)
+                            break
+                        except queue.Full:
+                            continue
+        except Exception as error:
+            frames.put(("erreur", str(error)))
+        frames.put(("fin", None))
+
+    def _play_tick(self):
+        from PIL import Image, ImageTk
+        if not getattr(self, "playing", False):
+            return
+        try:
+            now = self._clock()
+            shown = None
+            while True:
+                try:
+                    head = self.play_frames.queue[0]
+                except IndexError:
+                    break
+                if head[0] == "fin" or head[0] == "erreur":
+                    if shown is None:
+                        self.play_frames.get_nowait()
+                        self.stop_play()
+                        if head[0] == "erreur":
+                            self.status.set(f"Lecture impossible : {head[1]}")
+                        return
+                    break
+                if head[0] <= now + 0.02:
+                    shown = self.play_frames.get_nowait()
+                else:
+                    break
+            if shown is not None:
+                when, image = shown
+                h, w = image.shape[:2]
+                if self.play_renderer is None or self.play_renderer[0] != (w, h):
+                    self.play_renderer = ((w, h), ev.SubtitleRenderer(self.style, w, h, self.target, self.language),
+                                          ev.build_cues(self.items, self.style, w, h, self.target, self.language))
+                _size, renderer, cues = self.play_renderer
+                index = ev.cue_at(cues, when)
+                if index is not None:
+                    image = renderer.compose(image.copy(), cues[index], when)
+                self.photo = ImageTk.PhotoImage(Image.fromarray(image))
+                self.picture.configure(image=self.photo)
+                self.time_var.set(when)
+                self.time_label.configure(text=f"{int(when) // 60}:{int(when) % 60:02}")
+        except Exception as error:
+            self.stop_play()
+            self.status.set(f"Lecture impossible : {error}")
+            return
+        self.win.after(15, self._play_tick)
+
     def first_time(self, t):
         if self.items and not any(i["start"] <= t < i["end"] for i in self.items):
             return float(self.items[0]["start"]) + 0.3
         return t
 
     def step(self, delta):
+        if getattr(self, "playing", False):
+            self.stop_play()
         t = self.time_var.get()
         starts = [float(i["start"]) for i in self.items]
         if not starts:
@@ -397,6 +550,9 @@ class ExportWindow:
         self.schedule_preview(new_frame=True)
 
     def schedule_preview(self, new_frame=False):
+        if getattr(self, "playing", False):
+            self.play_renderer = None                 # le prochain sous-titre prend le nouveau style
+            return
         if new_frame:
             self.frame_time = None
         if self.preview_job:
@@ -591,4 +747,5 @@ class ExportWindow:
             if choice != "Annuler et fermer":
                 return
             self.cancel.set()
+        self.stop_play()
         self.win.destroy()
