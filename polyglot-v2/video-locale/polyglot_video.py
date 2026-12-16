@@ -132,9 +132,26 @@ def srt_time(seconds):
 
 # --------------------------------------------------------------------------- media
 
+def is_link(path):
+    """Vrai pour une video « lue en ligne » (fichier .lien, voir source_lien.py)."""
+    return str(path).lower().endswith(".lien")
+
+
+def open_media(path, kind="video", track=0):
+    """Ouvre une video locale ou le flux Internet d'un .lien (meme objet PyAV dans les deux cas)."""
+    if is_link(path):
+        import source_lien
+        return source_lien.open_media(path, kind, track)
+    import av
+    return av.open(str(path))
+
+
 def probe(path):
     """Duree, taille de l'image (ou None) et presence du son."""
     import av
+    if is_link(path):
+        import source_lien
+        return source_lien.probe(path)
     with av.open(str(path)) as container:
         duration = container.duration / 1_000_000 if container.duration else 0.0
         video = container.streams.video[0] if container.streams.video else None
@@ -154,6 +171,9 @@ def probe(path):
 def audio_tracks(path):
     """Noms des pistes audio du fichier : ['Piste 1 · français · stéréo', ...]."""
     import av
+    if is_link(path):
+        import source_lien
+        return source_lien.audio_tracks(path)
     names = []
     with av.open(str(path)) as container:
         for i, stream in enumerate(container.streams.audio):
@@ -173,6 +193,25 @@ def read_audio(container, stream, start, end, rate, layout, fmt):
     import av
     import numpy as np
     channels = 2 if layout == "stereo" else 1
+    own = None
+    try:
+        import source_lien
+        if source_lien.linked(container):
+            # video en ligne : attendre que ce passage soit arrive, puis lire le fichier temporaire (qui grandit)
+            own = container = source_lien.fresh(container, end + 0.5)
+            stream = container.streams.audio[0]
+    except ImportError:
+        pass
+    try:
+        return _read_audio(container, stream, start, end, rate, layout, fmt, channels)
+    finally:
+        if own is not None:
+            own.close()
+
+
+def _read_audio(container, stream, start, end, rate, layout, fmt, channels):
+    import av
+    import numpy as np
     container.seek(int(max(0.0, start) * 1_000_000), backward=True)
     resampler = av.AudioResampler(format=fmt, layout=layout, rate=rate)
     parts, first = [], None
@@ -288,6 +327,8 @@ class AudioPlayer:
 
     def __init__(self, path, duration, has_audio, tmpdir, track=0, speed=1.0):
         self.path, self.duration, self.tmp = path, duration, Path(tmpdir)
+        if is_link(path):
+            self.CHUNK = 20.0                         # en ligne : morceaux plus courts, le son demarre plus vite
         self.track, self.speed = track, speed           # piste audio choisie ; vitesse de lecture (1 = normale)
         self.has_audio = has_audio and sys.platform == "win32"
         self.ready, self.pending = {}, set()
@@ -302,8 +343,9 @@ class AudioPlayer:
     def _worker(self):
         import av
         try:
-            container = av.open(str(self.path))
-            stream = container.streams.audio[min(self.track, len(container.streams.audio) - 1)]
+            # en ligne : une piste son par langue = un flux a part (le conteneur n'a qu'une piste)
+            container = open_media(self.path, "audio", self.track)
+            stream = container.streams.audio[0 if is_link(self.path) else min(self.track, len(container.streams.audio) - 1)]
         except Exception as error:
             self.error = str(error)
             return
@@ -498,17 +540,26 @@ class VideoDecoder(threading.Thread):
     def run(self):
         import av
         try:
-            container = av.open(str(self.path))
+            container = open_media(self.path, "video")
             stream = container.streams.video[0]
             stream.thread_type = "AUTO"
         except Exception:
             log("Image : " + traceback.format_exc())
             return
+        online = is_link(self.path)
         while not self.stopped:
             generation, target = self.generation, self.request
             self.wake.clear()
             try:
+                if online:
+                    # video en ligne : attendre que ce moment soit arrive, rouvrir le fichier temporaire
+                    import source_lien
+                    container = source_lien.reopen(container, target + 2.0,
+                                                   stop=lambda: self.stopped or generation != self.generation)
+                    stream = container.streams.video[0]
+                    stream.thread_type = "AUTO"
                 container.seek(int(max(0.0, target) * 1_000_000), backward=True)
+                last = None
                 for frame in container.decode(stream):
                     if self.stopped or generation != self.generation:
                         break
@@ -521,9 +572,15 @@ class VideoDecoder(threading.Thread):
                     while len(self.frames) >= 6 and not self.stopped and generation == self.generation:
                         time.sleep(0.004)
                     self.frames.append((generation, when, ppm))
+                    last = when
                 else:
+                    if online and last is not None and not source_lien.feed_done(container) and generation == self.generation:
+                        self.request = last + 0.001       # la suite n'est pas encore arrivee : on reprend juste apres
+                        continue
                     while not self.stopped and generation == self.generation:
                         self.wake.wait(0.25)
+            except InterruptedError:
+                continue
             except Exception:
                 log("Image : " + traceback.format_exc())
                 while not self.stopped and generation == self.generation:
@@ -964,7 +1021,7 @@ class Transcriber(threading.Thread):
             if speech is not None:
                 used = "en ligne"
             self.model_used = used
-            container = av.open(str(self.path))
+            container = open_media(self.path, "audio", 0)      # piste originale (la langue parlee)
             if not container.streams.audio:
                 self.emit("error", "Ce fichier ne contient pas de son : rien à traduire.")
                 return
@@ -1153,7 +1210,13 @@ def export_files(video, items, language, target):
 class App:
     def __init__(self, root, initial=None):
         self.root = root
+        try:
+            import source_lien
+            source_lien.cleanup_temp()               # restes d'une session precedente (fermeture brutale)
+        except Exception:
+            pass
         self.events = queue.Queue()
+        self.lang_names = LANG_NAMES                 # pour les autres fenetres (lien_video)
         self.video = None
         self.audio = self.decoder = self.transcriber = None
         self.items, self.starts = [], []
@@ -1430,6 +1493,8 @@ class App:
             return
         if self.reference and not force:
             self.status.set(f"Sous-titres de la vidéo utilisés ({len(self.reference)} sous-titres).")
+            if is_link(self.video) and self.reference_kind in ("site", "site_auto") and not getattr(self, "site_align", None):
+                self.fetch_site_align()               # sous-titres repris du cache : on recupere les reperes de temps
             return
         if getattr(self, "reference_choice", None) == "non" and not force:
             return
@@ -1438,6 +1503,10 @@ class App:
         video, duration, own = self.video, self.duration, [i["translation"] for i in self.items]
         target = TARGETS[self.target.current()][1]
         has_image = bool(self.size)
+
+        if is_link(video):
+            self.start_site_scout(token, force)
+            return
 
         def work():
             try:
@@ -1463,6 +1532,84 @@ class App:
         if force:
             self.status.set("Recherche de sous-titres dans la vidéo…")
 
+    def fetch_site_align(self):
+        """Sous-titres du site dans la langue parlee, pour recaler les sous-titres traduits (rouverture d'une video)."""
+        import source_lien
+        import sous_titres_video as stv
+        data = source_lien.load(self.video)
+        source = SOURCES[self.source.current()][1]
+        spoken = self.language or (source if source != "auto" else data.get("langue") or "")
+        token = object()
+        self.scout_token = token
+
+        def work():
+            for automatic_kind, pool in ((False, data.get("sous_titres") or []), (True, data.get("sous_titres_auto") or [])):
+                if spoken and spoken in pool:
+                    try:
+                        cues = stv.drop_credits(source_lien.site_subtitles(data["page"], spoken, automatic=automatic_kind))
+                        if cues:
+                            self.ui_events.put(("align", cues, token))
+                            return
+                    except Exception:
+                        log("Sous-titres de recalage : " + traceback.format_exc())
+        threading.Thread(target=work, daemon=True).start()
+
+    def start_site_scout(self, token, force=False):
+        """Video en ligne : sous-titres et doublages proposes par le site (YouTube...).
+        - sous-titres ecrits par l'auteur dans la langue cible -> traduction de reference + apprentissage ;
+        - sous-titres ecrits dans la langue parlee -> vocabulaire (noms propres...) pour la reconnaissance ;
+        - sous-titres traduits automatiquement par le site -> proposes, jamais appris ;
+        - doublage du site dans la langue cible -> propose comme piste son."""
+        import source_lien
+        import sous_titres_video as stv
+        data = source_lien.load(self.video)
+        target = TARGETS[self.target.current()][1]
+        source = SOURCES[self.source.current()][1]
+        spoken = self.language or (source if source != "auto" else data.get("langue") or "")
+        manual, automatic = set(data.get("sous_titres") or []), set(data.get("sous_titres_auto") or [])
+        dubs = source_lien.dub_tracks(self.video)
+        page = data["page"]
+        if target in dubs and not getattr(self, "dub_offered", None) == self.video:
+            self.dub_offered = self.video
+            self.ui_events.put(("site_dub", {"track": dubs[target], "language": target}, token))
+
+        def spoken_cues():
+            """Sous-titres du site dans la langue parlee (ecrits, sinon automatiques) : servent a recaler le temps."""
+            for automatic_kind in (False, True):
+                pool = automatic if automatic_kind else manual
+                if spoken and spoken in pool:
+                    try:
+                        return stv.drop_credits(source_lien.site_subtitles(page, spoken, automatic=automatic_kind))
+                    except Exception:
+                        log("Sous-titres de recalage : " + traceback.format_exc())
+            return None
+
+        def work():
+            try:
+                if target in manual:
+                    cues = stv.drop_credits(source_lien.site_subtitles(page, target))
+                    if cues:
+                        self.ui_events.put(("found", {"kind": "site", "cues": cues, "name": LANG_NAMES.get(target, target),
+                                                      "force": force, "align": spoken_cues()}, token))
+                        return
+                if spoken and spoken in manual and spoken != target:
+                    cues = source_lien.site_subtitles(page, spoken)
+                    if cues:
+                        self.ui_events.put(("vocab", {"cues": cues, "language": spoken}, token))
+                if target in automatic and target != (data.get("langue") or spoken):
+                    self.ui_events.put(("found", {"kind": "site_auto", "cues": None, "name": LANG_NAMES.get(target, target),
+                                                  "force": force, "page": page, "language": target}, token))
+                    return
+                if force:
+                    self.ui_events.put(("none", None, token))
+            except Exception as error:
+                log("Sous-titres du site : " + traceback.format_exc())
+                if force:
+                    self.ui_events.put(("error", str(error), token))
+        threading.Thread(target=work, daemon=True).start()
+        if force:
+            self.status.set("Recherche des sous-titres proposés par le site…")
+
     def handle_reference(self, kind, data):
         if kind == "none":
             ui.message(self.root, "info", "Aucun sous-titre trouvé",
@@ -1476,10 +1623,60 @@ class App:
             self.status.set(f"Lecture des sous-titres de la vidéo : {int(data * 100)} %")
             return
         if kind == "cues":
+            self.site_align = data.get("align")
             self.use_reference(data["cues"], data["kind"])
             return
+        if kind == "align":
+            import sous_titres_video as stv
+            self.site_align = data
+            self.reference = stv.drop_credits(self.reference or [])
+            self.apply_reference_to()
+            self.show_subtitle(force=True)
+            return
+        if kind == "vocab":
+            # sous-titres de l'auteur dans la langue parlee : noms propres et mots rares pour la reconnaissance
+            try:
+                import apprentissage
+                apprentissage.memoire().apprendre_vocabulaire([c["text"] for c in data["cues"]], data["language"] or "auto")
+                ui.toast(self.root, "Sous-titres du site lus : GUELAGLOU a appris le vocabulaire de la vidéo.", "info")
+            except Exception:
+                log("Vocabulaire du site : " + traceback.format_exc())
+            return
+        if kind == "site_dub":
+            choice = ui.message(self.root, "question", "Le site propose un doublage",
+                                f"Cette vidéo a une voix en {LANG_NAMES.get(data['language'], data['language'])} proposée par le "
+                                "site. Voulez-vous l'écouter à la place de la voix d'origine ? (Les sous-titres GUELAGLOU restent "
+                                "affichés ; vous pouvez changer de piste à tout moment dans « Piste son ».)",
+                                buttons=[("Garder la voix d'origine", "secondary"), ("Écouter le doublage", "primary")])
+            if choice == "Écouter le doublage":
+                self.track_select.set(data["track"])
+                self.track_changed(data["track"])
+            return
+        if data["kind"] == "site_auto":
+            choice = ui.message(self.root, "question", "Le site propose une traduction automatique",
+                                f"Le site propose des sous-titres traduits automatiquement en "
+                                f"{data.get('name', '')}. GUELAGLOU peut les afficher à la place de sa propre traduction "
+                                "(ils ne seront pas appris : ils peuvent contenir des erreurs).",
+                                buttons=[("Garder la traduction GUELAGLOU", "secondary"), ("Afficher ceux du site", "primary")])
+            if choice != "Afficher ceux du site":
+                self.reference_choice = "non"
+                return
+            self.reference_choice = "oui"
+            token, page, language = self.scout_token, data["page"], data["language"]
+
+            def work():
+                try:
+                    import source_lien
+                    cues = source_lien.site_subtitles(page, language, automatic=True)
+                    self.ui_events.put(("cues", {"cues": cues, "kind": "site_auto", "align": None}, token))
+                except Exception as error:
+                    self.ui_events.put(("error", str(error), token))
+            threading.Thread(target=work, daemon=True).start()
+            self.status.set("Récupération des sous-titres du site…")
+            return
         where = {"video": "incrustés dans l'image", "piste": "dans une piste du fichier",
-                 "fichier": f"dans le fichier « {data.get('name', '')} »"}[data["kind"]]
+                 "fichier": f"dans le fichier « {data.get('name', '')} »",
+                 "site": f"sur le site (écrits par l'auteur, en {data.get('name', '')})"}[data["kind"]]
         sample = (" Exemple : « " + data["sample"][0] + " »") if data.get("sample") else ""
         choice = ui.message(self.root, "question", "Cette vidéo a déjà des sous-titres",
                             f"Des sous-titres sont présents {where}.{sample} GUELAGLOU peut les utiliser : vous verrez exactement "
@@ -1491,6 +1688,7 @@ class App:
             return
         self.reference_choice = "oui"
         if data["cues"] is not None:
+            self.site_align = data.get("align")
             self.use_reference(data["cues"], data["kind"])
             return
         token, video, duration = self.scout_token, self.video, self.duration
@@ -1545,7 +1743,19 @@ class App:
         import sous_titres_video as stv
         items = sorted(self.items + ([item] if item is not None else []), key=lambda i: i["start"])
         learned, pairs = 0, []
-        for current, (text, clean_part, all_clean) in zip(items, stv.reference_for(items, self.reference)):
+        reference = self.reference
+        if self.reference_kind in ("site", "site_auto") and getattr(self, "site_align", None) and len(items) >= 3:
+            # Sous-titres d'un site parfois decales (ex. une traduction faite pour une autre version de la video) :
+            # 1) ecart entre la piste traduite et la piste de la langue parlee du meme site ;
+            # 2) ecart entre la piste de la langue parlee et les phrases reconnues par GUELAGLOU.
+            if getattr(self, "track_offset", None) is None:
+                self.track_offset = stv.track_offset(self.reference, self.site_align)
+            offset = stv.estimate_offset(self.site_align, items)
+            self.reference_offset = (offset or 0.0) + self.track_offset
+        offset = getattr(self, "reference_offset", 0.0) or 0.0
+        if self.reference_kind in ("site", "site_auto") and abs(offset) > 0.3:
+            reference = stv.shifted(reference, offset)
+        for current, (text, clean_part, all_clean) in zip(items, stv.reference_for(items, reference)):
             if current.get("modifie"):
                 continue                           # une correction faite a la main n'est jamais ecrasee
             if "traduction_glou" not in current:
@@ -1556,12 +1766,12 @@ class App:
             else:
                 current["translation"] = current["traduction_glou"]
                 current.pop("source_traduction", None)
-            if text and (self.reference_kind != "video" or all_clean):
+            if text and self.reference_kind != "site_auto" and (self.reference_kind != "video" or all_clean):
                 pairs.append((current["original"], text))
         if pairs:
             try:
                 import apprentissage
-                origin = {"video": "video", "piste": "piste", "fichier": "fichier"}.get(self.reference_kind, "video")
+                origin = {"video": "video", "piste": "piste", "fichier": "fichier", "site": "site"}.get(self.reference_kind, "video")
                 learned = apprentissage.memoire().apprendre(pairs, self.language or "auto",
                                                             TARGETS[self.target.current()][1], origin, self.video)
             except Exception:
@@ -2271,7 +2481,7 @@ class App:
             return "break"
 
     def choose(self):
-        start = Path(self.video).parent if self.video else Path.home() / "Videos"
+        start = Path(self.video).parent if self.video and not is_link(self.video) else Path.home() / "Videos"
         path = filedialog.askopenfilename(title="Importer une vidéo", initialdir=str(start), filetypes=MEDIA_TYPES)
         if path:
             self.open(Path(path))
@@ -2287,6 +2497,12 @@ class App:
         if self.audio:
             self.audio.close()
         self.audio = self.decoder = self.transcriber = None
+        if self.video and is_link(self.video):
+            try:
+                import source_lien
+                source_lien.stop_feeds()             # video en ligne fermee : fichiers temporaires effaces
+            except Exception:
+                log("Arret de la lecture en ligne : " + traceback.format_exc())
         while not self.events.empty():
             try:
                 self.events.get_nowait()
@@ -2314,7 +2530,7 @@ class App:
             return
         self.stop_media()
         self.video, self.duration, self.size = path, duration, size
-        self.root.title(f"{APP_TITLE} — {path.name}")
+        self.root.title(f"{APP_TITLE} — {path.stem + ' (en ligne)' if is_link(path) else path.name}")
         self.items, self.starts, self.covered = [], [], []
         self.language, self.complete, self.current_item = None, False, None
         self.auto_paused = False
@@ -2325,6 +2541,7 @@ class App:
         self.timeline.set_position(0)
         self.position_var.set(0)
         self.reference = self.reference_mode = self.reference_kind = self.reference_choice = None
+        self.site_align, self.reference_offset, self.track_offset = None, 0.0, None
         self.scout_token = None
         self.track_select.set_values([(i, label) for i, label in enumerate(self.tracks)] or [(0, "Aucune piste")], 0)
         self.track_select.set_enabled(len(self.tracks) > 1)
@@ -2878,12 +3095,20 @@ class App:
         self.save_video_prefs()
         if self.voice:
             self.voice.close()
+        decoder = self.decoder
         self.stop_media()
+        if decoder is not None:
+            decoder.join(timeout=2)                  # libere le fichier (temporaire si la video etait en ligne)
         try:
             mci("close all")
         except Exception:
             pass
         shutil.rmtree(self.tmpdir, ignore_errors=True)
+        try:
+            import source_lien
+            source_lien.cleanup_temp()               # copies faites pour exporter une video en ligne
+        except Exception:
+            pass
         self.root.destroy()
 
 

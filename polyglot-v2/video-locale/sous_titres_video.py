@@ -532,6 +532,74 @@ def reference_for(items, cues):
     return out
 
 
+CREDITS = re.compile(r"^\s*(traducteur|traductrice|translator|relecteur|relectrice|reviewer|sous-titr|subtitle|transcri)",
+                     re.IGNORECASE)
+
+
+def drop_credits(cues):
+    """Retire les lignes de credits (« Traducteur : … Relecteur : … ») des sous-titres d'un site."""
+    return [c for c in cues if not CREDITS.match(c["text"])]
+
+
+def estimate_offset(cues, items):
+    """Decalage (s) entre les sous-titres d'un site dans la LANGUE PARLEE et les phrases reconnues par GUELAGLOU :
+    on cherche, pour chaque phrase, le sous-titre qui commence pareil ; la mediane des ecarts est le decalage.
+    None si pas assez de reperes (il en faut 3). Sert a recaler les sous-titres traduits du meme site."""
+    import difflib
+    import statistics
+
+    def words(text):
+        return " ".join(re.findall(r"\w+", text.lower()))
+    diffs = []
+    for item in items:
+        head = words(item.get("original", ""))[:45]
+        if len(head) < 15:
+            continue
+        best, best_ratio = None, 0.0
+        for index, cue in enumerate(cues):
+            if abs(cue["start"] - item["start"]) > 40:
+                continue
+            text = words(cue["text"] + " " + (cues[index + 1]["text"] if index + 1 < len(cues) else ""))[:len(head)]
+            ratio = difflib.SequenceMatcher(None, head, text).ratio()
+            if ratio > best_ratio:
+                best, best_ratio = cue, ratio
+        if best is not None and best_ratio >= 0.6:
+            diffs.append(best["start"] - item["start"])
+    if len(diffs) < 3:
+        return None
+    return statistics.median(diffs)
+
+
+def track_offset(cues, spoken):
+    """Decalage (s) entre deux pistes de sous-titres du meme site (traduite / langue parlee) : beaucoup de debuts de
+    sous-titres coincident ; on cherche le decalage qui en fait coincider le plus. 0 si rien de net."""
+    if not cues or not spoken:
+        return 0.0
+    import bisect
+    starts = sorted(c["start"] for c in spoken)
+
+    def hits(delta):
+        count = 0
+        for cue in cues:
+            t = cue["start"] - delta
+            k = bisect.bisect_left(starts, t - 0.25)
+            if k < len(starts) and abs(starts[k] - t) <= 0.25:
+                count += 1
+        return count
+    best, best_hits = 0.0, hits(0.0)
+    for step in range(-300, 301):
+        delta = step / 10
+        h = hits(delta)
+        if h > best_hits * 1.3 and h >= 5:
+            best, best_hits = delta, h
+    return best
+
+
+def shifted(cues, offset):
+    """Copie des sous-titres decales : un sous-titre a t passe a t - offset."""
+    return [dict(c, start=max(0.0, c["start"] - offset), end=max(0.0, c["end"] - offset)) for c in cues]
+
+
 def same_language(references, originals):
     """Vrai si les sous-titres sont dans la langue parlee (ce sont alors une transcription, pas une traduction)."""
     ref_words = Counter(w for r in references for w in re.findall(r"\w{3,}", r.lower()))

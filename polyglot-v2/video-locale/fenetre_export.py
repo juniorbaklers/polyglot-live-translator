@@ -472,11 +472,21 @@ class ExportWindow:
                                          self.target, self.language))
             if wants["mp4"]:
                 started = time.time()
-                path, label = ev.export_video(self.video, items, style, self.target, self.language,
+                video = self.video
+                if str(video).lower().endswith(".lien"):
+                    # video en ligne : copie temporaire le temps de l'export, effacee juste apres
+                    import source_lien
+                    self.events.put(("progress", 0.0, "Récupération de la vidéo en ligne…"))
+                    video = source_lien.local_copy(video, progress=lambda f, sp, eta: self.events.put(
+                        ("progress", f * 0.3, f"Récupération de la vidéo en ligne : {int(f * 100)} %")), cancel=self.cancel)
+                path, label = ev.export_video(video, items, style, self.target, self.language,
                                               ev.output_path(self.video, self.target, ".mp4"),
                                               progress=lambda f, text: self.events.put(("progress", f, text)),
                                               cancel=self.cancel, dub=dub)
                 made.append(path)
+                if video != self.video:
+                    import source_lien
+                    source_lien.forget_copies()
                 self.events.put(("info", f"Encodé avec : {label} en {int(time.time() - started)} s"))
             self.events.put(("done", made))
         except InterruptedError:

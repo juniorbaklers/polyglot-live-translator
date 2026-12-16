@@ -35,6 +35,14 @@ def python():
     return str(console if console.is_file() else exe)
 
 
+def js_args():
+    """YouTube demande de resoudre un petit calcul JavaScript avant de donner certaines pistes (sinon : erreur 403).
+    yt-dlp utilise Node.js s'il est deja installe sur le PC (sinon, il fait sans : certaines pistes peuvent manquer)."""
+    import shutil
+    node = shutil.which("node")
+    return ["--js-runtimes", f"node:{node}"] if node else []
+
+
 def installed():
     try:
         import importlib.util
@@ -49,7 +57,7 @@ def looks_like_url(text):
 
 
 def _run(args, timeout=60):
-    result = subprocess.run([python(), "-m", "yt_dlp", *args], capture_output=True, text=True, encoding="utf-8",
+    result = subprocess.run([python(), "-m", "yt_dlp", *js_args(), *args], capture_output=True, text=True, encoding="utf-8",
                             errors="replace", timeout=timeout, creationflags=NO_WINDOW)
     if result.returncode:
         raise RuntimeError(friendly(result.stderr))
@@ -79,8 +87,12 @@ def infos(url):
     data = json.loads(_run(["-J", "--no-playlist", "--no-warnings", url], timeout=90))
     heights = sorted({int(f["height"]) for f in data.get("formats") or []
                       if f.get("height") and f.get("vcodec") not in (None, "none")}, reverse=True)
+    subs = sorted({k.split("-")[0] for k, v in (data.get("subtitles") or {}).items() if v and k != "live_chat"})
+    dubs = sorted({(f.get("language") or "").split("-")[0] for f in data.get("formats") or []
+                   if f.get("vcodec") in (None, "none") and "dub" in (f.get("format_note") or "").lower() and f.get("language")})
     return {"titre": data.get("title") or "Vidéo", "duree": data.get("duration") or 0, "site": data.get("extractor_key") or "",
-            "id": data.get("id") or "", "hauteurs": heights, "url": data.get("webpage_url") or url}
+            "id": data.get("id") or "", "hauteurs": heights, "url": data.get("webpage_url") or url,
+            "sous_titres": subs, "doublages": dubs, "raw": data}
 
 
 def safe_name(text):
@@ -99,7 +111,7 @@ PROGRESS = re.compile(r"GLOU\s+([\d.]+)%\s+(\S+)\s+(\S+)")
 
 def _download(url, fmt, out_template, progress, cancel, part, parts):
     """Un passage yt-dlp ; progress(fraction totale, vitesse, reste). Renvoie le chemin du fichier obtenu."""
-    args = [python(), "-m", "yt_dlp", "--no-playlist", "--no-warnings", "--newline", "--progress", "--no-part",
+    args = [python(), "-m", "yt_dlp", *js_args(), "--no-playlist", "--no-warnings", "--newline", "--progress", "--no-part",
             "-f", fmt, "-o", out_template,
             "--progress-template", "download:GLOU %(progress._percent_str)s %(progress._speed_str)s %(progress._eta_str)s",
             "--print", "after_move:filepath", url]
@@ -207,7 +219,7 @@ def merge(video, audio, final):
 
 def install(progress=None):
     """Installe yt-dlp dans le Python de GUELAGLOU (Internet necessaire une fois)."""
-    result = subprocess.run([python(), "-m", "pip", "install", "--disable-pip-version-check", "-U", "yt-dlp"],
+    result = subprocess.run([python(), "-m", "pip", "install", "--disable-pip-version-check", "-U", "yt-dlp[default]"],
                             capture_output=True, text=True, creationflags=NO_WINDOW)
     if result.returncode:
         raise RuntimeError("Installation de yt-dlp impossible : " + (result.stderr or result.stdout)[-300:])
@@ -239,7 +251,7 @@ class LinkDialog:
         tk.Label(head, text="Lire une vidéo à partir d'un lien", font=font("section"), bg=t["surface"], fg=t["text"]).pack(
             side="left", padx=(S(self.root, 10), 0))
         tk.Label(b, text="YouTube, Facebook, TikTok, X, Instagram, Vimeo… (connexion Internet nécessaire). "
-                         "La vidéo est enregistrée dans « Vidéos\\GUELAGLOU - liens », puis s'ouvre comme une vidéo normale.",
+                         "Par défaut la vidéo est lue en ligne : rien n'est enregistré sur votre PC.",
                  font=font("small"), bg=t["surface"], fg=t["muted"], justify="left", wraplength=S(self.root, 540),
                  anchor="w").pack(fill="x", pady=(S(self.root, 6), S(self.root, 10)))
         box = tk.Frame(b, bg=t["surface2"], highlightthickness=1, highlightbackground=t["border"], highlightcolor=t["accent"])
@@ -349,6 +361,16 @@ class LinkDialog:
                  wraplength=S(self.root, 520)).pack(fill="x")
         tk.Label(card, text=" · ".join(x for x in (info["site"], human_time(info["duree"]) if info["duree"] else "") if x),
                  font=font("small"), bg=t["surface2"], fg=t["muted"], anchor="w").pack(fill="x")
+        extras = []
+        names = getattr(self.app, "lang_names", {}) or {}
+        if info["sous_titres"]:
+            extras.append("sous-titres du site : " + ", ".join(names.get(c, c) for c in info["sous_titres"][:8]))
+        if info["doublages"]:
+            extras.append("doublages : " + ", ".join(names.get(c, c) for c in info["doublages"][:8]))
+        if extras:
+            tk.Label(card, text="✓ " + " · ".join(extras) + " — GUELAGLOU s'en servira pour mieux traduire.",
+                     font=font("small"), bg=t["surface2"], fg=t["success"], anchor="w", justify="left",
+                     wraplength=S(self.root, 520)).pack(fill="x", pady=(S(self.root, 4), 0))
         heights = [h for h in info["hauteurs"] if h >= 144][:7]
         values = [(h, f"{h}p" + (" (4K)" if h >= 2160 else " (Full HD)" if h == 1080 else " (HD)" if h == 720 else ""))
                   for h in heights] or [(0, "Qualité du site")]
@@ -358,17 +380,63 @@ class LinkDialog:
         tk.Label(row, text="Qualité", font=font("label"), bg=t["surface"], fg=t["text"]).pack(side="left")
         self.quality = ui.Select(row, values, default, bg="surface", width=S(self.root, 200), title="Qualité de la vidéo")
         self.quality.pack(side="left", padx=(S(self.root, 10), 0))
-        tk.Label(row, text="720p conseillé : assez net, rapide à récupérer", font=font("tiny"), bg=t["surface"],
+        tk.Label(row, text="720p conseillé", font=font("tiny"), bg=t["surface"],
                  fg=t["muted"]).pack(side="left", padx=(S(self.root, 10), 0))
+        prefs = getattr(self.app, "prefs", {})
+        mode_row = tk.Frame(self.info_frame, bg=t["surface"])
+        mode_row.pack(fill="x", pady=(S(self.root, 10), 0))
+        self.mode = tk.StringVar(value=prefs.get("lien_mode", "enligne"))
+        ui.Segmented(mode_row, [("enligne", "Lire en ligne", "globe"), ("pc", "Enregistrer sur le PC", "download")], self.mode,
+                     command=self.mode_changed, bg="surface", size="sm").pack(side="left")
+        self.mode_hint = tk.Label(self.info_frame, font=font("small"), bg=t["surface"], fg=t["muted"], anchor="w",
+                                  justify="left", wraplength=S(self.root, 540))
+        self.mode_hint.pack(fill="x", pady=(S(self.root, 6), 0))
+        limit_row = tk.Frame(self.info_frame, bg=t["surface"])
+        self.limit_row = limit_row
+        tk.Label(limit_row, text="Place maximale pour ces vidéos", font=font("small"), bg=t["surface"], fg=t["text"]).pack(side="left")
+        self.limit = ui.Select(limit_row, [(1, "1 Go"), (2, "2 Go"), (5, "5 Go"), (10, "10 Go"), (0, "Sans limite")],
+                               prefs.get("lien_limite_go", 2), bg="surface", width=S(self.root, 130), title="Place maximale")
+        self.limit.pack(side="left", padx=(S(self.root, 10), 0))
+        self.mode_changed()
         self.say("")
         self.go.command = self.fetch
         self.go.set_text("Lire la vidéo", "play")
         self.busy(False)
 
+    def mode_changed(self):
+        import source_lien
+        if self.mode.get() == "enligne":
+            self.mode_hint.configure(text="Lecture immédiate, rien n'est enregistré sur le PC. Il faut rester connecté pendant "
+                                          "la lecture ; pour exporter, la vidéo est récupérée le temps de l'export puis effacée.")
+            self.limit_row.pack_forget()
+        else:
+            used = source_lien.saved_size() / 1024 ** 3
+            self.mode_hint.configure(text=f"La vidéo est copiée dans « Vidéos\\GUELAGLOU - liens » pour la revoir sans "
+                                          f"connexion. Déjà utilisé : {used:.1f} Go. Au-delà de la limite, les plus anciennes "
+                                          "sont effacées automatiquement.")
+            self.limit_row.pack(fill="x", pady=(S(self.root, 6), 0))
+
     def fetch(self):
         if not self.info:
             return
         height = self.quality.get()
+        prefs = getattr(self.app, "prefs", None)
+        if prefs is not None:
+            prefs["lien_mode"] = self.mode.get()
+            prefs["lien_limite_go"] = self.limit.get()
+            try:
+                self.app.save_video_prefs()
+            except Exception:
+                pass
+        if self.mode.get() == "enligne":
+            import source_lien
+            try:
+                path = source_lien.create(self.info["raw"], height)
+            except Exception as error:
+                self.say(f"Lecture en ligne impossible : {error}", "danger")
+                return
+            self.done(path, online=True)
+            return
         self.busy(True, "Récupération…")
         self.bar.pack(fill="x", pady=(S(self.root, 8), 0), before=self.message)
         self.draw_bar(0.0)
@@ -381,6 +449,14 @@ class LinkDialog:
             self.later(lambda: self._progress(fraction, speed, eta))
         try:
             path = recuperer(self.info, height, progress, self.cancel)
+            limit = self.limit.get()
+            if limit:
+                import source_lien
+                removed = source_lien.trim_saved(limit * 1024 ** 3, keep=path)
+                if removed:
+                    log_removed = ", ".join(removed[:3])
+                    self.later(lambda: ui.toast(self.root, f"Place libérée : {len(removed)} ancienne(s) vidéo(s) effacée(s) "
+                                                           f"({log_removed}…)", "info"))
             self.later(lambda: self.done(path))
         except InterruptedError:
             self.later(lambda: self.say("Récupération arrêtée.", "warning"))
@@ -411,9 +487,9 @@ class LinkDialog:
             c._f = ui.rounded(fw, h, h // 2, t["progress"], bg=None)
             c.create_image(0, 0, image=c._f, anchor="nw")
 
-    def done(self, path):
+    def done(self, path, online=False):
         self.modal.close("ok")
-        ui.toast(self.root, "Vidéo récupérée : elle s'ouvre.")
+        ui.toast(self.root, "Lecture en ligne : rien n'est enregistré sur le PC." if online else "Vidéo récupérée : elle s'ouvre.")
         self.app.open(Path(path))
 
     def close(self):

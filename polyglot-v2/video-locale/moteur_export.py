@@ -809,6 +809,12 @@ def run_job(job, progress=None, cancel=None, pause=None):
     target = job.get("target")
     lang = job.get("subs_lang", "translation")
     progress("prepare", 0.0, {})
+    if kind in ("video", "audio") and str(job.get("video", "")).lower().endswith(".lien"):
+        # video en ligne : copie temporaire pour l'export (effacee a la fin par le centre d'exportation)
+        import source_lien
+        job = dict(job, video=str(source_lien.local_copy(job["video"],
+                                                         progress=lambda f, sp, eta: progress("prepare", f * 0.95, {}),
+                                                         cancel=cancel)))
     if job.get("translate_to"):
         progress("translate", 0.0, {})
         items = translate_items(items, job.get("language"), job["translate_to"],

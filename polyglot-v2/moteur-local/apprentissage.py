@@ -20,7 +20,7 @@ from pathlib import Path
 FICHIER = Path(__file__).resolve().parent / "apprentissage.sqlite3"
 SEUIL = 0.9                    # similarite minimale pour reprendre une phrase « presque identique »
 ORIGINES = {"video": "sous-titres incrustés", "piste": "piste de sous-titres", "fichier": "fichier de sous-titres",
-            "correction": "correction manuelle"}
+            "correction": "correction manuelle", "site": "sous-titres d'un site (lien)"}
 MOTS_COURANTS = {"le", "la", "les", "un", "une", "des", "de", "du", "et", "ou", "the", "a", "an", "and", "or", "of", "to",
                  "in", "on", "is", "it", "i", "you", "we", "they", "he", "she", "this", "that", "je", "tu", "il", "elle",
                  "nous", "vous", "ils", "elles", "ce", "cet", "cette", "mais", "so", "but", "now", "well", "oh", "ok", "okay"}

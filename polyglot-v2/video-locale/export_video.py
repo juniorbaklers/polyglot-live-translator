@@ -482,8 +482,13 @@ def pick_encoder(width, height, fps):
 
 
 def output_path(video, target, suffix=".mp4"):
-    """video.traduit-fr.mp4 (sans ecraser un fichier existant : (2), (3)...)."""
+    """video.traduit-fr.mp4 (sans ecraser un fichier existant : (2), (3)...).
+    Video en ligne (.lien) : le fichier est cree dans Videos\\GUELAGLOU (pas a cote du petit fichier .lien)."""
     video = Path(video)
+    if video.suffix.lower() == ".lien":
+        folder = Path.home() / "Videos" / "GUELAGLOU"
+        folder.mkdir(parents=True, exist_ok=True)
+        video = folder / video.stem
     path = video.with_name(f"{video.stem}.traduit-{target}{suffix}")
     number = 2
     while path.exists():
@@ -664,7 +669,12 @@ def grab_frame(video, t):
     """Image RGB (numpy) de la video au temps t, redressee si besoin (pour l'apercu)."""
     import av
     import numpy as np
-    with av.open(str(video)) as container:
+    if str(video).lower().endswith(".lien"):           # video en ligne : image lue dans le flux
+        import source_lien
+        opened = source_lien.open_media(video, "video")
+    else:
+        opened = av.open(str(video))
+    with opened as container:
         stream = container.streams.video[0]
         target = max(0.0, float(t))
         container.seek(int(target / stream.time_base), stream=stream, backward=True)

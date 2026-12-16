@@ -36,6 +36,8 @@ VOIX (lecture a voix haute et DOUBLAGE de la video, Phase 5.10)
   wolof, igbo, bambara, akan, ewe, moore, peul, zoulou, kinyarwanda (accord du 16/12/2026, models/mms-1b-all)
 - yt-dlp (Unlicense, domaine public) : lecture de videos a partir d'un lien (YouTube, Facebook, TikTok...),
   lance dans un processus separe ; accord du 16/12/2026. A utiliser selon les conditions de chaque site.
+  + yt-dlp-ejs 0.9 (Unlicense AND MIT AND ISC, meme projet yt-dlp) : petits calculs JavaScript demandes par YouTube,
+    executes par Node.js s'il est deja installe sur le PC (Node.js : MIT, non installe par GUELAGLOU).
 - PyTorch 2.14.1 pour CUDA 13.0 (BSD-3) + bibliotheques CUDA de NVIDIA incluses dans le paquet (licence NVIDIA,
   redistribuable) : Meta MMS sur la carte NVIDIA (installe le 16/12/2026 ; INSTALLER_CARTE_NVIDIA.cmd, facultatif)
 - transformers (Hugging Face) .................... Apache-2.0

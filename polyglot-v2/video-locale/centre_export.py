@@ -303,7 +303,8 @@ class ExportCenter:
         if "derniers" not in prefs and getattr(app, "capacity", {}).get("niveau") == "modeste":
             self.state["quality"] = "standard"
         if not self.state["folder"] or not Path(self.state["folder"]).is_dir():
-            self.state["folder"] = prefs.get("dossier_defaut") or str(Path(app.video).parent)
+            self.state["folder"] = prefs.get("dossier_defaut") or (
+                str(Path.home() / "Videos") if str(app.video).lower().endswith(".lien") else str(Path(app.video).parent))
         self.frame = None
         self._preview_job = None
         self.win = tk.Toplevel(self.root)
@@ -1719,6 +1720,11 @@ class ProgressModal:
 
     def finish(self):
         self.done = True
+        try:
+            import source_lien
+            source_lien.forget_copies()               # copie temporaire d'une video en ligne : effacee
+        except Exception:
+            pass
         if self.minimized is not None:
             self.minimized.destroy()
             self.minimized = None
