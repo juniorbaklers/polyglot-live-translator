@@ -11,10 +11,13 @@ import queue
 import threading
 import time
 import tkinter as tk
-from tkinter import colorchooser, messagebox, simpledialog, ttk
+from pathlib import Path
+from tkinter import ttk
 
 import export_video as ev
 import glou_theme as theme
+import glou_ui as ui
+from glou_ui import S, font
 
 # Libelles des reglages affiches (cle du style -> texte, type, bornes).
 SETTINGS = [
@@ -39,8 +42,9 @@ LAYOUTS = {"phrase": "1 à 2 lignes", "bilingue": "Bilingue (original au-dessus)
 
 
 class ExportWindow:
-    """Fenetre ouverte par le bouton « 🎬 Vidéo traduite » de GUELAGLOU Video.
-    app = la fenetre principale (App) : on y lit la video, les phrases, les langues."""
+    """Fenetre « Aperçu de la traduction » de GUELAGLOU Video (style, texte des sous-titres, enregistrement rapide).
+    app = la fenetre principale (App) : on y lit la video, les phrases, les langues.
+    Interface aux composants GUELAGLOU (glou_ui) : cartes arrondies, onglets, curseurs, interrupteurs, pastilles."""
 
     def __init__(self, master, app, video, items, language, target, duration, start_time=0.0):
         self.app, self.video, self.items = app, video, items
@@ -53,11 +57,15 @@ class ExportWindow:
         self.worker = None
         self.cancel = threading.Event()
         self.events = queue.Queue()
+        self.root = master
         self.win = tk.Toplevel(master)
-        self.win.title(f"{theme.APP_NAME} Vidéo — Enregistrer la vidéo traduite")
+        self.win.title(f"{theme.APP_NAME} Vidéo — Aperçu de la traduction")
         theme.paint(self.win, bg="bg")
-        self.win.geometry("1340x800")
-        self.win.minsize(1080, 640)
+        sw, sh = master.winfo_screenwidth(), master.winfo_screenheight()
+        w, h = min(S(master, 1380), sw - 40), min(S(master, 860), sh - 80)
+        self.win.geometry(f"{w}x{h}+{max(0, (sw - w) // 2)}+{max(0, (sh - h) // 2 - 20)}")
+        self.win.minsize(S(master, 980), S(master, 620))
+        ui.follow_titlebar(self.win)
         self.win.protocol("WM_DELETE_WINDOW", self.close)
         self.vars = {}
         self.build()
@@ -68,139 +76,210 @@ class ExportWindow:
 
     # ---------------------------------------------------------------- construction
     def build(self):
+        root = self.root
+        outer = theme.paint(tk.Frame(self.win), bg="bg")
+        outer.pack(fill="both", expand=True, padx=S(root, 18), pady=(S(root, 14), S(root, 14)))
+        head = theme.paint(tk.Frame(outer), bg="bg")
+        head.pack(fill="x")
+        theme.paint(tk.Label(head, text="Aperçu de la traduction", font=font("title"), anchor="w"), bg="bg", fg="text").pack(fill="x")
+        theme.paint(tk.Label(head, text=f"{Path(self.video).name} · réglez le style, corrigez le texte, puis enregistrez",
+                             font=font("small"), anchor="w"), bg="bg", fg="muted").pack(fill="x")
         # Barre du bas creee d'abord (pack side=bottom) : toujours visible, meme dans une petite fenetre.
-        self.build_bottom()
-        body = ttk.Frame(self.win, padding=10)
-        body.pack(fill="both", expand=True)
-        left = ttk.Frame(body)
+        self.build_bottom(outer)
+        body = theme.paint(tk.Frame(outer), bg="bg")
+        body.pack(fill="both", expand=True, pady=(S(root, 12), S(root, 12)))
+        right = theme.paint(tk.Frame(body, width=S(root, 520)), bg="bg")
+        right.pack(side="right", fill="y", padx=(S(root, 14), 0))
+        right.pack_propagate(False)
+        left = ui.Card(body, padding=12, radius=16, stretch=True)
         left.pack(side="left", fill="both", expand=True)
+        lb = left.body
         # Cadre de taille fixe en pixels : l'image d'apercu est reduite pour y tenir entierement.
-        self.picture_box = theme.paint(tk.Frame(left, width=620, height=400), bg="video")
+        self.picture_box = theme.paint(tk.Frame(lb, width=S(root, 620), height=S(root, 400)), bg="video")
         self.picture_box.pack(fill="both", expand=True)
         self.picture_box.pack_propagate(False)
         self.picture = theme.paint(tk.Label(self.picture_box), bg="video")
         self.picture.pack(fill="both", expand=True)
         self.picture_box.bind("<Configure>", lambda e: self.schedule_preview())
-        nav = ttk.Frame(left)
-        nav.pack(fill="x", pady=(6, 0))
-        ttk.Button(nav, text="◀ Phrase précédente", command=lambda: self.step(-1)).pack(side="left")
-        ttk.Button(nav, text="Phrase suivante ▶", command=lambda: self.step(1)).pack(side="left", padx=6)
+        nav = theme.paint(tk.Frame(lb), bg="surface")
+        nav.pack(fill="x", pady=(S(root, 10), 0))
+        ui.Button(nav, "Phrase précédente", "chevron-left", lambda: self.step(-1), bg="surface", size="sm").pack(side="left")
+        ui.Button(nav, "Phrase suivante", "chevron-right", lambda: self.step(1), bg="surface", size="sm").pack(
+            side="left", padx=(S(root, 6), 0))
+        self.time_label = theme.paint(tk.Label(nav, font=font("label"), width=6, anchor="e"), bg="surface", fg="text")
+        self.time_label.pack(side="right")
         self.time_var = tk.DoubleVar(value=0.0)
-        scale = ttk.Scale(nav, from_=0, to=max(1.0, self.duration), variable=self.time_var,
-                          command=lambda _: self.schedule_preview(new_frame=True))
-        scale.pack(side="left", fill="x", expand=True, padx=8)
-        self.time_label = ttk.Label(nav, width=8)
-        self.time_label.pack(side="left")
-        self.format_label = ttk.Label(left, style="Muted.TLabel")
-        self.format_label.pack(anchor="w", pady=(4, 0))
+        self.time_slider = ui.Slider(nav, 0, max(1.0, self.duration), self.time_var,
+                                     command=lambda _v: self.schedule_preview(new_frame=True), length=S(root, 300), bg="surface")
+        self.time_slider.pack(side="left", fill="x", expand=True, padx=S(root, 12))
+        self.format_label = theme.paint(tk.Label(lb, font=font("small"), anchor="w", justify="left"), bg="surface", fg="muted")
+        self.format_label.pack(fill="x", pady=(S(root, 6), 0))
+        lb.bind("<Configure>", lambda e: self.format_label.configure(wraplength=max(200, e.width - 8)))
 
-        right = ttk.Frame(body, width=560)
-        right.pack(side="left", fill="y", padx=(12, 0))
-        right.pack_propagate(False)
-        tabs = ttk.Notebook(right)
-        tabs.pack(fill="both", expand=True)
-        style_tab = ttk.Frame(tabs, padding=8)
-        text_tab = ttk.Frame(tabs, padding=8)
-        tabs.add(style_tab, text="Style")
-        tabs.add(text_tab, text="Texte des sous-titres")
-        self.build_style_tab(style_tab)
-        self.build_text_tab(text_tab)
+        card = ui.Card(right, padding=14, radius=16, stretch=True)
+        card.pack(fill="both", expand=True)
+        self.tab_var = tk.StringVar(value="style")
+        ui.Segmented(card.body, [("style", "Style", "palette"), ("texte", "Texte des sous-titres", "edit")], self.tab_var,
+                     command=self.show_tab, bg="surface").pack(fill="x")
+        self.tabs = {"style": theme.paint(tk.Frame(card.body), bg="surface"),
+                     "texte": theme.paint(tk.Frame(card.body), bg="surface")}
+        self.build_style_tab(self.tabs["style"])
+        self.build_text_tab(self.tabs["texte"])
+        self.show_tab()
 
+    def show_tab(self):
+        for name, frame in self.tabs.items():
+            frame.pack_forget()
+        self.tabs[self.tab_var.get()].pack(fill="both", expand=True, pady=(S(self.root, 12), 0))
 
-    def build_bottom(self):
-        progress_row = ttk.Frame(self.win, padding=(10, 0, 10, 10))
-        progress_row.pack(side="bottom", fill="x")
-        self.progress = ttk.Progressbar(progress_row, maximum=1000)
-        self.progress.pack(fill="x")
-        self.status = tk.StringVar(value="La vidéo d'origine n'est jamais modifiée : un nouveau fichier est créé à côté.")
-        ttk.Label(progress_row, textvariable=self.status).pack(anchor="w", pady=(4, 0))
+    def build_bottom(self, outer):
+        root = self.root
+        card = ui.Card(outer, padding=14, radius=16)
+        card.pack(side="bottom", fill="x")
+        b = card.body
+        files = theme.paint(tk.Frame(b), bg="surface")
+        files.pack(fill="x")
+        self.want_mp4 = tk.BooleanVar(value=True)
+        self.want_srt = tk.BooleanVar(value=True)
+        self.want_ass = tk.BooleanVar(value=False)
+        for var, label in ((self.want_mp4, "Vidéo MP4 avec sous-titres incrustés"), (self.want_srt, "Fichier .srt"),
+                           (self.want_ass, "Fichier .ass (avec le style)")):
+            ui.Toggle(files, var, bg="surface").pack(side="left")
+            theme.paint(tk.Label(files, text=label, font=font("body")), bg="surface", fg="text").pack(
+                side="left", padx=(S(root, 6), S(root, 18)))
+        self.save_button = ui.Button(files, "Enregistrer", "download", self.start_export, variant="primary", bg="surface")
+        self.save_button.pack(side="right")
+        self.cancel_button = ui.Button(files, "Annuler", "x", self.cancel_export, bg="surface")
+        self.cancel_button.pack(side="right", padx=(0, S(root, 8)))
+        self.cancel_button.set_enabled(False)
         # Doublage vocal (doublage.py) : la voix traduite est enregistree dans la video.
-        dub_row = ttk.Frame(self.win, padding=(10, 0, 10, 4))
-        dub_row.pack(side="bottom", fill="x")
+        dub_row = theme.paint(tk.Frame(b), bg="surface")
+        dub_row.pack(fill="x", pady=(S(root, 10), 0))
         self.want_dub = tk.BooleanVar(value=False)
-        ttk.Checkbutton(dub_row, text="🔊 Doubler la voix dans la langue traduite", variable=self.want_dub).pack(side="left")
+        ui.Toggle(dub_row, self.want_dub, bg="surface").pack(side="left")
+        theme.paint(tk.Label(dub_row, text="Doubler la voix dans la langue traduite", font=font("body")),
+                    bg="surface", fg="text").pack(side="left", padx=(S(root, 6), S(root, 12)))
         import doublage
-        self.dub_mode = ttk.Combobox(dub_row, state="readonly", values=list(doublage.MODES.values()), width=34)
-        self.dub_mode.current(0)
-        self.dub_mode.pack(side="left", padx=10)
+        modes = list(doublage.MODES.items())
+        self.dub_mode = ui.Select(dub_row, modes, modes[0][0], bg="surface", width=S(root, 300), title="Voix d'origine")
+        self.dub_mode.pack(side="left")
         try:
             voice = doublage.Voices().describe(self.target)
         except Exception:
             voice = "?"
-        ttk.Label(dub_row, text=f"Voix : {voice}", style="Muted.TLabel").pack(side="left")
-        bottom = ttk.Frame(self.win, padding=(10, 0, 10, 6))
-        bottom.pack(side="bottom", fill="x")
-        self.want_mp4 = tk.BooleanVar(value=True)
-        self.want_srt = tk.BooleanVar(value=True)
-        self.want_ass = tk.BooleanVar(value=False)
-        ttk.Checkbutton(bottom, text="Vidéo MP4 avec sous-titres incrustés", variable=self.want_mp4).pack(side="left")
-        ttk.Checkbutton(bottom, text="Fichier .srt", variable=self.want_srt).pack(side="left", padx=10)
-        ttk.Checkbutton(bottom, text="Fichier .ass (avec le style)", variable=self.want_ass).pack(side="left")
-        self.cancel_button = ttk.Button(bottom, text="Annuler", command=self.cancel_export, state="disabled")
-        self.cancel_button.pack(side="right")
-        self.save_button = ttk.Button(bottom, text="🎬  Enregistrer", style="Accent.TButton", command=self.start_export)
-        self.save_button.pack(side="right", padx=8)
+        theme.paint(tk.Label(dub_row, text=f"Voix : {voice}", font=font("small")), bg="surface", fg="muted").pack(
+            side="left", padx=(S(root, 12), 0))
+        self.progress = tk.Canvas(b, height=S(root, 8), highlightthickness=0, bd=0)
+        theme.paint(self.progress, bg="surface")
+        self.progress.pack(fill="x", pady=(S(root, 12), 0))
+        self.progress.bind("<Configure>", lambda e: self.draw_progress())
+        self.progress_value = 0.0
+        self.status = tk.StringVar(value="La vidéo d'origine n'est jamais modifiée : un nouveau fichier est créé à côté.")
+        theme.paint(tk.Label(b, textvariable=self.status, font=font("small"), anchor="w"), bg="surface", fg="muted").pack(
+            fill="x", pady=(S(root, 6), 0))
+
+    def draw_progress(self, value=None):
+        if value is not None:
+            self.progress_value = max(0.0, min(1.0, value))
+        t = theme.current()
+        c = self.progress
+        w, h = max(10, c.winfo_width()), int(float(c.cget("height")))
+        c.delete("all")
+        self._track = ui.rounded(w, h, h // 2, t["surface2"], bg=t["surface"])
+        c.create_image(0, 0, image=self._track, anchor="nw")
+        fw = int(w * self.progress_value)
+        if fw >= h:
+            self._fill = ui.rounded(fw, h, h // 2, t["progress"], bg=None, gradient=(t["progress"], t["accent2"]))
+            c.create_image(0, 0, image=self._fill, anchor="nw")
 
     def build_style_tab(self, tab):
-        row = ttk.Frame(tab)
+        root = self.root
+        row = theme.paint(tk.Frame(tab), bg="surface")
         row.pack(fill="x")
-        ttk.Label(row, text="Style").pack(side="left")
-        self.style_box = ttk.Combobox(row, state="readonly", values=list(self.styles), width=24)
-        self.style_box.pack(side="left", padx=6)
-        self.style_box.bind("<<ComboboxSelected>>", lambda e: self.load_style(self.style_box.get()))
-        ttk.Button(row, text="💾 Enregistrer ce style…", command=self.save_style).pack(side="right")
-        self.layout_label = ttk.Label(tab, style="Muted.TLabel")
-        self.layout_label.pack(anchor="w", pady=(2, 6))
-        canvas = theme.paint(tk.Canvas(tab, highlightthickness=0), bg="bg")
-        scroll = ttk.Scrollbar(tab, orient="vertical", command=canvas.yview)
-        grid = ttk.Frame(canvas)
-        grid.bind("<Configure>", lambda e: canvas.configure(scrollregion=canvas.bbox("all")))
-        canvas.create_window((0, 0), window=grid, anchor="nw")
-        canvas.configure(yscrollcommand=scroll.set)
-        canvas.pack(side="left", fill="both", expand=True)
-        scroll.pack(side="right", fill="y")
+        self.style_box = ui.Select(row, [(n, n) for n in self.styles], "Classique", command=self.load_style, bg="surface",
+                                   width=S(root, 210), title="Style des sous-titres")
+        self.style_box.pack(side="left")
+        ui.Button(row, "Enregistrer ce style", "save", self.save_style, bg="surface", size="sm").pack(side="right")
+        self.layout_label = theme.paint(tk.Label(tab, font=font("small"), anchor="w"), bg="surface", fg="muted")
+        self.layout_label.pack(fill="x", pady=(S(root, 6), S(root, 6)))
+        area = ui.ScrollArea(tab, bg="surface")
+        area.pack(fill="both", expand=True)
+        grid = area.inner
+        theme.paint(grid, bg="surface")
         fonts = ev.available_fonts() or ["arialbd.ttf", "arial.ttf"]
-        self.color_buttons = {}
-        for row_index, (key, label, kind, extra) in enumerate(SETTINGS):
-            ttk.Label(grid, text=label).grid(row=row_index, column=0, sticky="w", pady=3)
+        self.color_buttons, self.value_labels = {}, {}
+        for key, label, kind, extra in SETTINGS:
+            line = theme.paint(tk.Frame(grid), bg="surface")
+            line.pack(fill="x", pady=S(root, 4), padx=(0, S(root, 8)))
+            theme.paint(tk.Label(line, text=label, font=font("body"), anchor="w"), bg="surface", fg="text").pack(side="left")
+            holder = theme.paint(tk.Frame(line), bg="surface")
+            holder.pack(side="right")
             if kind == "font":
                 var = tk.StringVar()
-                widget = ttk.Combobox(grid, textvariable=var, values=fonts, width=22)
-                widget.bind("<<ComboboxSelected>>", lambda e: self.changed())
+                widget = ui.Select(holder, [(f, f.rsplit(".", 1)[0]) for f in fonts], fonts[0],
+                                   command=lambda v, var=var: (var.set(v), self.changed()), bg="surface",
+                                   width=S(root, 200), title="Police")
+                widget.pack()
+                self.font_select = widget
             elif kind in ("int", "float"):
-                var = tk.DoubleVar() if kind == "float" else tk.IntVar()
+                var = tk.DoubleVar()
                 low, high, step = extra
-                widget = ttk.Spinbox(grid, textvariable=var, from_=low, to=high, increment=step, width=8,
-                                     command=self.changed)
-                widget.bind("<KeyRelease>", lambda e: self.changed())
+                value = theme.paint(tk.Label(holder, font=font("label"), width=4, anchor="e"), bg="surface", fg="text")
+                value.pack(side="right", padx=(S(root, 8), 0))
+                ui.Slider(holder, low, high, var, command=lambda v: self.changed(), length=S(root, 150), bg="surface",
+                          step=step).pack(side="right")
+                self.value_labels[key] = (value, kind)
+                var.trace_add("write", lambda *a, k=key: self.show_value(k))
             elif kind == "bool":
                 var = tk.BooleanVar()
-                widget = ttk.Checkbutton(grid, variable=var, command=self.changed)
+                ui.Toggle(holder, var, command=self.changed, bg="surface").pack()
             elif kind == "choice":
+                var = tk.StringVar(value=extra[0])
+                ui.Segmented(holder, [(c, c.capitalize(), None) for c in extra], var, command=self.changed,
+                             bg="surface", size="sm").pack()
+            else:  # couleur : pastille arrondie qui ouvre la palette GUELAGLOU
                 var = tk.StringVar()
-                widget = ttk.Combobox(grid, textvariable=var, values=extra, state="readonly", width=10)
-                widget.bind("<<ComboboxSelected>>", lambda e: self.changed())
-            else:  # couleur
-                var = tk.StringVar()
-                widget = tk.Button(grid, width=8, relief="groove", command=lambda k=key: self.pick_color(k))
-                self.color_buttons[key] = widget
-            widget.grid(row=row_index, column=1, sticky="w", padx=8)
+                swatch = tk.Canvas(holder, width=S(root, 64), height=S(root, 28), highlightthickness=0, bd=0, cursor="hand2")
+                theme.paint(swatch, bg="surface")
+                swatch.pack()
+                swatch.bind("<Button-1>", lambda e, k=key: self.pick_color(k))
+                self.color_buttons[key] = swatch
             self.vars[key] = var
 
+    def show_value(self, key):
+        label, kind = self.value_labels[key]
+        try:
+            value = self.vars[key].get()
+        except (tk.TclError, ValueError):
+            return
+        label.configure(text=(f"{value:.1f}".replace(".", ",") if kind == "float" else f"{int(round(value))}"))
+
+    def paint_swatch(self, key):
+        t = theme.current()
+        canvas = self.color_buttons[key]
+        w, h = int(float(canvas.cget("width"))), int(float(canvas.cget("height")))
+        canvas.delete("all")
+        canvas._img = ui.rounded(w, h, S(self.root, 8), self.style[key], t["border"], 1, bg=t["surface"])
+        canvas.create_image(0, 0, image=canvas._img, anchor="nw")
+
     def build_text_tab(self, tab):
-        ttk.Label(tab, text="Double-cliquez sur une ligne pour corriger le texte.", style="Muted.TLabel").pack(anchor="w")
-        frame = ttk.Frame(tab)
-        frame.pack(fill="both", expand=True, pady=(6, 0))
+        root = self.root
+        theme.paint(tk.Label(tab, text="Cliquez une ligne pour la voir, double-cliquez pour corriger le texte.",
+                             font=font("small"), anchor="w"), bg="surface", fg="muted").pack(fill="x")
+        frame = theme.paint(tk.Frame(tab), bg="surface")
+        frame.pack(fill="both", expand=True, pady=(S(root, 8), 0))
         self.table = ttk.Treeview(frame, columns=("time", "translation", "original"), show="headings")
         for column, title, width in (("time", "Début", 60), ("translation", "Traduction", 190), ("original", "Original", 150)):
             self.table.heading(column, text=title)
-            self.table.column(column, width=width, stretch=column != "time")
-        scroll = ttk.Scrollbar(frame, orient="vertical", command=self.table.yview)
+            self.table.column(column, width=S(root, width), stretch=column != "time")
+        scroll = ui.Scrollbar(frame, command=self.table.yview, bg="surface")
         self.table.configure(yscrollcommand=scroll.set)
-        self.table.pack(side="left", fill="both", expand=True)
         scroll.pack(side="right", fill="y")
+        self.table.pack(side="left", fill="both", expand=True)
         self.table.bind("<Double-1>", self.edit_line)
         self.table.bind("<<TreeviewSelect>>", self.table_selected)
+        ui.Button(tab, "Corriger la ligne choisie", "edit", self.edit_line, bg="surface", size="sm").pack(
+            anchor="e", pady=(S(root, 8), 0))
 
     # ---------------------------------------------------------------- styles
     def load_style(self, name):
@@ -208,8 +287,10 @@ class ExportWindow:
         self.style_box.set(name)
         for key, var in self.vars.items():
             var.set(self.style[key])
-        for key, button in self.color_buttons.items():
-            button.configure(bg=self.style[key], activebackground=self.style[key])
+        if hasattr(self, "font_select"):
+            self.font_select.set(self.style["font"])
+        for key in self.color_buttons:
+            self.paint_swatch(key)
         self.layout_label.configure(text="Disposition : " + LAYOUTS.get(self.style["layout"], self.style["layout"]))
         self.schedule_preview()
 
@@ -222,6 +303,11 @@ class ExportWindow:
                 continue
             if key == "font" and not value:
                 continue
+            kind = next(k for s_key, _l, k, _e in SETTINGS if s_key == key)
+            if kind == "int":
+                value = int(round(value))
+            elif kind == "float":
+                value = round(float(value), 2)
             self.style[key] = value
 
     def changed(self):
@@ -229,24 +315,25 @@ class ExportWindow:
         self.schedule_preview()
 
     def pick_color(self, key):
-        chosen = colorchooser.askcolor(color=self.style[key], parent=self.win, title="Choisir la couleur")[1]
+        import glou_apparence
+        label = next(l for k, l, _kind, _e in SETTINGS if k == key)
+        chosen = glou_apparence.ColorPicker(self.win, self.style[key], label).show()
         if chosen:
             self.style[key] = chosen.upper()
             self.vars[key].set(self.style[key])
-            self.color_buttons[key].configure(bg=chosen, activebackground=chosen)
+            self.paint_swatch(key)
             self.schedule_preview()
 
     def save_style(self):
         self.read_settings()
-        name = simpledialog.askstring("Enregistrer le style", "Nom de votre style :", parent=self.win)
-        if not name:
+        name = ui.ask_text(self.win, "Enregistrer le style", "Nom de votre style :")
+        if not name or not name.strip():
             return
         name = name.strip()[:40]
         ev.save_custom_style(name, self.style)
         self.styles = ev.load_styles()
-        self.style_box.configure(values=list(self.styles))
-        self.style_box.set(name)
-        self.status.set(f"Style « {name} » enregistré : il sera proposé à chaque export.")
+        self.style_box.set_values([(n, n) for n in self.styles], name)
+        ui.toast(self.win, f"Style « {name} » enregistré : il sera proposé à chaque export.")
 
     # ---------------------------------------------------------------- apercu
     def first_time(self, t):
@@ -314,18 +401,19 @@ class ExportWindow:
             return
         index = int(selection[0])
         item = self.items[index]
-        dialog = tk.Toplevel(self.win)
-        dialog.title("Corriger le sous-titre")
-        theme.paint(dialog, bg="bg")
-        dialog.transient(self.win)
-        dialog.grab_set()
+        t = theme.current()
+        modal = ui.Modal(self.win, width=620)
+        tk.Label(modal.body, text="Corriger le sous-titre", font=font("section"), bg=t["surface"], fg=t["text"],
+                 anchor="w").pack(fill="x")
         fields = {}
         for key, label in (("translation", "Traduction"), ("original", "Original")):
-            ttk.Label(dialog, text=label).pack(anchor="w", padx=10, pady=(10, 2))
-            box = theme.paint(tk.Text(dialog, width=70, height=3, wrap="word", font=("Segoe UI", 11), relief="flat"),
-                              bg="surface2", fg="text", insertbackground="text")
+            tk.Label(modal.body, text=label, font=font("label"), bg=t["surface"], fg=t["muted"], anchor="w").pack(
+                fill="x", pady=(S(self.root, 10), S(self.root, 4)))
+            box = tk.Text(modal.body, height=3, wrap="word", font=font("body"), relief="flat", bg=t["surface2"],
+                          fg=t["text"], insertbackground=t["text"], padx=S(self.root, 8), pady=S(self.root, 6),
+                          highlightthickness=1, highlightbackground=t["border"], highlightcolor=t["accent"])
             box.insert("1.0", item[key])
-            box.pack(padx=10)
+            box.pack(fill="x")
             fields[key] = box
 
         def apply():
@@ -333,12 +421,13 @@ class ExportWindow:
                 item[key] = " ".join(box.get("1.0", "end").split())
             self.table.item(str(index), values=(self.table.item(str(index))["values"][0], item["translation"], item["original"]))
             self.save_corrections()
-            dialog.destroy()
+            modal.close("ok")
             self.schedule_preview()
-        row = ttk.Frame(dialog)
-        row.pack(fill="x", padx=10, pady=10)
-        ttk.Button(row, text="Enregistrer", command=apply).pack(side="right")
-        ttk.Button(row, text="Annuler", command=dialog.destroy).pack(side="right", padx=6)
+        row = tk.Frame(modal.body, bg=t["surface"])
+        row.pack(fill="x", pady=(S(self.root, 16), 0))
+        ui.Button(row, "Enregistrer", "check", apply, variant="primary", bg="surface").pack(side="right")
+        ui.Button(row, "Annuler", None, lambda: modal.close(None), bg="surface").pack(side="right", padx=(0, S(self.root, 8)))
+        modal.show()
 
     def save_corrections(self):
         """Les corrections sont aussi visibles dans le lecteur et gardees dans le cache de la video."""
@@ -352,33 +441,36 @@ class ExportWindow:
     # ---------------------------------------------------------------- export
     def start_export(self):
         if not (self.want_mp4.get() or self.want_srt.get() or self.want_ass.get()):
-            messagebox.showinfo(f"{theme.APP_NAME} Vidéo", "Cochez au moins un fichier à enregistrer.", parent=self.win)
+            ui.message(self.win, "info", "Rien à enregistrer", "Activez au moins un fichier : vidéo MP4, .srt ou .ass.")
             return
         self.read_settings()
         self.cancel.clear()
-        self.save_button.configure(state="disabled")
-        self.cancel_button.configure(state="normal")
-        self.progress["value"] = 0
+        self.save_button.set_enabled(False)
+        self.cancel_button.set_enabled(True)
+        self.draw_progress(0.0)
         style, items = dict(self.style), [dict(i) for i in self.items]
         dub = None
         if self.want_dub.get() and self.want_mp4.get():
             import doublage
-            dub = {"mode": list(doublage.MODES)[self.dub_mode.current()]}
-        self.worker = threading.Thread(target=self.run_export, args=(style, items, dub), daemon=True)
+            dub = {"mode": self.dub_mode.get()}
+        # choix lus ici (fil principal) : les variables Tk ne se lisent pas depuis le fil d'enregistrement
+        wants = {"srt": self.want_srt.get(), "ass": self.want_ass.get(), "mp4": self.want_mp4.get()}
+        self.worker = threading.Thread(target=self.run_export, args=(style, items, dub, wants), daemon=True)
         self.worker.start()
         self.win.after(200, self.poll)
 
-    def run_export(self, style, items, dub=None):
+    def run_export(self, style, items, dub=None, wants=None):
+        wants = wants or {"srt": True, "ass": False, "mp4": True}
         made = []
         try:
             height, width = (self.frame.shape[:2] if self.frame is not None else ev.grab_frame(self.video, 0).shape[:2])
-            if self.want_srt.get():
+            if wants["srt"]:
                 made.append(ev.write_srt(ev.output_path(self.video, self.target, ".srt"), items,
                                          bilingual=style["layout"] == "bilingue"))
-            if self.want_ass.get():
+            if wants["ass"]:
                 made.append(ev.write_ass(ev.output_path(self.video, self.target, ".ass"), items, style, width, height,
                                          self.target, self.language))
-            if self.want_mp4.get():
+            if wants["mp4"]:
                 started = time.time()
                 path, label = ev.export_video(self.video, items, style, self.target, self.language,
                                               ev.output_path(self.video, self.target, ".mp4"),
@@ -402,28 +494,34 @@ class ExportWindow:
                 break
             kind = event[0]
             if kind == "progress":
-                self.progress["value"] = int(event[1] * 1000)
+                self.draw_progress(event[1])
                 self.status.set(f"Enregistrement : {event[1] * 100:.0f} %  ({event[2]})")
             elif kind == "info":
                 self.last_info = event[1]
             elif kind == "done":
                 finished = True
-                self.progress["value"] = 1000
+                self.draw_progress(1.0)
                 names = "\n".join(str(p) for p in event[1])
                 self.status.set("Terminé. " + getattr(self, "last_info", ""))
-                messagebox.showinfo(f"{theme.APP_NAME} Vidéo", f"Fichiers enregistrés :\n{names}\n\n{getattr(self, 'last_info', '')}",
-                                    parent=self.win)
+                choice = ui.message(self.win, "success", "Votre vidéo est prête !",
+                                    f"{len(event[1])} fichier{'s' if len(event[1]) > 1 else ''} enregistré"
+                                    f"{'s' if len(event[1]) > 1 else ''} à côté de la vidéo d'origine. {getattr(self, 'last_info', '')}",
+                                    details=names, buttons=[("Fermer", "secondary"), ("Ouvrir le dossier", "primary")])
+                if choice == "Ouvrir le dossier" and event[1]:
+                    import subprocess
+                    subprocess.Popen(["explorer", "/select,", str(event[1][-1])])
             elif kind == "cancelled":
                 finished = True
-                self.progress["value"] = 0
+                self.draw_progress(0.0)
                 self.status.set("Enregistrement annulé : la vidéo incomplète a été supprimée.")
             elif kind == "error":
                 finished = True
                 self.status.set("Erreur pendant l'enregistrement.")
-                messagebox.showerror(f"{theme.APP_NAME} Vidéo", event[1], parent=self.win)
+                ui.message(self.win, "error", "L'enregistrement n'a pas abouti", event[1].split("\n\n")[0],
+                           details=event[1])
         if finished:
-            self.save_button.configure(state="normal")
-            self.cancel_button.configure(state="disabled")
+            self.save_button.set_enabled(True)
+            self.cancel_button.set_enabled(False)
         else:
             self.win.after(200, self.poll)
 
@@ -433,7 +531,9 @@ class ExportWindow:
 
     def close(self):
         if self.worker and self.worker.is_alive():
-            if not messagebox.askyesno(f"{theme.APP_NAME} Vidéo", "Un enregistrement est en cours. L'annuler et fermer ?", parent=self.win):
+            choice = ui.message(self.win, "warning", "Enregistrement en cours", "L'annuler et fermer la fenêtre ?",
+                                buttons=[("Continuer", "secondary"), ("Annuler et fermer", "danger")])
+            if choice != "Annuler et fermer":
                 return
             self.cancel.set()
         self.win.destroy()
