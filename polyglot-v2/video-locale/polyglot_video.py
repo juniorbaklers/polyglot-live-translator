@@ -277,6 +277,24 @@ def new_line_word(word):
     return token[:1].isupper() and token.rstrip(",.!?") not in PRONOUNS
 
 
+# Mode chant : titre qui annonce une chanson (le mode « auto » s'active alors tout seul).
+import re as _re
+SONG_WORDS = _re.compile(r"(worship|song|lyrics?|music video|official (music )?video|hymn|gospel|praise|choir|cover|"
+                         r"remix|feat\.|ft\.|spontaneous|acoustic|live session|chant|chanson|louange|cantique|adoration|"
+                         r"clip officiel|parole|refrain|chorale|musique)", _re.I)
+
+
+def media_title(video):
+    """Titre de la video (page du site pour un lien, sinon nom du fichier)."""
+    try:
+        if is_link(video):
+            import source_lien
+            return str(source_lien.load(video).get("titre") or Path(video).stem)
+    except Exception:
+        pass
+    return Path(str(video)).stem.replace("_", " ")
+
+
 def split_segment(segment, longest=7.0):
     """Decoupe un long passage (souvent du chant) en lignes courtes, grace au temps de chaque mot."""
     words = [w for w in (getattr(segment, "words", None) or []) if w.word.strip()]
@@ -909,8 +927,10 @@ class Transcriber(threading.Thread):
     """Reconnait et traduit par fenetres de 30 s, en commencant la ou l'on regarde."""
     WINDOW = 30.0
 
-    def __init__(self, path, duration, source, target, quality, events, covered=None, language=None):
+    def __init__(self, path, duration, source, target, quality, events, covered=None, language=None, song=False,
+                 title=""):
         super().__init__(daemon=True)
+        self.song, self.title = song, title
         self.path, self.duration = path, duration
         self.source, self.target = source, target
         self.model_name, self.beam = quality[1], quality[2]
@@ -921,6 +941,32 @@ class Transcriber(threading.Thread):
         self.stopped = False
         self.model_used = None
         self.recent = []
+
+    def without_prompt_echo(self, model, audio, language, prompt, segments):
+        """Mode chant : sur un passage peu clair, Whisper recopie parfois la consigne (« Song lyrics. ») a la place
+        du vers chante. Ces lignes sont retirees et le passage est relu sans consigne pour retrouver le vrai vers."""
+        import re as re_
+
+        def words(text):
+            return set(re_.findall(r"[a-z0-9']+", text.lower()))
+        given = words(prompt)
+        echoes = [seg for seg in segments if words(seg.text) and words(seg.text) <= given]
+        if not echoes:
+            return segments
+        kept = [seg for seg in segments if seg not in echoes]
+        try:
+            again, _info = model.transcribe(audio, language=language, beam_size=self.beam, vad_filter=True,
+                                            condition_on_previous_text=False, word_timestamps=True,
+                                            initial_prompt=(self.title[:150] + ".") if self.title else None)
+            for seg in again:
+                if words(seg.text) <= given:
+                    continue
+                if any(seg.start < echo.end and seg.end > echo.start for echo in echoes) and \
+                        not any(seg.start < k.end - 0.3 and seg.end > k.start + 0.3 for k in kept):
+                    kept.append(seg)
+        except Exception:
+            log("Mode chant (relecture) : " + traceback.format_exc())
+        return sorted(kept, key=lambda seg: seg.start)
 
     def check_pair(self, engine, language):
         """Verifie que la traduction est possible. Dioula, baoule, wolof : modele local, sinon IA en ligne."""
@@ -1043,6 +1089,16 @@ class Transcriber(threading.Thread):
             self.emit("status", "Chargement des modèles de traduction… (quelques secondes)")
             use_mms = self.source in MMS_SOURCES
             speech = None if use_mms else cloud_speech()
+            if self.song and speech is None and not use_mms:
+                # Chant : le grand modele (deja installe pour GUELAGLOU Direct) entend bien mieux les paroles
+                # (essai du 16/12 : « the Lord » au lieu de « the love », vers separes et ponctues).
+                try:
+                    import gpu
+                    if gpu.cuda_available() and gpu.installed("large-v3-turbo"):
+                        self.model_name, self.beam = "large-v3-turbo", 5
+                        self.emit("status", "Mode chant : paroles écoutées avec le grand modèle (carte NVIDIA)…")
+                except Exception:
+                    log("Mode chant : " + traceback.format_exc())
             model, used, engine = load_tools(self.model_name, self.beam, need_whisper=speech is None and not use_mms)
             mms = None
             if use_mms:
@@ -1098,6 +1154,9 @@ class Transcriber(threading.Thread):
                     continue
                 audio = read_audio(container, stream, start, end, 16000, "mono", "flt")
                 prompt = previous_text[-200:] if previous_text and abs(previous_end - start) < 0.5 else None
+                if self.song:
+                    # consigne « paroles de chant » + titre : vers separes et ponctues, vocabulaire du chant
+                    prompt = f"Song lyrics. {self.title}."[:200]
                 language = self.language or (None if self.source == "auto" else self.source)
                 segments = info = None
                 if mms is not None:
@@ -1129,6 +1188,8 @@ class Transcriber(threading.Thread):
                                                           condition_on_previous_text=False, initial_prompt=prompt,
                                                           word_timestamps=True)
                     segments = list(segments)
+                    if self.song and prompt:
+                        segments = self.without_prompt_echo(model, audio, language, prompt, segments)
                     words = sum(len(seg.text.split()) for seg in segments)
                     # Chant ou parole sur de la musique : le detecteur de voix les prend pour du bruit.
                     # Si presque rien n'est reconnu alors que le son est fort, relire sans ce detecteur.
@@ -1505,6 +1566,8 @@ class App:
         if self._compact >= 2:
             options.append(("wait", ("Ne plus attendre" if self.wait_var.get() else "Attendre") + " la traduction", "hourglass"))
         options.append(("ocr", "Lire les sous-titres déjà dans la vidéo", "captions"))
+        song_state = {"auto": "automatique", "oui": "activé", "non": "désactivé"}[self.prefs.get("mode_chant", "auto")]
+        options.append(("chant", f"Mode chant (paroles de chansons) : {song_state}", "music"))
         options.append(("appris", "Ce que GUELAGLOU a appris", "sparkles"))
         options.append(("restart", "Redémarrer GUELAGLOU (après une mise à jour)", "refresh"))
         if self._compact >= 3:
@@ -1524,6 +1587,8 @@ class App:
                 self.start_scout(force=True)
             elif value == "appris":
                 self.show_learning()
+            elif value == "chant":
+                self.song_menu(self.more_button)
             elif value == "restart":
                 self.restart_app()
             elif value == "ai":
@@ -2680,12 +2745,36 @@ class App:
         if not self.video:
             return
         quality = QUALITIES[self.quality.current()]
+        title = media_title(self.video)
+        song = self.song_active(title)
         self.transcriber = Transcriber(self.video, self.duration, SOURCES[self.source.current()][1],
                                        TARGETS[self.target.current()][1], quality, self.events,
-                                       covered=self.covered, language=self.language)
+                                       covered=self.covered, language=self.language, song=song, title=title)
+        if song:
+            self.status.set("Mode chant : paroles de chanson (grand modèle d'écoute, vers par vers).")
         self.transcriber.playhead = self.audio.position() if self.audio else 0.0
         self.transcriber.start()
         self.draw_coverage()
+
+    def song_active(self, title=None):
+        mode = self.prefs.get("mode_chant", "auto")
+        if mode in ("oui", "non"):
+            return mode == "oui"
+        return bool(SONG_WORDS.search(title if title is not None else media_title(self.video) if self.video else ""))
+
+    def song_menu(self, anchor):
+        labels = [("auto", "Automatique (d'après le titre)", "wand"), ("oui", "Activé : chansons, louange, clips", "music"),
+                  ("non", "Désactivé : parole (cours, conférences)", "mic")]
+
+        def chosen(value):
+            if value == self.prefs.get("mode_chant", "auto"):
+                return
+            self.prefs["mode_chant"] = value
+            self.save_video_prefs()
+            ui.toast(self.root, "Mode chant : " + dict((v, l) for v, l, _i in labels)[value].split(" :")[0].split(" (")[0]
+                     + ". La traduction est refaite.", "info")
+            self.settings_changed()
+        ui.Dropdown(anchor, labels, self.prefs.get("mode_chant", "auto"), chosen, title="Mode chant")
 
     # Un reglage a change (langue, qualite) : on relance la traduction.
     def settings_changed(self):
