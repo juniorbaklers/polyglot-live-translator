@@ -193,6 +193,33 @@ def rounded_pil(w, h, radius, fill, outline=None, width=0, bg=None, shadow=0, sh
     return base.resize((w + 2 * pad, h + 2 * pad), Image.LANCZOS)
 
 
+def rounded_pil_large(w, h, radius, fill, outline=None, width=0, bg=None, shadow=0, shadow_color="#000000",
+                      shadow_alpha=0.28):
+    """Meme rendu que rounded_pil pour les GRANDES cartes, 50 a 100 fois plus vite : on dessine une petite carte
+    (coins + ombre), puis on l'etire en « 9 morceaux » (coins gardes, bords et centre etires)."""
+    from PIL import Image
+    pad = shadow * 2 if shadow else 0
+    margin = radius + 2 * pad + 6
+    if w <= 3 * margin or h <= 3 * margin:
+        return rounded_pil(w, h, radius, fill, outline, width, bg, shadow, shadow_color, shadow_alpha)
+    small = 2 * margin + 2
+    tpl = rounded_pil(small, small, radius, fill, outline, width, bg, shadow, shadow_color, shadow_alpha)
+    T = tpl.size[0]
+    M = (T - 2) // 2                                   # coin (avec l'ombre) ; il reste 2 px au milieu
+    OW, OH = w + 2 * pad, h + 2 * pad
+    out = Image.new("RGBA", (OW, OH))
+    out.paste(tpl.crop((0, 0, M, M)), (0, 0))
+    out.paste(tpl.crop((T - M, 0, T, M)), (OW - M, 0))
+    out.paste(tpl.crop((0, T - M, M, T)), (0, OH - M))
+    out.paste(tpl.crop((T - M, T - M, T, T)), (OW - M, OH - M))
+    out.paste(tpl.crop((M, 0, M + 1, M)).resize((OW - 2 * M, M)), (M, 0))
+    out.paste(tpl.crop((M, T - M, M + 1, T)).resize((OW - 2 * M, M)), (M, OH - M))
+    out.paste(tpl.crop((0, M, M, M + 1)).resize((M, OH - 2 * M)), (0, M))
+    out.paste(tpl.crop((T - M, M, T, M + 1)).resize((M, OH - 2 * M)), (OW - M, M))
+    out.paste(tpl.crop((M, M, M + 1, M + 1)).resize((OW - 2 * M, OH - 2 * M)), (M, M))
+    return out
+
+
 def rounded(w, h, radius, fill, outline=None, width=0, bg=None, shadow=0, shadow_color="#000000",
             shadow_alpha=0.28, gradient=None):
     """Meme chose en PhotoImage pour Tkinter (gardee en cache)."""
@@ -798,9 +825,13 @@ class Card(tk.Canvas):
         if self.stretch:
             self.itemconfigure(self._window, height=max(1, event.height - 2 * p - S(self, 3 if self.shadow else 0)))
         self._size = (event.width, event.height)
-        self._draw_back()
+        # un seul dessin quand la taille ne bouge plus (la mise en page envoie plusieurs tailles de suite)
+        if getattr(self, "_draw_job", None):
+            self.after_cancel(self._draw_job)
+        self._draw_job = self.after(12, self._draw_back)
 
     def _draw_back(self):
+        self._draw_job = None
         t = theme.current()
         w, h = self._size
         if w < 4 or h < 4:
@@ -808,7 +839,7 @@ class Card(tk.Canvas):
         back = t.get(self.bg_role, t["bg"])
         fill = t.get(self.fill_role, t["surface"])
         s = S(self, 3) if self.shadow else 0          # marge laissee a l'ombre autour de la carte
-        image = rounded_pil(w - 2 * s, h - 2 * s, S(self, self.radius), fill,
+        image = rounded_pil_large(w - 2 * s, h - 2 * s, S(self, self.radius), fill,
                             t["border"] if self.border else None, 1 if self.border else 0, bg=None,
                             shadow=s, shadow_color=t["shadow"], shadow_alpha=0.22 if t["mode"] == "sombre" else 0.10)
         from PIL import Image, ImageTk

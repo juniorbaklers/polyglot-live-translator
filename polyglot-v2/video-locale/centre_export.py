@@ -107,7 +107,7 @@ def parse_clock(text):
 
 DEFAULT_STATE = {"content": "video_traduite_st", "destinations": ["original"], "format": "mp4", "codec": "h264",
                  "ratio": "original", "resolution": "original", "custom_w": 1920, "custom_h": 1080, "lock": True,
-                 "extra_resolutions": [], "framing": "fit", "zoom": 1.0, "pos_x": 0.0, "pos_y": 0.0,
+                 "extra_resolutions": [], "framing": "fit", "zoom": 1.0, "pos_x": 0.0, "pos_y": 0.0, "manual_bg": "blur",
                  "bg_color": "#101018", "bg_color2": "#6D5BA6", "safe": "auto", "auto_text": True,
                  "quality": "high", "bitrate_mbps": 8.0, "crf": 22, "fps": None, "engine": "auto",
                  "audio_bitrate": 192_000, "sample_rate": None, "channels": 2, "style": "Classique",
@@ -191,7 +191,7 @@ def make_jobs(app, state, folder, base):
                 safe = None
             for (ow, oh) in sizes:
                 framing = {"mode": state["framing"], "zoom": state["zoom"], "x": state["pos_x"], "y": state["pos_y"],
-                           "color": state["bg_color"], "color2": state["bg_color2"]}
+                           "color": state["bg_color"], "color2": state["bg_color2"], "fond": state.get("manual_bg", "blur")}
                 job = {"kind": "video", "format": state["format"], "codec": state["codec"] if state["format"] != "gif" else "gif",
                        "size": (ow, oh), "framing": framing, "safe": safe, "auto_text": state["auto_text"],
                        "quality": state["quality"], "engine": state["engine"], "fps": state["fps"],
@@ -403,9 +403,31 @@ class ExportCenter:
         preview_card.pack(fill="x")
         theme.paint(tk.Label(preview_card.body, text="Aperçu du rendu final", font=font("card"), anchor="w"),
                     bg="surface", fg="text").pack(fill="x")
-        self.preview = tk.Canvas(preview_card.body, width=S(root, 390), height=S(root, 250), highlightthickness=0, bd=0)
+        self.preview = tk.Canvas(preview_card.body, width=S(root, 390), height=S(root, 300), highlightthickness=0, bd=0,
+                                 cursor="fleur")
         theme.paint(self.preview, bg="surface")
         self.preview.pack(pady=(S(root, 8), 0))
+        # Zoom / deplacement directement dans l'apercu : molette = zoom, glisser = deplacer l'image
+        self.preview.bind("<MouseWheel>", self.wheel_zoom)
+        self.preview.bind("<ButtonPress-1>", self.drag_start)
+        self.preview.bind("<B1-Motion>", self.drag_move)
+        self.preview.bind("<ButtonRelease-1>", lambda e: self.update_preview())
+        zoom_bar = theme.paint(tk.Frame(preview_card.body), bg="surface")
+        zoom_bar.pack(fill="x", pady=(S(root, 8), 0))
+        ui.IconButton(zoom_bar, "zoom-out", lambda: self.zoom_by(1 / 1.15), "Dézoomer (voir plus de l'image)", size="sm",
+                      bg="surface").pack(side="left")
+        self.zoom_label = theme.paint(tk.Label(zoom_bar, font=font("label"), width=6), bg="surface", fg="text")
+        self.zoom_label.pack(side="left")
+        ui.IconButton(zoom_bar, "zoom-in", lambda: self.zoom_by(1.15), "Zoomer (agrandir l'image)", size="sm",
+                      bg="surface").pack(side="left")
+        ui.Button(zoom_bar, "Ajuster", None, lambda: self.zoom_preset("fit"), size="sm", bg="surface",
+                  tooltip="Toute l'image visible dans le format").pack(side="left", padx=(S(root, 8), 0))
+        ui.Button(zoom_bar, "Remplir", None, lambda: self.zoom_preset("fill"), size="sm", bg="surface",
+                  tooltip="L'image remplit tout le format (les bords sont coupés)").pack(side="left", padx=(S(root, 4), 0))
+        ui.IconButton(zoom_bar, "reset", lambda: self.zoom_preset("reset"), "Revenir au cadrage choisi au départ", size="sm",
+                      bg="surface").pack(side="left", padx=(S(root, 4), 0))
+        theme.paint(tk.Label(preview_card.body, text="Molette : zoomer / dézoomer · Glisser : déplacer l'image",
+                             font=font("tiny"), anchor="w"), bg="surface", fg="muted").pack(fill="x", pady=(S(root, 4), 0))
         summary = ui.Card(right, padding=14, radius=16)
         summary.pack(fill="both", expand=True, pady=(S(root, 10), S(root, 10)))
         theme.paint(tk.Label(summary.body, text="Récapitulatif", font=font("card"), anchor="w"), bg="surface", fg="text").pack(fill="x")
@@ -613,18 +635,29 @@ class ExportCenter:
             fill="x", pady=(S(self.root, 8), 0))
         self.chips(b, "extra_resolutions", [("720", "720p"), ("1080", "1080p"), ("1440", "1440p"), ("2160", "4K")])
         right = self.row(b, "Cadrage", "Comment la vidéo remplit le nouveau format.")
-        self.select(right, "framing", [(k, l) for k, l, _d in rf.FRAMINGS], 260, self.refresh_framing, title="Cadrage")
+        self.framing_select = self.select(right, "framing", [(k, l) for k, l, _d in rf.FRAMINGS], 260, self.refresh_framing,
+                                          title="Cadrage")
         self.framing_hint = theme.paint(tk.Label(b, font=font("small"), anchor="w", justify="left", wraplength=S(self.root, 620)),
                                         bg="surface", fg="muted")
         self.framing_hint.pack(fill="x")
         self.manual_box = theme.paint(tk.Frame(b), bg="surface")
-        for key, label, lo, hi in (("zoom", "Zoom", 1.0, 3.0), ("pos_x", "Position horizontale", -1.0, 1.0),
+        self.manual_vars = {}
+        for key, label, lo, hi in (("zoom", "Zoom (1 = remplit le format)", 0.2, 4.0), ("pos_x", "Position horizontale", -1.0, 1.0),
                                    ("pos_y", "Position verticale", -1.0, 1.0)):
             line = theme.paint(tk.Frame(self.manual_box), bg="surface")
             line.pack(fill="x", pady=2)
-            theme.paint(tk.Label(line, text=label, font=font("small"), width=20, anchor="w"), bg="surface", fg="muted").pack(side="left")
+            theme.paint(tk.Label(line, text=label, font=font("small"), width=26, anchor="w"), bg="surface", fg="muted").pack(side="left")
             var = tk.DoubleVar(value=self.state[key])
             ui.Slider(line, lo, hi, var, command=lambda v, k=key: self.set(k, round(v, 3)), length=260, bg="surface").pack(side="left")
+            self.manual_vars[key] = var
+        line = theme.paint(tk.Frame(self.manual_box), bg="surface")
+        line.pack(fill="x", pady=(S(self.root, 4), 2))
+        theme.paint(tk.Label(line, text="Fond quand on dézoome", font=font("small"), width=26, anchor="w"), bg="surface",
+                    fg="muted").pack(side="left")
+        self.manual_bg_var = tk.StringVar(value=self.state.get("manual_bg", "blur"))
+        ui.Segmented(line, [("blur", "Flou", None), ("color", "Couleur", None), ("gradient", "Dégradé", None)],
+                     self.manual_bg_var, command=lambda: (self.set("manual_bg", self.manual_bg_var.get()), self.refresh_framing()),
+                     bg="surface", size="sm").pack(side="left")
         self.color_box = theme.paint(tk.Frame(b), bg="surface")
         for key, label in (("bg_color", "Couleur du fond"), ("bg_color2", "Seconde couleur (dégradé)")):
             ui.Button(self.color_box, label, "palette", lambda k=key: self.pick_color(k), size="sm", bg="surface").pack(
@@ -647,8 +680,10 @@ class ExportCenter:
         self.color_box.pack_forget()
         if self.state["framing"] == "manual":
             self.manual_box.pack(fill="x", after=self.framing_hint)
-        if self.state["framing"] in ("color", "gradient"):
-            self.color_box.pack(fill="x", after=self.framing_hint, pady=(S(self.root, 4), 0))
+        if self.state["framing"] in ("color", "gradient") or \
+                (self.state["framing"] == "manual" and self.state.get("manual_bg") in ("color", "gradient")):
+            self.color_box.pack(fill="x", after=self.manual_box if self.state["framing"] == "manual" else self.framing_hint,
+                                pady=(S(self.root, 4), 0))
 
     def pick_color(self, key):
         import glou_apparence
@@ -916,6 +951,116 @@ class ExportCenter:
                 pass
         self._preview_job = self.win.after(220, self.update_preview)
 
+    # ---- zoom et deplacement dans l'apercu
+    def _preview_geometry(self):
+        """(source w, h, sortie w, h) de la premiere video exportee, ou None."""
+        if not self.app.size:
+            return None
+        jobs = [j for j in (getattr(self, "_jobs", None) or self.jobs()) if j["kind"] == "video"]
+        if not jobs:
+            return None
+        return self.app.size[0], self.app.size[1], jobs[0]["size"][0], jobs[0]["size"][1]
+
+    def fit_zoom(self):
+        g = self._preview_geometry()
+        if not g:
+            return 1.0
+        sw, sh, ow, oh = g
+        return min(ow / sw, oh / sh) / max(ow / sw, oh / sh)
+
+    def _go_manual(self):
+        """Passe en recadrage manuel en partant de ce que l'on voit (ajuste ou rempli)."""
+        if self.state["framing"] != "manual":
+            self.state["zoom"] = self.fit_zoom() if self.state["framing"] in ("fit", "blur", "color", "gradient") else 1.0
+            self.state["pos_x"] = self.state["pos_y"] = 0.0
+            if self.state["framing"] in ("color", "gradient"):
+                self.state["manual_bg"] = self.state["framing"]
+            self.state["framing"] = "manual"
+            self.manual_bg_var.set(self.state["manual_bg"])
+            self.framing_select.set("manual")             # sans reconstruire la fenetre (le glisser continue)
+            self.refresh_framing()
+
+    def sync_manual(self):
+        for key, var in getattr(self, "manual_vars", {}).items():
+            try:
+                var.set(self.state[key])
+            except Exception:
+                pass
+        if hasattr(self, "zoom_label"):
+            if self.state["framing"] == "manual":
+                self.zoom_label.configure(text=f"{self.state['zoom'] / max(0.01, self.fit_zoom()) * 100:.0f} %")
+            else:
+                self.zoom_label.configure(text="—")
+
+    def zoom_by(self, factor):
+        self._go_manual()
+        low = min(0.2, self.fit_zoom() * 0.6)
+        self.state["zoom"] = round(max(low, min(4.0, self.state["zoom"] * factor)), 4)
+        self.after_zoom()
+
+    def zoom_preset(self, which):
+        if which == "reset":
+            self.state.update({"framing": "fit", "zoom": 1.0, "pos_x": 0.0, "pos_y": 0.0})
+            self.framing_select.set("fit")
+            self.refresh_framing()
+            self.after_zoom()
+            return
+        self._go_manual()
+        self.state["zoom"] = round(self.fit_zoom(), 4) if which == "fit" else 1.0
+        self.state["pos_x"] = self.state["pos_y"] = 0.0
+        self.after_zoom()
+
+    def after_zoom(self):
+        self._jobs = self.jobs()
+        self.sync_manual()
+        self.update_preview()
+        self.schedule_summary()
+
+    def schedule_summary(self):
+        if getattr(self, "_summary_job", None):
+            self.win.after_cancel(self._summary_job)
+        self._summary_job = self.win.after(400, lambda: (setattr(self, "_summary_job", None), self.refresh()))
+
+    def wheel_zoom(self, event):
+        self.zoom_by(1.1 if event.delta > 0 else 1 / 1.1)
+
+    def drag_start(self, event):
+        self._drag = (event.x, event.y)
+        self._go_manual()
+
+    def drag_move(self, event):
+        if not getattr(self, "_drag", None):
+            return
+        g = self._preview_geometry()
+        shown = getattr(self, "_shown_scale", None)        # pixels de l'apercu par pixel de la sortie
+        if not g or not shown:
+            return
+        dx, dy = event.x - self._drag[0], event.y - self._drag[1]
+        self._drag = (event.x, event.y)
+        sw, sh, ow, oh = g
+        dx, dy = dx / shown, dy / shown                    # en pixels de la sortie
+        zoom = self.state["zoom"]
+        scale = max(ow / sw, oh / sh) * zoom               # pixels de sortie par pixel source
+        if zoom >= 1.0:
+            # l'image suit la souris : le cadre se deplace dans l'autre sens
+            free_x, free_y = sw - ow / scale, sh - oh / scale
+            if free_x > 1:
+                self.state["pos_x"] = max(-1.0, min(1.0, self.state["pos_x"] - 2 * (dx / scale) / free_x))
+            if free_y > 1:
+                self.state["pos_y"] = max(-1.0, min(1.0, self.state["pos_y"] - 2 * (dy / scale) / free_y))
+        else:
+            free_x, free_y = ow - sw * scale, oh - sh * scale
+            if abs(free_x) > 1:
+                self.state["pos_x"] = max(-1.0, min(1.0, self.state["pos_x"] + 2 * dx / free_x))
+            if abs(free_y) > 1:
+                self.state["pos_y"] = max(-1.0, min(1.0, self.state["pos_y"] + 2 * dy / free_y))
+        now = time.monotonic()
+        if now - getattr(self, "_last_drag_draw", 0) > 0.05:  # 20 images/s au plus pendant le glisser
+            self._last_drag_draw = now
+            self._jobs = self.jobs()
+            self.sync_manual()
+            self.update_preview()
+
     def update_preview(self):
         """Apercu du rendu : meme cadrage, memes sous-titres que l'export (rendu_format + export_video)."""
         self._preview_job = None
@@ -924,7 +1069,8 @@ class ExportCenter:
         t = theme.current()
         c = self.preview
         c.delete("all")
-        pw, ph = S(self.root, 390), S(self.root, 250)
+        pw, ph = S(self.root, 390), S(self.root, 300)
+        self.sync_manual()
         if self.frame is None:
             c.create_text(pw / 2, ph / 2, text="Aperçu en préparation…" if self.app.size else "Fichier audio : pas d'image",
                           fill=t["muted"], font=font("small"))
@@ -971,7 +1117,8 @@ class ExportCenter:
                 image = pil
         pil = image if isinstance(image, Image.Image) else Image.fromarray(image)
         scale = min(pw / w, ph / h)
-        pil = pil.resize((max(2, int(w * scale)), max(2, int(h * scale))), Image.LANCZOS)
+        self._shown_scale = scale * w / W                  # pixels de l'apercu par pixel de la vraie sortie
+        pil = pil.resize((max(2, int(w * scale)), max(2, int(h * scale))), Image.BILINEAR)
         self._preview_img = ImageTk.PhotoImage(pil)
         c.create_image(pw / 2, ph / 2, image=self._preview_img)
         c.create_text(pw - 6, ph - 6, anchor="se", text=f"{W} × {H}", fill="#FFFFFF", font=font("tiny"))

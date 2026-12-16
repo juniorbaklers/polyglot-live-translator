@@ -140,7 +140,8 @@ def describe_ratio(w, h):
 
 class Framer:
     """Image source (numpy RGB) -> image de sortie (numpy RGB, out_w x out_h) selon le cadrage.
-    params : zoom (>= 1), x / y (-1 a 1 : position du cadre dans l'image), color, color2 (degrade),
+    params : zoom (1 = remplit le cadre ; < 1 en mode manuel = image plus petite que le cadre, avec un fond),
+    x / y (-1 a 1 : position), fond (manuel dezoome : "blur", "color" ou "gradient"), color, color2 (degrade),
     blur (force du flou), track (fonction t -> x du sujet entre 0 et 1, recadrage intelligent)."""
 
     def __init__(self, src_w, src_h, out_w, out_h, mode="fit", params=None):
@@ -190,19 +191,20 @@ class Framer:
     def _backdrop(self, image):
         import numpy as np
         p = self.params
-        if self.mode == "color":
+        kind = p.get("fond", "blur") if self.mode == "manual" else self.mode
+        if kind == "color":
             if self._background is None:
                 r, g, b = _rgb(p.get("color", "#000000"))
                 self._background = np.empty((self.out_h, self.out_w, 3), np.uint8)
                 self._background[:] = (r, g, b)
             return self._background.copy()
-        if self.mode == "gradient":
+        if kind == "gradient":
             if self._background is None:
                 c1, c2 = np.array(_rgb(p.get("color", "#1A1B2E")), np.float32), np.array(_rgb(p.get("color2", "#6D5BA6")), np.float32)
                 f = np.linspace(0, 1, self.out_h, dtype=np.float32)[:, None, None]
                 self._background = np.broadcast_to(c1 + (c2 - c1) * f, (self.out_h, self.out_w, 3)).astype(np.uint8)
             return self._background.copy()
-        if self.mode == "blur":
+        if kind == "blur":
             from PIL import Image, ImageFilter, ImageEnhance
             small_w, small_h = max(8, self.out_w // 12), max(8, self.out_h // 12)
             # la meme image, en tout petit, qui remplit le cadre ; floutee puis agrandie (rapide)
@@ -226,8 +228,27 @@ class Framer:
         if mode in ("fill", "center"):
             return np.ascontiguousarray(self._cover(image))
         if mode == "manual":
-            return np.ascontiguousarray(self._cover(image, float(p.get("zoom", 1.0)), float(p.get("x", 0.0)),
-                                                    float(p.get("y", 0.0))))
+            zoom = float(p.get("zoom", 1.0))
+            fx, fy = max(-1.0, min(1.0, float(p.get("x", 0.0)))), max(-1.0, min(1.0, float(p.get("y", 0.0))))
+            if zoom >= 1.0:
+                return np.ascontiguousarray(self._cover(image, zoom, fx, fy))
+            # dezoom : toute l'image, plus petite que le cadre, posee sur un fond (flou, couleur ou degrade)
+            scale = max(self.out_w / self.src_w, self.out_h / self.src_h) * max(0.05, zoom)
+            w, h = min(self.out_w, even(self.src_w * scale)), min(self.out_h, even(self.src_h * scale))
+            if w >= self.out_w and h >= self.out_h:
+                return self._resize(image, self.out_w, self.out_h)
+            canvas = self._backdrop(image)
+            x = int(round((self.out_w - w) * (fx + 1) / 2))
+            y = int(round((self.out_h - h) * (fy + 1) / 2))
+            if w < self.out_w and h < self.out_h:
+                canvas[y:y + h, x:x + w] = self._resize(image, w, h)
+            else:                                       # un cote deborde : on recoupe ce cote-la
+                full = self._resize(image, even(self.src_w * scale), even(self.src_h * scale))
+                fh, fw = full.shape[:2]
+                cx = int(round((fw - w) * (fx + 1) / 2)) if fw > w else 0
+                cy = int(round((fh - h) * (fy + 1) / 2)) if fh > h else 0
+                canvas[y:y + h, x:x + w] = full[cy:cy + h, cx:cx + w]
+            return canvas
         if mode == "smart":
             track = p.get("track")
             fx = 0.0
