@@ -1341,6 +1341,7 @@ class App:
         root.bind("<Down>", lambda e: self.step_sentence(1))
         root.bind("<F11>", lambda e: self.toggle_fullscreen())
         root.bind("<F5>", lambda e: self.refresh_app())
+        root.bind("<Control-F5>", lambda e: self.restart_app())
         root.bind("<Escape>", lambda e: self.toggle_fullscreen(False))
         root.bind("<Control-f>", lambda e: self.focus_search())
         root.protocol("WM_DELETE_WINDOW", self.close)
@@ -1385,7 +1386,7 @@ class App:
         self.preview_button.pack(side="right", padx=(0, S(8)))
         self.more_button = ui.IconButton(right, "more", self.more_menu, "Plus d'options", bg="toolbar", variant="secondary")
         self.refresh_button = ui.IconButton(right, "refresh", self.refresh_app,
-                                            "Actualiser GUELAGLOU (F5) : relance le logiciel et rouvre la vidéo au même endroit",
+                                            "Actualiser (F5) : recharge la vidéo, la traduction et l'affichage sans quitter GUELAGLOU",
                                             bg="toolbar", variant="secondary")
         self.theme_button = ui.IconButton(right, "palette", lambda: theme.ThemeDialog(self.root), "Apparence et thèmes",
                                           bg="toolbar", variant="secondary")
@@ -1489,8 +1490,7 @@ class App:
         self.export_button.pack(side="right")
         self.preview_button.set_text("" if level >= 4 else "Aperçu de la traduction")
         self.preview_button.pack(side="right", padx=(0, S(8)))
-        if level >= 1:
-            self.more_button.pack(side="right", padx=(0, S(8)))
+        self.more_button.pack(side="right", padx=(0, S(8)))   # toujours visible (Redemarrer, ce qui a ete appris...)
         self.refresh_button.pack(side="right", padx=(0, S(8)))
         if level < 3:
             self.theme_button.pack(side="right", padx=(0, S(8)))
@@ -1506,6 +1506,7 @@ class App:
             options.append(("wait", ("Ne plus attendre" if self.wait_var.get() else "Attendre") + " la traduction", "hourglass"))
         options.append(("ocr", "Lire les sous-titres déjà dans la vidéo", "captions"))
         options.append(("appris", "Ce que GUELAGLOU a appris", "sparkles"))
+        options.append(("restart", "Redémarrer GUELAGLOU (après une mise à jour)", "refresh"))
         if self._compact >= 3:
             options.append(("ai", "Assistant IA", "sparkles"))
             options.append(("theme", "Apparence et thèmes", "palette"))
@@ -1523,6 +1524,8 @@ class App:
                 self.start_scout(force=True)
             elif value == "appris":
                 self.show_learning()
+            elif value == "restart":
+                self.restart_app()
             elif value == "ai":
                 self.configure_ai()
             elif value == "theme":
@@ -3249,8 +3252,50 @@ class App:
             text = ""
         self.progress_label.configure(text=text)
 
-    # Bouton « Actualiser » (F5) : sauvegarde, ferme et relance GUELAGLOU Video, puis rouvre la video au meme endroit.
+    # Bouton « Actualiser » (F5) : tout est recharge dans la meme fenetre, sans quitter le logiciel
+    # (video, traduction en cours, voix, sous-titres, barre d'outils, vocabulaire appris).
     def refresh_app(self):
+        if getattr(self, "_refreshing", False):
+            return
+        self._refreshing = True
+        try:
+            position = self.audio.position() if (self.video and self.audio) else 0.0
+            playing = bool(self.video and self.audio and self.audio.playing)
+            try:
+                if self.dirty:
+                    self.save_cache()
+            except Exception:
+                log("Actualiser : " + traceback.format_exc())
+            self.prefs = load_video_prefs()
+            self.responsive_toolbar(force=True)
+            if self.video:
+                video = self.video
+                self.status.set("Actualisation…")
+                self.root.update_idletasks()
+                self.open(video)                          # arrete et relance lecture, traduction et voix
+
+                def resume(tries=0):
+                    if self.video and self.audio and self.duration > 0:
+                        self.seek(position)
+                        if playing and not self.audio.playing:
+                            self.root.after(500, self.toggle)
+                        self.status.set("")
+                        ui.toast(self.root, "Actualisé.", "success")
+                    elif tries < 60:
+                        self.root.after(250, lambda: resume(tries + 1))
+                resume()
+            else:
+                self.rebuild_transcript()
+                ui.toast(self.root, "Actualisé.", "success")
+        except Exception:
+            log("Actualiser : " + traceback.format_exc())
+            ui.toast(self.root, "L'actualisation n'a pas abouti. Essayez « Redémarrer GUELAGLOU » (Ctrl+F5).", "info")
+        finally:
+            self._refreshing = False
+
+    # Redemarrage complet (Ctrl+F5 ou menu « ⋯ ») : utile apres une mise a jour du logiciel.
+    # Sauvegarde, ferme et relance GUELAGLOU Video, puis rouvre la video au meme endroit.
+    def restart_app(self):
         if getattr(self, "_refreshing", False):
             return
         self._refreshing = True
