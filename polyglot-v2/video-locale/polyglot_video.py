@@ -3054,6 +3054,8 @@ class App:
         if item == self.current_item and not force:
             if item is None:
                 self.show_waiting(position)
+            elif getattr(self, "_word_cues", None):
+                self.update_words(position)          # style « quelques mots » : le mot prononce change de couleur
             return
         self.current_item = item
         mode = int(self.display.get())
@@ -3066,11 +3068,12 @@ class App:
         data = self.items[item]
         main = data["original"] if mode == 2 else data["translation"]
         self.subtitle.configure(fg=SUB_COLOR)
-        self.show_subtitle_text(main)
+        self.show_subtitle_text(main, data["start"], data["end"], position)
         self.original.configure(text=data["original"] if mode == 1 and data["original"] != data["translation"] else "")
 
     def clear_subtitle(self):
         self._sub_text = ""
+        self._word_cues = None
         self.subtitle.configure(text="", image="", height=2)
 
     LIVE_STYLE = "Réglages de l'aperçu"
@@ -3086,10 +3089,34 @@ class App:
             self._live_style = (mtime, ev.load_styles().get(self.LIVE_STYLE))
         return self._live_style[1]
 
+    def update_words(self, position):
+        """Style « Réseaux sociaux » : groupe de mots en cours, le mot prononce dans sa couleur (comme a l'export)."""
+        import export_video as ev
+        from PIL import Image, ImageTk
+        cues, renderer = self._word_cues
+        index = ev.cue_at(cues, position)
+        if index is None:
+            index = 0 if position < cues[0]["start"] else len(cues) - 1
+        cue = cues[index]
+        word = None
+        if cue["words"]:
+            word = next((i for i, (_w, a, b) in enumerate(cue["words"]) if a <= position < b),
+                        0 if position < cue["start"] else len(cue["words"]) - 1)
+        if (index, word) == getattr(self, "_word_shown", None):
+            return
+        self._word_shown = (index, word)
+        patch, _x, _y = renderer.overlay(cue, word)
+        layer = Image.fromarray(patch, "RGBA")
+        back = Image.new("RGBA", layer.size, self.subtitle.cget("bg"))
+        back.alpha_composite(layer)
+        self._sub_photo = ImageTk.PhotoImage(back.convert("RGB"))
+        self.subtitle.configure(image=self._sub_photo, text="", height=0)
+
     def styled_subtitle(self, text):
         """Sous-titre dessine avec le style de l'apercu (police, couleurs, degrade, contour, fond, majuscules),
         a la taille choisie avec - / + . Renvoie False si aucun style d'apercu n'existe."""
         style = self.live_style()
+        self._word_cues = None
         if not style or not text:
             return False
         import export_video as ev
@@ -3097,6 +3124,19 @@ class App:
         px = max(10, round(self.sub_size * self.root.winfo_fpixels("1p")))
         width = max(300, int(self.subtitle.cget("wraplength") or 900))
         height = int(width * 9 / 16)
+        timing = getattr(self, "_sub_timing", None)
+        if style.get("layout") == "mots" and timing:
+            # quelques mots a la fois, minutes comme a l'export, mot prononce en couleur
+            look = dict(style, position="bas", size=px * 100 / height)
+            target = TARGETS[self.target.current()][1]
+            start, end, position = timing
+            cues = ev.build_cues([{"start": start, "end": end, "translation": text, "original": text}], look, width,
+                                 height, target, self.language)
+            if cues:
+                self._word_cues = (cues, ev.SubtitleRenderer(look, width, height, target, self.language))
+                self._word_shown = None
+                self.update_words(position)
+                return True
         look = dict(style, layout="phrase", position="bas", max_lines=6, size=px * 100 / height,
                     max_chars=max(14, int(width / (px * 0.56))))
         target = TARGETS[self.target.current()][1]
@@ -3113,9 +3153,15 @@ class App:
         self.subtitle.configure(image=self._sub_photo, text="", height=0)
         return True
 
-    def show_subtitle_text(self, text):
+    def show_subtitle_text(self, text, start=None, end=None, position=None):
         """Affiche le sous-titre en entier : si la phrase est trop longue pour 2 lignes a la taille choisie,
         la police est reduite un peu pour cette phrase (jamais de ligne coupee sous l'image)."""
+        if start is not None:
+            self._sub_timing = (float(start), float(end), float(position))
+        elif text != getattr(self, "_sub_text", None):
+            self._sub_timing = None
+        elif getattr(self, "_sub_timing", None) and self.audio:      # meme phrase (taille -/+, style change)
+            self._sub_timing = self._sub_timing[:2] + (self.audio.position() + self.sync_offset,)
         self._sub_text = text
         try:
             if self.styled_subtitle(text):
