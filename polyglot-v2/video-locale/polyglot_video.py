@@ -1178,6 +1178,15 @@ class App:
         self.dirty = False
         # Preferences de GLOU Video (langues, volume, disposition...) : glou_video_prefs.json.
         self.prefs = load_video_prefs()
+        # Petit ordinateur (moins de 6 Go ou moins de 4 coeurs) : reglage leger propose au premier lancement.
+        try:
+            import capacite
+            self.capacity = capacite.mesurer()
+            log(capacite.description())
+            if self.capacity["niveau"] == "modeste" and "quality" not in self.prefs:
+                self.prefs["quality"] = QUALITIES[1][0]
+        except Exception:
+            self.capacity = {"niveau": "moyen", "nvidia": False}
         self.sub_size = int(self.prefs.get("sub_size", 20))
         self.speed = float(self.prefs.get("speed", 1.0))
         self.tracks = []

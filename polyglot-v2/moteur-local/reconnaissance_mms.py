@@ -4,10 +4,15 @@
 #  - installed()  : modele present dans models/mms-1b-all (installer_mms.py / INSTALLER_MMS.cmd).
 #  - MMS          : charge le modele une fois (carte NVIDIA en float16 si possible), change d'« adaptateur »
 #                   de langue a la demande (2 Mo chacun) et renvoie des phrases horodatees (debut, fin, texte).
+#                   Carte NVIDIA : float16, 14 fois plus vite que le temps reel (mesure RTX 3070 : 1,2 s pour 16,8 s).
+#                   Processeur avec 5 Go libres : modele normal (environ 2 fois plus lent que le temps reel).
+#                   Petit ordinateur (moins de 5 Go libres) : modele compresse en int8 (0,6 Go au lieu de 4 Go,
+#                   meme texte, mais environ 4 fois plus lent que le temps reel ; changer de langue le recharge).
 # Le modele ne connait pas la ponctuation ni les majuscules : les phrases sont coupees aux pauses de la voix.
 # Licence du modele : CC-BY-NC 4.0 (usage non commercial). Accepte par l'utilisateur le 16/12/2026.
 """Reconnaissance de la parole Meta MMS pour les langues africaines absentes de Whisper."""
 import json
+import os
 import threading
 from pathlib import Path
 
@@ -80,6 +85,14 @@ def speech_regions(audio, rate=RATE, max_len=18.0):
     return out
 
 
+def capacite_free():
+    try:
+        import capacite
+        return capacite.ram_libre()
+    except Exception:
+        return None
+
+
 class MMS:
     _lock = threading.Lock()
     _instance = None
@@ -93,22 +106,65 @@ class MMS:
 
     def __init__(self):
         import torch
-        from transformers import AutoProcessor, Wav2Vec2ForCTC
         if not installed():
             raise RuntimeError("La reconnaissance Meta MMS n'est pas installée. Double-cliquez sur "
                                "moteur-local\\INSTALLER_MMS.cmd (≈ 4 Go, Internet une seule fois).")
-        first = next(iter(info()["adapters"].values()))
         self.torch = torch
-        self.device = "cuda" if torch.cuda.is_available() else "cpu"
+        force_cpu = os.environ.get("GLOU_MMS_CPU") == "1"            # essais : simuler un petit ordinateur
+        self.device = "cuda" if torch.cuda.is_available() and not force_cpu else "cpu"
         self.dtype = torch.float16 if self.device == "cuda" else torch.float32
-        self.processor = AutoProcessor.from_pretrained(str(MODEL_DIR), target_lang=first)
-        self.model = Wav2Vec2ForCTC.from_pretrained(str(MODEL_DIR), target_lang=first, ignore_mismatched_sizes=True,
-                                                    torch_dtype=self.dtype).to(self.device).eval()
-        self.current = first
+        free = None
+        if self.device == "cpu":
+            try:
+                import capacite
+                free = capacite.ram_libre()
+                if free is not None and free < 2.5 * 1024 ** 3:
+                    raise RuntimeError(f"Mémoire libre insuffisante pour la reconnaissance Meta MMS ({free / 1024 ** 3:.1f} Go libres, "
+                                       "2,5 Go nécessaires pendant le chargement). Fermez les programmes inutilisés "
+                                       "(navigateur, QGIS…) puis relancez, ou activez la reconnaissance en ligne.")
+            except ImportError:
+                pass
+            torch.set_num_threads(max(1, (os.cpu_count() or 2) - 1))
+        # int8 seulement quand la memoire manque : plus lent sur le processeur, mais tient dans 0,6 Go
+        self.compressed = self.device == "cpu" and (os.environ.get("GLOU_MMS_INT8") == "1" or
+                                                    (free is not None and free < 5 * 1024 ** 3))
         self.run_lock = threading.Lock()
+        self.current = None
+        first = next(iter(info()["adapters"].values()))
+        try:
+            self._load(first)
+        except Exception as error:
+            if self.device != "cuda":
+                raise
+            # petite carte graphique (moins de 3 Go libres) : on passe sur le processeur
+            self.model = None
+            torch.cuda.empty_cache()
+            self.device, self.dtype = "cpu", torch.float32
+            self.compressed = (capacite_free() or 0) < 5 * 1024 ** 3
+            self.error = str(error)
+            self._load(first)
+
+    def _load(self, code):
+        from transformers import AutoProcessor, Wav2Vec2ForCTC
+        self.model = None
+        self.processor = AutoProcessor.from_pretrained(str(MODEL_DIR), target_lang=code)
+        model = Wav2Vec2ForCTC.from_pretrained(str(MODEL_DIR), target_lang=code, ignore_mismatched_sizes=True,
+                                               torch_dtype=self.dtype).eval()
+        if self.compressed:
+            # int8 sur le processeur : memoire divisee par 3, calcul plus rapide, precision presque identique
+            try:
+                model = self.torch.ao.quantization.quantize_dynamic(model, {self.torch.nn.Linear}, dtype=self.torch.qint8)
+            except Exception:
+                pass                                            # version de torch sans int8 : modele normal
+        self.model = model.to(self.device)
+        self.current = code
 
     def use(self, code):
-        if code != self.current:
+        if code == self.current:
+            return
+        if self.compressed:
+            self._load(code)
+        else:
             self.processor.tokenizer.set_target_lang(code)
             self.model.load_adapter(code)
             self.model.to(self.device, dtype=self.dtype)

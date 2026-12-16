@@ -300,6 +300,8 @@ class ExportCenter:
         prefs = load_json(PREFS, {})
         self.state = dict(DEFAULT_STATE)
         self.state.update({k: v for k, v in prefs.get("derniers", {}).items() if k in DEFAULT_STATE})
+        if "derniers" not in prefs and getattr(app, "capacity", {}).get("niveau") == "modeste":
+            self.state["quality"] = "standard"
         if not self.state["folder"] or not Path(self.state["folder"]).is_dir():
             self.state["folder"] = prefs.get("dossier_defaut") or str(Path(app.video).parent)
         self.frame = None
@@ -1130,6 +1132,8 @@ class QualityCard(_SelectCard):
 def _recommended(self):
     """Niveau conseille selon la destination : reseaux sociaux -> Standard ; 4K et plus -> Tres haute ; sinon Haute."""
     dests = self.state["destinations"]
+    if getattr(self.app, "capacity", {}).get("niveau") == "modeste":
+        return "standard"                         # petit ordinateur : export plus rapide et plus leger
     social = {"tiktok", "reels", "ig_story", "ig_post", "fb_reels", "fb_story", "fb_post", "shorts", "whatsapp", "snapchat"}
     if dests and all(d in social for d in dests):
         return "standard"
