@@ -49,7 +49,12 @@ from tkinter import filedialog, messagebox, ttk
 from anti_repetition import collapse_repetitions, loudness, noise_text, suspicious_segment
 
 SOURCES = [("Détection automatique", "auto"), ("Anglais", "en"), ("Français", "fr"), ("Espagnol", "es"), ("Chinois (mandarin)", "zh"),
-           ("Allemand", "de"), ("Italien", "it"), ("Portugais", "pt"), ("Arabe", "ar"), ("Russe", "ru"), ("Néerlandais", "nl"), ("Turc", "tr"), ("Japonais", "ja"), ("Coréen", "ko"), ("Hindi", "hi"), ("Persan", "fa"), ("Polonais", "pl"), ("Ukrainien", "uk"), ("Vietnamien", "vi"), ("Indonésien", "id"), ("Swahili", "sw"), ("Haoussa", "ha"), ("Yoruba", "yo"), ("Lingala", "ln"), ("Amharique", "am"), ("Somali", "so")]
+           ("Allemand", "de"), ("Italien", "it"), ("Portugais", "pt"), ("Arabe", "ar"), ("Russe", "ru"), ("Néerlandais", "nl"), ("Turc", "tr"), ("Japonais", "ja"), ("Coréen", "ko"), ("Hindi", "hi"), ("Persan", "fa"), ("Polonais", "pl"), ("Ukrainien", "uk"), ("Vietnamien", "vi"), ("Indonésien", "id"), ("Swahili", "sw"), ("Haoussa", "ha"), ("Yoruba", "yo"), ("Lingala", "ln"), ("Amharique", "am"), ("Somali", "so"),
+           # reconnues par Meta MMS (reconnaissance_mms.py) : Whisper ne les connait pas
+           ("Dioula (expérimental)", "dyu"), ("Baoulé (expérimental)", "bci"), ("Wolof (expérimental)", "wol"), ("Igbo", "ig"),
+           ("Bambara", "bm"), ("Akan / Twi", "ak"), ("Éwé", "ee"), ("Mooré", "mos"), ("Peul (Fulfulde)", "ff"), ("Zoulou", "zu"),
+           ("Kinyarwanda", "rw")]
+MMS_SOURCES = {"dyu", "bci", "wol", "ig", "bm", "ak", "ee", "mos", "ff", "zu", "rw"}   # langues lues par Meta MMS
 TARGETS = [("Français", "fr"), ("Anglais", "en"), ("Espagnol", "es"), ("Chinois simplifié", "zh"),
            ("Dioula (expérimental)", "dyu"), ("Baoulé (expérimental)", "bci"), ("Wolof (expérimental)", "wol"),
            ("Allemand", "de"), ("Italien", "it"), ("Portugais", "pt"), ("Arabe", "ar"), ("Russe", "ru"), ("Néerlandais", "nl"), ("Turc", "tr"), ("Japonais", "ja"), ("Coréen", "ko"), ("Hindi", "hi"), ("Persan", "fa"), ("Polonais", "pl"), ("Ukrainien", "uk"), ("Vietnamien", "vi"), ("Indonésien", "id"), ("Swahili", "sw"), ("Haoussa", "ha"), ("Yoruba", "yo"), ("Igbo", "ig"), ("Bambara", "bm"), ("Akan / Twi", "ak"), ("Éwé", "ee"), ("Mooré", "mos"), ("Peul (Fulfulde)", "ff"), ("Lingala", "ln"), ("Amharique", "am"), ("Somali", "so"), ("Zoulou", "zu"), ("Kinyarwanda", "rw")]
@@ -943,8 +948,19 @@ class Transcriber(threading.Thread):
         import av
         try:
             self.emit("status", "Chargement des modèles de traduction… (quelques secondes)")
-            speech = cloud_speech()
-            model, used, engine = load_tools(self.model_name, self.beam, need_whisper=speech is None)
+            use_mms = self.source in MMS_SOURCES
+            speech = None if use_mms else cloud_speech()
+            model, used, engine = load_tools(self.model_name, self.beam, need_whisper=speech is None and not use_mms)
+            mms = None
+            if use_mms:
+                # Langue que Whisper ne connait pas : reconnaissance Meta MMS (modele local, environ 4 Go).
+                self.emit("status", "Chargement de la reconnaissance Meta MMS… (environ 20 s la première fois)")
+                import reconnaissance_mms
+                if self.source not in reconnaissance_mms.supported():
+                    raise ValueError(f"La reconnaissance du {LANG_NAMES.get(self.source, self.source)} n'est pas installée. "
+                                     "Double-cliquez sur moteur-local\\INSTALLER_MMS.cmd (≈ 4 Go, Internet une seule fois).")
+                mms = reconnaissance_mms.MMS.get()
+                used = "Meta MMS"
             if speech is not None:
                 used = "en ligne"
             self.model_used = used
@@ -991,6 +1007,8 @@ class Transcriber(threading.Thread):
                 prompt = previous_text[-200:] if previous_text and abs(previous_end - start) < 0.5 else None
                 language = self.language or (None if self.source == "auto" else self.source)
                 segments = info = None
+                if mms is not None:
+                    segments = []
                 if speech is not None:
                     try:
                         segments, info = speech.transcribe(audio, language=language, initial_prompt=prompt, timeout=60)
@@ -999,7 +1017,7 @@ class Transcriber(threading.Thread):
                         self.emit("status", f"Reconnaissance en ligne indisponible ({error}). Retour au modèle local.")
                         speech = None
                         model, used, engine = load_tools(self.model_name, self.beam)
-                if speech is None:
+                if speech is None and mms is None:
                     # Vocabulaire appris (noms propres vus dans de vraies transcriptions) : aide Whisper.
                     learned = {}
                     try:
@@ -1028,7 +1046,7 @@ class Transcriber(threading.Thread):
                         sung = [seg for seg in sung if not noise_text(seg.text)]
                         if sum(len(seg.text.split()) for seg in sung) > words:
                             segments, info = sung, sung_info
-                found = []
+                found = list(mms.transcribe(audio, self.language)) if mms is not None else []
                 for s in segments:
                     # Phrases inventees par Whisper sur du silence, de la musique ou du bruit.
                     if suspicious_segment(s):
@@ -1057,7 +1075,8 @@ class Transcriber(threading.Thread):
                     if early and early[-1][1] >= 8:
                         accepted, covered_to = early, start + early[-1][1]
                 # Regrouper les morceaux d'une meme phrase : la traduction garde tout le sens.
-                sentences = merge_lines(accepted)
+                # MMS ne met pas de ponctuation : lignes plus courtes pour rester lisibles.
+                sentences = merge_lines(accepted, 6.0, 16) if mms is not None else merge_lines(accepted)
                 translations = None
                 if self.language not in (None, self.target) and sentences:
                     translations = self.translate_together([t for _, _, t in sentences])

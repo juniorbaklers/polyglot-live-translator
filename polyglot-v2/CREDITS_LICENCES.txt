@@ -32,6 +32,8 @@ VOIX (lecture a voix haute et DOUBLAGE de la video, Phase 5.10)
 - Voix Piper (rhasspy/piper-voices) .............. licence propre a chaque voix
   (indiquee dans models/voices/<langue>.onnx.json -> dataset) ; ja : hi_fi_captain
 - Meta MMS-TTS (facebook/mms-tts-*) .............. CC-BY-NC-4.0 (NON COMMERCIAL)
+- Meta MMS ASR (facebook/mms-1b-all) ............ CC-BY-NC-4.0 (NON COMMERCIAL) ; reconnaissance du dioula,
+  wolof, igbo, bambara, akan, ewe, moore, peul, zoulou, kinyarwanda (accord du 16/12/2026, models/mms-1b-all)
 - transformers (Hugging Face) .................... Apache-2.0
 - uroman ......................................... Apache-2.0 / licence de l'auteur
 - Voix Windows (SAPI) ............................ fournies par Windows
@@ -72,8 +74,10 @@ EXPORTATION (moteur_export.py, rendu_format.py) - aucun composant ajoute, tout v
 - libx264 / libx265 (GPL-2.0+) : encodage H.264 / H.265 par le processeur (accord de l'utilisateur le 15/12/2026)
 - fpdf2 2.9.0 (LGPL-3.0) : PDF a texte selectionnable (installe le 15/12/2026)
 - Lecture des sous-titres incrustes : OCR de Windows (Windows.Media.Ocr, fourni avec Windows,
-  appele par PowerShell : aucun composant ajoute). RapidOCR (Apache-2.0) accorde le 16/12/2026 mais
-  non installe : l'OCR de Windows lit mieux le francais accentue.
+  appele par PowerShell). Deuxieme avis sur les lignes douteuses : RapidOCR 3.10 (Apache-2.0) avec les
+  modeles PaddleOCR PP-OCRv6 francais (Apache-2.0, telecharges au premier usage), installe le 16/12/2026
+  sans ses dependances OpenCV (OpenCV headless deja present) ; dependances : pyclipper (MIT),
+  shapely (BSD-3), omegaconf (BSD-3), colorlog (MIT), six (MIT).
 - Memoire d'apprentissage (moteur-local/apprentissage.py) : SQLite (domaine public), difflib (Python)
 - uharfbuzz 0.57 (Apache-2.0) / HarfBuzz (MIT) : mise en forme du chinois, japonais, coreen, arabe,
   persan, hindi, amharique dans les PDF (accord du 15/12/2026) ; polices de Windows (non distribuees)

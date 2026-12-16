@@ -208,6 +208,47 @@ class WindowsOCR:
                 pass
 
 
+class RapidReader:
+    """Second lecteur : RapidOCR (Apache-2.0, modeles ONNX PaddleOCR « latin »). Sert seulement quand la lecture
+    de Windows a l'air abimee. Absent ou en erreur : GLOU garde la lecture de Windows (aucune difference)."""
+    _engine = None
+    _failed = False
+
+    @classmethod
+    def get(cls):
+        if cls._engine is None and not cls._failed:
+            try:
+                try:                                        # rapidocr 3.x : modele de reconnaissance francais (accents)
+                    from rapidocr import RapidOCR
+                    cls._engine = ("v3", RapidOCR(params={"Rec.lang_type": "fr"}))   # PP-OCRv6, modele francais
+                except ImportError:
+                    from rapidocr_onnxruntime import RapidOCR
+                    cls._engine = ("v1", RapidOCR())
+            except Exception:
+                cls._failed = True
+        return cls._engine
+
+    @classmethod
+    def read(cls, image):
+        """Texte d'une image PIL (lignes de haut en bas), ou None si RapidOCR est indisponible."""
+        engine = cls.get()
+        if engine is None:
+            return None
+        import numpy as np
+        array = np.asarray(image.convert("RGB"))
+        try:
+            if engine[0] == "v3":
+                result = engine[1](array)
+                boxes, texts = getattr(result, "boxes", None), getattr(result, "txts", None) or ()
+                items = list(zip([b[0][1] for b in boxes] if boxes is not None else range(len(texts)), texts))
+            else:
+                found, _ = engine[1](array)
+                items = [(box[0][1], text) for box, text, _score in (found or [])]
+        except Exception:
+            return None
+        return " ".join(text for _y, text in sorted(items, key=lambda x: x[0]) if text.strip())
+
+
 ALLOWED = re.compile(r"[^\w\s'’.,!?;:«»\"()\-–—…%€$&/]", re.UNICODE)
 
 
@@ -282,7 +323,13 @@ def _ocr_frames(ocr, frames, tmpdir):
         path = Path(tmpdir) / f"o{t:08.2f}.png"
         mask.save(path)
         text = clean(" ".join(ocr.read(path)))
-        readings.append((t, text))
+        if text and not reliable(text):
+            # lecture douteuse : deuxieme avis de RapidOCR, garde s'il est propre
+            other = RapidReader.read(mask)
+            if other:
+                other = clean(other)
+                if reliable(other) and _similar(other, text) >= 0.5:
+                    text = other
         previous = (current, text)
         try:
             path.unlink()
