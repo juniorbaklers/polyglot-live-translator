@@ -193,20 +193,36 @@ def read_audio(container, stream, start, end, rate, layout, fmt):
     import av
     import numpy as np
     channels = 2 if layout == "stereo" else 1
-    own = None
     try:
         import source_lien
-        if source_lien.linked(container):
-            # video en ligne : attendre que ce passage soit arrive, puis lire le fichier temporaire (qui grandit)
-            own = container = source_lien.fresh(container, end + 0.5)
-            stream = container.streams.audio[0]
+        linked = source_lien.linked(container)
     except ImportError:
-        pass
-    try:
+        linked = None
+    if not linked:
         return _read_audio(container, stream, start, end, rate, layout, fmt, channels)
-    finally:
-        if own is not None:
-            own.close()
+    # Video en ligne : le fichier temporaire grandit encore. Le temps deja recu n'est qu'estime (taille du fichier) ;
+    # on verifie donc que le passage lu est COMPLET, sinon on attend la suite et on relit (avant : fin de phrase
+    # coupee, phrases cassees en deux, erreur « End of file »).
+    import av
+    wanted = (end - start) * rate * channels
+    margin = 0.5
+    data = np.zeros(0, dtype=np.float32 if fmt == "flt" else np.int16)
+    for attempt in range(40):
+        own = None
+        try:
+            own = source_lien.fresh(container, end + margin)
+            data = _read_audio(own, own.streams.audio[0], start, end, rate, layout, fmt, channels)
+            if len(data) >= wanted - rate * channels * 0.1 or source_lien.feed_done(container):
+                return data
+        except (av.error.EOFError, av.error.InvalidDataError):
+            if source_lien.feed_done(container) and attempt > 1:
+                raise
+        finally:
+            if own is not None:
+                own.close()
+        margin += 8.0                                   # attendre davantage de donnees avant de relire
+        time.sleep(0.5)
+    return data
 
 
 def _read_audio(container, stream, start, end, rate, layout, fmt, channels):
@@ -679,7 +695,7 @@ class VoicePlayer:
             try:
                 path = self.tmp / f"voix{abs(hash(key))}.wav"
                 estimate = max(0.5, len(text) / 14.0)
-                scale = max(0.72, min(1.0, budget / estimate)) if budget else 1.0
+                scale = max(0.62, min(1.0, budget / estimate)) if budget else 1.0
                 if not self.piper_file(language):
                     # Voix africaine Meta MMS-TTS.
                     import voix_mms
@@ -734,9 +750,18 @@ class VoicePlayer:
                                           "-Command", SAPI_SCRIPT], stdin=subprocess.PIPE, text=True,
                                          encoding="ascii", creationflags=0x08000000)
         # Vitesse : la voix Windows lit environ 14 caracteres par seconde a la vitesse 0.
-        needed = (len(text) / 14.0) / max(0.8, budget or 3.0)
-        rate = 0 if needed <= 1 else min(6, round(10 * __import__("math").log(needed) / __import__("math").log(3)))
-        self._send({"cmd": "say", "text": text, "voice": voice, "rate": rate, "volume": self.volume, "cancel": True})
+        import math
+        now = time.monotonic()
+        remaining = max(0.0, getattr(self, "sapi_end", 0.0) - now)
+        # La phrase en cours se termine bientot : la nouvelle attend son tour (un peu plus vite pour rattraper) ;
+        # sinon on coupe (sinon la voix prendrait trop de retard sur la video).
+        queue_it = 0 < remaining <= 1.5
+        available = max(0.8, (budget or 3.0) - (remaining if queue_it else 0.0))
+        needed = (len(text) / 14.0) / available
+        rate = 0 if needed <= 1 else min(7, round(10 * math.log(needed) / math.log(3)))
+        speed = 3 ** (rate / 10)
+        self.sapi_end = (now + remaining if queue_it else now) + len(text) / 14.0 / speed
+        self._send({"cmd": "say", "text": text, "voice": voice, "rate": rate, "volume": self.volume, "cancel": not queue_it})
         return True
 
     def _send(self, message):
@@ -754,6 +779,15 @@ class VoicePlayer:
             path = self.files.get(self.wanted)
         if path is None:
             return
+        if self.alias:
+            # La phrase precedente se termine dans moins de 1,5 s : on la laisse finir (avant, elle etait coupee).
+            try:
+                mode = mci(f"status {self.alias} mode")
+                remaining = (int(mci(f"status {self.alias} length") or 0) - int(mci(f"status {self.alias} position") or 0)) / 1000
+                if mode == "playing" and 0 < remaining <= 1.5:
+                    return
+            except (RuntimeError, ValueError):
+                pass
         self.wanted = None
         self._close()
         self.counter += 1
@@ -1129,7 +1163,8 @@ class Transcriber(threading.Thread):
                 accepted, covered_to = found, end
                 if not last_window and found:
                     early = [f for f in found if f[1] <= (end - start) - 1.5]
-                    if early and early[-1][1] >= 8:
+                    # (avant : seulement si 8 s etaient gardees ; les petites fenetres coupaient alors les phrases)
+                    if early and early[-1][1] >= 3:
                         accepted, covered_to = early, start + early[-1][1]
                 # Regrouper les morceaux d'une meme phrase : la traduction garde tout le sens.
                 # MMS ne met pas de ponctuation : lignes plus courtes pour rester lisibles.
@@ -3042,6 +3077,37 @@ class App:
             self.subtitle.configure(text="", fg=SUB_COLOR, font=(ui._families.get("display-bold", "Segoe UI"), self.sub_size, "bold"))
 
     # ---- messages du traducteur
+    def join_cut_sentence(self, item, index):
+        """Phrase coupee en deux par deux passages de traduction differents (la traduction a rattrape la lecture) :
+        les deux morceaux sont reunis en une seule ligne (sous-titres et voix sans cassure). Vrai si reunie."""
+        def finished(text):
+            return text.rstrip().endswith((".", "!", "?", "…", "。", "？", "！", "»", '"'))
+
+        def glue(a, b):
+            return (a.rstrip() + " " + b.lstrip()).strip()
+        if index < len(self.items):
+            following = self.items[index]
+            if (0 <= following["start"] - item["end"] <= 0.35 and not finished(item["original"])
+                    and not following.get("modifie") and following["end"] - item["start"] <= 16):
+                following["original"] = glue(item["original"], following["original"])
+                following["translation"] = glue(item["translation"], following["translation"])
+                following["start"] = item["start"]
+                self.starts[index] = item["start"]
+                self.transcript.relayout()
+                self.dirty = True
+                return True
+        if index > 0:
+            previous = self.items[index - 1]
+            if (0 <= item["start"] - previous["end"] <= 0.35 and not finished(previous["original"])
+                    and not previous.get("modifie") and item["end"] - previous["start"] <= 16):
+                previous["original"] = glue(previous["original"], item["original"])
+                previous["translation"] = glue(previous["translation"], item["translation"])
+                previous["end"] = item["end"]
+                self.transcript.relayout()
+                self.dirty = True
+                return True
+        return False
+
     def add_item(self, item, save=True):
         # Une phrase traduite vers une autre langue (ancien reglage) n'est jamais melangee aux nouvelles.
         target = TARGETS[self.target.current()][1]
@@ -3049,6 +3115,8 @@ class App:
             return
         index = bisect.bisect_left(self.starts, item["start"])
         if index < len(self.starts) and abs(self.starts[index] - item["start"]) < 0.01:
+            return
+        if save and not self.reference and self.join_cut_sentence(item, index):
             return
         if save and self.reference and self.reference_mode == "traduction":
             self.apply_reference_to(item)          # recalcule aussi les phrases voisines (un sous-titre = une phrase)

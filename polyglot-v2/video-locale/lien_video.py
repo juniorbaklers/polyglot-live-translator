@@ -95,6 +95,23 @@ def infos(url):
             "sous_titres": subs, "doublages": dubs, "raw": data}
 
 
+def estimate_size(raw, height):
+    """Taille approximative (octets) de l'image (hauteur <= height) + du son, d'apres les infos du site."""
+    formats = raw.get("formats") or []
+    duration = raw.get("duration") or 0
+
+    def size(f):
+        value = f.get("filesize") or f.get("filesize_approx")
+        if not value and f.get("tbr") and duration:
+            value = f["tbr"] * 1000 / 8 * duration
+        return value or 0
+    videos = [f for f in formats if f.get("vcodec") not in (None, "none") and (not height or (f.get("height") or 0) <= height)]
+    audios = [f for f in formats if f.get("acodec") not in (None, "none") and f.get("vcodec") in (None, "none")]
+    video = max(videos, key=lambda f: ((f.get("height") or 0), -size(f)), default=None)
+    audio = max(audios, key=lambda f: f.get("abr") or 0, default=None)
+    return (size(video) if video else 0) + (size(audio) if audio and video and video.get("acodec") in (None, "none") else 0)
+
+
 def safe_name(text):
     text = re.sub(r"[^\w\s\-]", " ", text, flags=re.UNICODE)
     return re.sub(r"\s+", " ", text).strip()[:80] or "Vidéo"
@@ -378,7 +395,12 @@ class LinkDialog:
         row = tk.Frame(self.info_frame, bg=t["surface"])
         row.pack(fill="x", pady=(S(self.root, 10), 0))
         tk.Label(row, text="Qualité", font=font("label"), bg=t["surface"], fg=t["text"]).pack(side="left")
-        self.quality = ui.Select(row, values, default, bg="surface", width=S(self.root, 200), title="Qualité de la vidéo")
+        duration = info.get("duree") or 0
+        if duration > 3600:
+            # video longue : qualite plus basse par defaut (moins de place temporaire, demarrage plus rapide)
+            default = next((h for h, _ in values if h and h <= 480), default)
+        self.quality = ui.Select(row, values, default, bg="surface", width=S(self.root, 200), title="Qualité de la vidéo",
+                                 command=lambda v: self.mode_changed())
         self.quality.pack(side="left", padx=(S(self.root, 10), 0))
         tk.Label(row, text="720p conseillé", font=font("tiny"), bg=t["surface"],
                  fg=t["muted"]).pack(side="left", padx=(S(self.root, 10), 0))
@@ -405,13 +427,16 @@ class LinkDialog:
 
     def mode_changed(self):
         import source_lien
+        size = estimate_size(self.info["raw"], self.quality.get()) / 1024 ** 3 if self.info else 0
+        size_text = (f"{size:.1f} Go".replace(".", ",") if size >= 0.1 else f"{size * 1024:.0f} Mo") if size else "?"
         if self.mode.get() == "enligne":
-            self.mode_hint.configure(text="Lecture immédiate, rien n'est enregistré sur le PC. Il faut rester connecté pendant "
-                                          "la lecture ; pour exporter, la vidéo est récupérée le temps de l'export puis effacée.")
+            self.mode_hint.configure(text="Lecture immédiate, rien ne reste sur le PC : la vidéo arrive au fil de la lecture "
+                                          f"dans un dossier temporaire (≈ {size_text} pour toute la vidéo dans cette qualité), "
+                                          "effacé dès que vous fermez la vidéo. Il faut rester connecté pendant la lecture.")
             self.limit_row.pack_forget()
         else:
             used = source_lien.saved_size() / 1024 ** 3
-            self.mode_hint.configure(text=f"La vidéo est copiée dans « Vidéos\\GUELAGLOU - liens » pour la revoir sans "
+            self.mode_hint.configure(text=f"La vidéo (≈ {size_text}) est copiée dans « Vidéos\\GUELAGLOU - liens » pour la revoir sans "
                                           f"connexion. Déjà utilisé : {used:.1f} Go. Au-delà de la limite, les plus anciennes "
                                           "sont effacées automatiquement.")
             self.limit_row.pack(fill="x", pady=(S(self.root, 6), 0))
