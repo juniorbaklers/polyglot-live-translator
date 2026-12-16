@@ -456,7 +456,7 @@ def site_subtitles(page, language, automatic=False):
             except RuntimeError as error:
                 if "429" not in str(error) or attempt == 2:
                     raise
-                time.sleep(4 * (attempt + 1))         # le site limite le nombre de demandes : on patiente
+                time.sleep(6 * (attempt + 1) ** 2)         # le site limite le nombre de demandes : on patiente
         files = sorted(folder.glob("st.*.vtt"), key=lambda p: (("-orig" in p.name), len(p.name)))
         if not files:
             return []

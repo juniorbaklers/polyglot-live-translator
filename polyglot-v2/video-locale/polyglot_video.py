@@ -44,6 +44,7 @@ if sys.stdout is None or not sys.stdout.isatty():
     sys.stderr = _log_file
 
 import tkinter as tk
+import tkinter.font as tkfont
 from tkinter import filedialog, messagebox, ttk
 
 from anti_repetition import collapse_repetitions, loudness, noise_text, suspicious_segment
@@ -1695,6 +1696,12 @@ class App:
             ui.message(self.root, "info", "Aucun sous-titre trouvé",
                        "GUELAGLOU n'a trouvé ni sous-titres incrustés dans l'image, ni piste, ni fichier .srt à côté de la vidéo.")
             return
+        if kind == "error" and ("429" in str(data) or "Too Many Requests" in str(data)):
+            ui.message(self.root, "info", "Le site demande de patienter",
+                       "YouTube limite pour l'instant le nombre de demandes venant de votre connexion, donc ses sous-titres "
+                       "n'ont pas pu être récupérés. La traduction de GUELAGLOU continue normalement ; vous pourrez "
+                       "réessayer dans quelques minutes.", details=data)
+            return
         if kind == "error":
             ui.message(self.root, "error", "Lecture des sous-titres impossible",
                        "Les sous-titres de la vidéo n'ont pas pu être lus.", details=data)
@@ -2916,8 +2923,9 @@ class App:
 
     # Agrandit / reduit les sous-titres (- / +), 0 = taille d'origine.
     def font_step(self, delta):
-        self.sub_size = 20 if delta == 0 else max(12, min(44, self.sub_size + delta))
-        self.subtitle.configure(font=(ui._families.get("display-bold", "Segoe UI"), self.sub_size, "bold"))
+        self.sub_size = 20 if delta == 0 else max(8, min(44, self.sub_size + delta))
+        self.status.set(f"Taille des sous-titres : {self.sub_size}")
+        self.show_subtitle_text(self.subtitle.cget("text") if not self.subtitle.cget("text").startswith("…") else "")
         self.save_video_prefs()
 
     # Plein ecran (touche F11 ou bouton).
@@ -3046,8 +3054,34 @@ class App:
             return
         data = self.items[item]
         main = data["original"] if mode == 2 else data["translation"]
-        self.subtitle.configure(text=main, fg=SUB_COLOR, font=(ui._families.get("display-bold", "Segoe UI"), self.sub_size, "bold"))
+        self.subtitle.configure(fg=SUB_COLOR)
+        self.show_subtitle_text(main)
         self.original.configure(text=data["original"] if mode == 1 and data["original"] != data["translation"] else "")
+
+    def show_subtitle_text(self, text):
+        """Affiche le sous-titre en entier : si la phrase est trop longue pour 2 lignes a la taille choisie,
+        la police est reduite un peu pour cette phrase (jamais de ligne coupee sous l'image)."""
+        family = ui._families.get("display-bold", "Segoe UI")
+        size, lines = self.sub_size, 2
+        try:
+            width = int(self.subtitle.cget("wraplength")) or 900
+            floor = max(8, self.sub_size - 6)
+            while text:
+                measure = tkfont.Font(root=self.root, family=family, size=size, weight="bold").measure
+                count, line = 1, ""
+                for word in text.split():
+                    trial = (line + " " + word).strip()
+                    if line and measure(trial) > width:
+                        count, line = count + 1, word
+                    else:
+                        line = trial
+                if count <= 2 or size <= floor:
+                    lines = max(2, min(count, 4))
+                    break
+                size -= 1
+        except Exception:
+            pass
+        self.subtitle.configure(text=text, font=(family, size, "bold"), height=lines)
 
     def highlight(self, index):
         """Met en valeur la carte de la phrase en cours et fait defiler la liste (sauf si l'utilisateur lit ailleurs)."""
