@@ -707,6 +707,18 @@ def _hex(r, g, b):
     return "#%02X%02X%02X" % (max(0, min(255, round(r))), max(0, min(255, round(g))), max(0, min(255, round(b))))
 
 
+# Palettes toutes faites du selecteur de couleurs (7 couleurs chacune).
+PALETTES = [
+    ("Sous-titres", ["#FFFFFF", "#FFD400", "#FFE66D", "#00E5FF", "#7CFC00", "#FF8C00", "#000000"]),
+    ("Vives", ["#FF3B30", "#FF9500", "#FFCC00", "#34C759", "#007AFF", "#5856D6", "#FF2D55"]),
+    ("Pastel", ["#FFB3BA", "#FFDFBA", "#FFFFBA", "#BAFFC9", "#BAE1FF", "#D7BAFF", "#F1F1F1"]),
+    ("Néon", ["#39FF14", "#FF073A", "#0FF0FC", "#FE53BB", "#F5D300", "#BC13FE", "#FF6EC7"]),
+    ("Terre et wax", ["#8B4513", "#D2691E", "#F4A460", "#E2725B", "#C19A6B", "#556B2F", "#FFD700"]),
+    ("Océan", ["#03045E", "#0077B6", "#00B4D8", "#48CAE4", "#90E0EF", "#CAF0F8", "#FFFFFF"]),
+    ("Gris", ["#000000", "#333333", "#666666", "#999999", "#CCCCCC", "#EEEEEE", "#FFFFFF"]),
+]
+
+
 class ColorPicker:
     """Selecteur de couleurs : carre saturation / luminosite, barre de teinte, HEX, RVB, TSL,
     pipette (n'importe quel point de l'ecran), historique et favoris (gardes dans glou_theme.json)."""
@@ -773,8 +785,22 @@ class ColorPicker:
         self.history_row.grid(row=3, column=0, columnspan=2, sticky="w", pady=(S(parent, 14), 0))
         self.favorite_row = tk.Frame(body, bg=t["surface"])
         self.favorite_row.grid(row=4, column=0, columnspan=2, sticky="w", pady=(S(parent, 6), 0))
+        # Palettes toutes faites : on choisit la palette, un clic sur une couleur la prend.
+        palette_line = tk.Frame(body, bg=t["surface"])
+        palette_line.grid(row=5, column=0, columnspan=2, sticky="w", pady=(S(parent, 10), 0))
+        tk.Label(palette_line, text="Palettes", font=font("small"), bg=t["surface"], fg=t["muted"], width=9,
+                 anchor="w").pack(side="left")
+        chosen = theme.load_prefs().get("palette_couleurs")
+        names = [n for n, _c in PALETTES]
+        self.palette_select = ui.Select(palette_line, [(n, n) for n in names], chosen if chosen in names else names[0],
+                                        command=self._palette_changed, bg="surface", width=170, size="sm",
+                                        title="Palette de couleurs")
+        self.palette_select.pack(side="left", padx=(0, S(parent, 8)))
+        self.palette_row = tk.Frame(palette_line, bg=t["surface"])
+        self.palette_row.pack(side="left")
+        self._draw_palette()
         buttons = tk.Frame(body, bg=t["surface"])
-        buttons.grid(row=5, column=0, columnspan=2, sticky="e", pady=(S(parent, 16), 0))
+        buttons.grid(row=6, column=0, columnspan=2, sticky="e", pady=(S(parent, 16), 0))
         ui.Button(buttons, "Choisir", "check", self.ok, variant="primary", bg="surface").pack(side="right")
         ui.Button(buttons, "Annuler", None, self.cancel, bg="surface").pack(side="right", padx=(0, S(parent, 8)))
         self.win.bind("<Return>", lambda e: self.ok())
@@ -852,6 +878,25 @@ class ColorPicker:
                 if key == "favoris_couleurs":
                     chip.bind("<Button-3>", lambda e, col=c: self.remove_favorite(col))
 
+    def _palette_changed(self, name):
+        theme.save_prefs(palette_couleurs=name)
+        self._draw_palette()
+
+    def _draw_palette(self):
+        t = theme.current()
+        for child in self.palette_row.winfo_children():
+            child.destroy()
+        colors = dict(PALETTES).get(self.palette_select.get(), PALETTES[0][1])
+        size = S(self.parent, 22)
+        for c in colors:
+            chip = tk.Canvas(self.palette_row, width=size, height=size, highlightthickness=0, bd=0, bg=t["surface"],
+                             cursor="hand2")
+            chip._img = ui.rounded(size, size, S(self.parent, 6), c, theme.mix(c, t["text"], 0.3), 1, bg=t["surface"])
+            chip.create_image(0, 0, image=chip._img, anchor="nw")
+            chip.pack(side="left", padx=(0, S(self.parent, 4)))
+            chip.bind("<Button-1>", lambda e, col=c: self.set_hex(col))
+            ui.Tooltip(chip, c)
+
     def update(self, from_typing=None):
         color = self.color()
         r, g, b = (int(color[i:i + 2], 16) for i in (1, 3, 5))
@@ -867,8 +912,8 @@ class ColorPicker:
         t = theme.current()
         self.swatch.delete("all")
         w2 = S(self.parent, 75)
-        self._sw1 = ui.rounded(w2, S(self.parent, 44), S(self.parent, 10), self.original, bg=t["surface"])
-        self._sw2 = ui.rounded(w2, S(self.parent, 44), S(self.parent, 10), color, bg=t["surface"])
+        self._sw1 = ui.rounded(w2, S(self.parent, 44), S(self.parent, 10), self.original, t["border"], 1, bg=t["surface"])
+        self._sw2 = ui.rounded(w2, S(self.parent, 44), S(self.parent, 10), color, t["border"], 1, bg=t["surface"])
         self.swatch.create_image(0, 0, image=self._sw1, anchor="nw")
         self.swatch.create_image(w2, 0, image=self._sw2, anchor="nw")
         if self.on_change:

@@ -29,6 +29,9 @@ DEFAUT = {
     "font": "arialbd.ttf",     # fichier de police de Windows (C:\Windows\Fonts)
     "size": 5.5,               # taille du texte (%)
     "color": "#FFFFFF",        # couleur du texte
+    "gradient": False,         # degrade sur le texte (de « color » vers « gradient_color »)
+    "gradient_color": "#FFD400",
+    "gradient_direction": "vertical",   # vertical / horizontal / diagonal
     "highlight": "#FFD400",    # couleur du mot prononce (style Reseaux sociaux)
     "outline": 8,              # epaisseur du contour (% de la taille du texte ; 0 = aucun)
     "outline_color": "#000000",
@@ -322,6 +325,9 @@ class SubtitleRenderer:
                 draw.text((x, y - box[1]), text, font=font, fill=color, stroke_width=stroke,
                           stroke_fill=s["outline_color"])
             y += row_h + gap
+        if s.get("gradient"):
+            self._apply_gradient(text_layer, rows, boxes, heights, widths, block_w, margin + pad_y, gap, cue,
+                                 word_index)
         if blur:
             alpha = text_layer.getchannel("A").filter(ImageFilter.GaussianBlur(blur))
             shadow = Image.new("RGBA", image.size, hex_rgb(s["shadow_color"]) + (0,))
@@ -338,6 +344,50 @@ class SubtitleRenderer:
         # Partie visible seulement (une police tres grande ne doit pas deborder de l'image).
         array = array[:self.height - y0, :self.width - max(0, x0)]
         return array, max(0, x0), y0
+
+    def _apply_gradient(self, layer, rows, boxes, heights, widths, block_w, y, gap, cue, word_index):
+        """Degrade sur le remplissage du texte traduit (le contour garde sa couleur ; le mot prononce aussi)."""
+        import numpy as np
+        from PIL import Image, ImageDraw
+        s = self.style
+        mask = Image.new("L", layer.size, 0)
+        draw = ImageDraw.Draw(mask)
+        top = bottom = None
+        left, right = layer.size[0], 0
+        for (text, font, _color), box, row_h, row_w in zip(rows, boxes, heights, widths):
+            if font is self.font:
+                x = (block_w - row_w) // 2 - box[0]
+                if cue["words"] and word_index is not None:
+                    no_space = " " not in text
+                    cursor = x
+                    for index, (word, _, _) in enumerate(cue["words"]):
+                        if index != word_index:
+                            draw.text((cursor, y - box[1]), word, font=font, fill=255)
+                        cursor += draw.textlength(word + ("" if no_space else " "), font=font)
+                else:
+                    draw.text((x, y - box[1]), text, font=font, fill=255)
+                top = y if top is None else top
+                bottom = y + row_h
+                left, right = min(left, x + box[0]), max(right, x + box[0] + row_w)
+            y += row_h + gap
+        if top is None:
+            return
+        w, h = layer.size
+        xs = np.arange(w, dtype=np.float32)[None, :]
+        ys = np.arange(h, dtype=np.float32)[:, None]
+        sense = s.get("gradient_direction", "vertical")
+        if sense == "horizontal":
+            t = (xs - left) / max(1, right - left) + ys * 0
+        elif sense == "diagonal":
+            t = ((xs - left) / max(1, right - left) + (ys - top) / max(1, bottom - top)) / 2
+        else:
+            t = (ys - top) / max(1, bottom - top) + xs * 0
+        t = np.clip(t, 0, 1)[:, :, None]
+        c1 = np.array(hex_rgb(s["color"]), dtype=np.float32)
+        c2 = np.array(hex_rgb(s.get("gradient_color") or s["color"]), dtype=np.float32)
+        colors = (c1 * (1 - t) + c2 * t).astype(np.uint8)
+        fill = Image.fromarray(np.dstack([colors, np.full((h, w, 1), 255, np.uint8)]), "RGBA")
+        layer.paste(fill, (0, 0), mask)
 
     def compose(self, frame, cue, t):
         """Incruste le sous-titre dans une image RGB numpy (modifiee sur place)."""

@@ -24,6 +24,10 @@ SETTINGS = [
     ("font", "Police", "font", None),
     ("size", "Taille du texte (%)", "float", (1.5, 16, 0.5)),
     ("color", "Couleur du texte", "color", None),
+    ("gradient", "Dégradé sur le texte", "bool", None),
+    ("gradient_color", "2ᵉ couleur du dégradé", "color", None),
+    ("gradient_direction", "Sens du dégradé", "choice", ("vertical", "horizontal", "diagonal")),
+    ("_gradients", "Dégradés prêts", "gradients", None),
     ("highlight", "Couleur du mot prononcé", "color", None),
     ("outline", "Contour (épaisseur)", "int", (0, 25, 1)),
     ("outline_color", "Couleur du contour", "color", None),
@@ -237,6 +241,9 @@ class ExportWindow:
                 var = tk.StringVar(value=extra[0])
                 ui.Segmented(holder, [(c, c.capitalize(), None) for c in extra], var, command=self.changed,
                              bg="surface", size="sm").pack()
+            elif kind == "gradients":
+                self.build_gradient_presets(holder)
+                continue
             else:  # couleur : pastille arrondie qui ouvre la palette GUELAGLOU
                 var = tk.StringVar()
                 swatch = tk.Canvas(holder, width=S(root, 64), height=S(root, 28), highlightthickness=0, bd=0, cursor="hand2")
@@ -245,6 +252,44 @@ class ExportWindow:
                 swatch.bind("<Button-1>", lambda e, k=key: self.pick_color(k))
                 self.color_buttons[key] = swatch
             self.vars[key] = var
+
+    GRADIENTS = [("Or", "#FFF3B0", "#F4A100"), ("Coucher de soleil", "#FFD200", "#F7516C"),
+                 ("Océan", "#7FE3FF", "#1C6DF2"), ("Menthe", "#E8FFB0", "#2BD98F"), ("Feu", "#FFE259", "#FF4E1A"),
+                 ("Lavande", "#F3D1FF", "#8E6CFF"), ("Argent", "#FFFFFF", "#AEB6C2"), ("Arc-en-ciel", "#FF5F6D", "#4AC6FF")]
+
+    def build_gradient_presets(self, holder):
+        """Pastilles de degrades tout faits : un clic met les deux couleurs et active le degrade."""
+        root = self.root
+        t = theme.current()
+        w, h = S(root, 30), S(root, 22)
+        for name, c1, c2 in self.GRADIENTS:
+            chip = tk.Canvas(holder, width=w, height=h, highlightthickness=0, bd=0, cursor="hand2")
+            theme.paint(chip, bg="surface")
+            chip._img = self.gradient_pill(w, h, c1, c2, t)
+            chip.create_image(0, 0, image=chip._img, anchor="nw")
+            chip.pack(side="left", padx=(S(root, 3), 0))
+            chip.bind("<Button-1>", lambda e, a=c1, b=c2: self.use_gradient(a, b))
+            ui.Tooltip(chip, f"{name} ({c1} → {c2})")
+
+    @staticmethod
+    def gradient_pill(w, h, c1, c2, t):
+        from PIL import Image, ImageTk
+        import numpy as np
+        a, b = (np.array(theme.rgb(c), dtype=np.float32) * 255 for c in (c1, c2))
+        x = np.linspace(0, 1, w, dtype=np.float32)[None, :, None]
+        colors = np.repeat((a * (1 - x) + b * x), h, axis=0).astype(np.uint8)
+        mask = ui.rounded_pil(w, h, h // 2, "#FFFFFF").split()[3]
+        pill = Image.new("RGBA", (w, h), ui._rgba(t["surface"]))
+        pill.paste(Image.fromarray(colors, "RGB"), (0, 0), mask)
+        return ImageTk.PhotoImage(pill)
+
+    def use_gradient(self, c1, c2):
+        self.style["color"], self.style["gradient_color"], self.style["gradient"] = c1, c2, True
+        for key in ("color", "gradient_color", "gradient"):
+            self.vars[key].set(self.style[key])
+        for key in ("color", "gradient_color"):
+            self.paint_swatch(key)
+        self.schedule_preview()
 
     def show_value(self, key):
         label, kind = self.value_labels[key]
