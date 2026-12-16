@@ -1000,9 +1000,23 @@ class Transcriber(threading.Thread):
                         speech = None
                         model, used, engine = load_tools(self.model_name, self.beam)
                 if speech is None:
-                    segments, info = model.transcribe(audio, language=language, beam_size=self.beam, vad_filter=True,
-                                                      condition_on_previous_text=False, initial_prompt=prompt,
-                                                      word_timestamps=True)
+                    # Vocabulaire appris (noms propres vus dans de vraies transcriptions) : aide Whisper.
+                    learned = {}
+                    try:
+                        import apprentissage
+                        words = apprentissage.memoire().mots_cles(language) if language else []
+                        if words:
+                            learned = {"hotwords": " ".join(words)}
+                    except Exception:
+                        learned = {}
+                    try:
+                        segments, info = model.transcribe(audio, language=language, beam_size=self.beam, vad_filter=True,
+                                                          condition_on_previous_text=False, initial_prompt=prompt,
+                                                          word_timestamps=True, **learned)
+                    except TypeError:
+                        segments, info = model.transcribe(audio, language=language, beam_size=self.beam, vad_filter=True,
+                                                          condition_on_previous_text=False, initial_prompt=prompt,
+                                                          word_timestamps=True)
                     segments = list(segments)
                     words = sum(len(seg.text.split()) for seg in segments)
                     # Chant ou parole sur de la musique : le detecteur de voix les prend pour du bruit.
@@ -1050,8 +1064,17 @@ class Transcriber(threading.Thread):
                 for number, (a, b, text) in enumerate(sentences):
                     if self.stopped:
                         break
+                    learned = None
+                    if self.language not in (None, self.target):
+                        try:
+                            import apprentissage
+                            learned = apprentissage.memoire().chercher(text, self.language, self.target)
+                        except Exception:
+                            learned = None
                     if self.language in (None, self.target):
                         translation = text
+                    elif learned:
+                        translation = learned                 # appris d'une video sous-titree ou d'une correction
                     elif translations is not None:
                         translation = translations[number]
                     elif getattr(self, "cloud_only", False):
@@ -1143,6 +1166,11 @@ class App:
         self.side_visible = bool(self.prefs.get("side_visible", True))
         self._segments_count = -1
         self._compact = 0
+        self.reference = None          # sous-titres deja presents dans la video (cues)
+        self.reference_mode = None     # "traduction" ou "transcription"
+        self.reference_kind = None     # video (incrustes), piste, fichier
+        self.ui_events = queue.Queue() # resultats des recherches de sous-titres (fils en arriere-plan)
+        self.scout_token = None
 
         root.title(APP_TITLE)
         root.geometry("1280x780")
@@ -1334,6 +1362,8 @@ class App:
             options.append(("quality", f"Qualité de traitement : {self.quality.get()}", "gauge"))
         if self._compact >= 2:
             options.append(("wait", ("Ne plus attendre" if self.wait_var.get() else "Attendre") + " la traduction", "hourglass"))
+        options.append(("ocr", "Lire les sous-titres déjà dans la vidéo", "captions"))
+        options.append(("appris", "Ce que GLOU a appris", "sparkles"))
         if self._compact >= 3:
             options.append(("ai", "Assistant IA", "sparkles"))
             options.append(("theme", "Apparence et thèmes", "palette"))
@@ -1346,11 +1376,186 @@ class App:
                 self.wait_var.set(not self.wait_var.get())
                 self.save_video_prefs()
                 ui.toast(self.root, "Attente de la traduction " + ("activée." if self.wait_var.get() else "désactivée."), "info")
+            elif value == "ocr":
+                self.reference_choice = None
+                self.start_scout(force=True)
+            elif value == "appris":
+                self.show_learning()
             elif value == "ai":
                 self.configure_ai()
             elif value == "theme":
                 theme.ThemeDialog(self.root)
         ui.Dropdown(self.more_button, options, None, chosen)
+
+    # ---- sous-titres deja presents dans la video (fichier, piste, incrustes) et apprentissage
+    def start_scout(self, force=False):
+        """Cherche en arriere-plan des sous-titres deja presents ; propose ensuite de les utiliser."""
+        if not self.video:
+            return
+        if self.reference and not force:
+            self.status.set(f"Sous-titres de la vidéo utilisés ({len(self.reference)} sous-titres).")
+            return
+        if getattr(self, "reference_choice", None) == "non" and not force:
+            return
+        token = object()
+        self.scout_token = token
+        video, duration, own = self.video, self.duration, [i["translation"] for i in self.items]
+        target = TARGETS[self.target.current()][1]
+        has_image = bool(self.size)
+
+        def work():
+            try:
+                import sous_titres_video as stv
+                for path, cues in stv.find_files(video, own):
+                    self.ui_events.put(("found", {"kind": "fichier", "cues": cues, "name": path.name, "force": force}, token))
+                    return
+                for language, cues in stv.read_tracks(video):
+                    self.ui_events.put(("found", {"kind": "piste", "cues": cues, "name": language, "force": force}, token))
+                    return
+                if has_image and sys.platform == "win32":
+                    burned, texts = stv.detect_burned(video, duration, target)
+                    if burned:
+                        self.ui_events.put(("found", {"kind": "video", "cues": None, "sample": texts[:2], "force": force}, token))
+                        return
+                if force:
+                    self.ui_events.put(("none", None, token))
+            except Exception as error:
+                log("Sous-titres de la video : " + traceback.format_exc())
+                if force:
+                    self.ui_events.put(("error", str(error), token))
+        threading.Thread(target=work, daemon=True).start()
+        if force:
+            self.status.set("Recherche de sous-titres dans la vidéo…")
+
+    def handle_reference(self, kind, data):
+        if kind == "none":
+            ui.message(self.root, "info", "Aucun sous-titre trouvé",
+                       "GLOU n'a trouvé ni sous-titres incrustés dans l'image, ni piste, ni fichier .srt à côté de la vidéo.")
+            return
+        if kind == "error":
+            ui.message(self.root, "error", "Lecture des sous-titres impossible",
+                       "Les sous-titres de la vidéo n'ont pas pu être lus.", details=data)
+            return
+        if kind == "progress":
+            self.status.set(f"Lecture des sous-titres de la vidéo : {int(data * 100)} %")
+            return
+        if kind == "cues":
+            self.use_reference(data["cues"], data["kind"])
+            return
+        where = {"video": "incrustés dans l'image", "piste": "dans une piste du fichier",
+                 "fichier": f"dans le fichier « {data.get('name', '')} »"}[data["kind"]]
+        sample = (" Exemple : « " + data["sample"][0] + " »") if data.get("sample") else ""
+        choice = ui.message(self.root, "question", "Cette vidéo a déjà des sous-titres",
+                            f"Des sous-titres sont présents {where}.{sample} GLOU peut les utiliser : vous verrez exactement "
+                            "le même texte que la vidéo, et GLOU apprendra de ces traductions pour les prochaines vidéos.",
+                            buttons=[("Garder la traduction GLOU", "secondary"), ("Utiliser les sous-titres de la vidéo", "primary")])
+        if choice != "Utiliser les sous-titres de la vidéo":
+            self.reference_choice = "non"
+            self.dirty = True
+            return
+        self.reference_choice = "oui"
+        if data["cues"] is not None:
+            self.use_reference(data["cues"], data["kind"])
+            return
+        token, video, duration = self.scout_token, self.video, self.duration
+        target = TARGETS[self.target.current()][1]
+
+        def work():
+            try:
+                import sous_titres_video as stv
+                cues = stv.read_burned(video, duration, target,
+                                       progress=lambda f: self.ui_events.put(("progress", f, token)))
+                self.ui_events.put(("cues", {"cues": cues, "kind": "video"}, token))
+            except Exception as error:
+                log("OCR : " + traceback.format_exc())
+                self.ui_events.put(("error", str(error), token))
+        threading.Thread(target=work, daemon=True).start()
+        self.status.set("Lecture des sous-titres de la vidéo : 0 %")
+
+    def use_reference(self, cues, kind):
+        """Utilise les sous-titres de la video : traduction (ou transcription) + apprentissage."""
+        import sous_titres_video as stv
+        if not cues:
+            ui.message(self.root, "info", "Aucun sous-titre lisible", "Les sous-titres de la vidéo n'ont pas pu être lus.")
+            return
+        self.reference, self.reference_kind = cues, kind
+        texts = [c["text"] for c in cues]
+        self.reference_mode = "transcription" if stv.same_language(texts, [i["original"] for i in self.items]) else "traduction"
+        learned = 0
+        if self.reference_mode == "traduction":
+            learned = self.apply_reference_to()
+        else:
+            try:
+                import apprentissage
+                apprentissage.memoire().apprendre_vocabulaire(texts, self.language or "auto")
+            except Exception:
+                pass
+        self.dirty = True
+        self.save_cache(force=True)
+        self.transcript.relayout()
+        self.show_subtitle(force=True)
+        if self.reference_mode == "traduction":
+            self.status.set(f"Sous-titres de la vidéo utilisés : {len(cues)} sous-titres, {learned} phrases apprises.")
+            ui.toast(self.root, f"Sous-titres de la vidéo utilisés. GLOU a appris {learned} traductions.")
+        else:
+            self.status.set("Les sous-titres de la vidéo sont dans la langue parlée : GLOU a appris leur vocabulaire.")
+            ui.toast(self.root, "Vocabulaire de la vidéo appris (noms propres, mots rares).", "info")
+
+    def apply_reference_to(self, item=None):
+        """Remplace les traductions par les sous-titres de la video (chaque sous-titre va a une seule phrase).
+        Lecture douteuse sur la plus grande partie d'une phrase : la traduction GLOU est gardee (le texte de la
+        video reste note dans item["sous_titre_video"]). Seules les phrases lues proprement sont apprises.
+        item : la phrase qui vient d'arriver (pas encore dans la liste) ; None = toutes les phrases."""
+        import sous_titres_video as stv
+        items = sorted(self.items + ([item] if item is not None else []), key=lambda i: i["start"])
+        learned, pairs = 0, []
+        for current, (text, clean_part, all_clean) in zip(items, stv.reference_for(items, self.reference)):
+            if current.get("modifie"):
+                continue                           # une correction faite a la main n'est jamais ecrasee
+            if "traduction_glou" not in current:
+                current["traduction_glou"] = current["translation"]
+            current["sous_titre_video"] = text
+            if text and clean_part >= 0.85:
+                current["translation"], current["source_traduction"] = text, self.reference_kind
+            else:
+                current["translation"] = current["traduction_glou"]
+                current.pop("source_traduction", None)
+            if text and (self.reference_kind != "video" or all_clean):
+                pairs.append((current["original"], text))
+        if pairs:
+            try:
+                import apprentissage
+                origin = {"video": "video", "piste": "piste", "fichier": "fichier"}.get(self.reference_kind, "video")
+                learned = apprentissage.memoire().apprendre(pairs, self.language or "auto",
+                                                            TARGETS[self.target.current()][1], origin, self.video)
+            except Exception:
+                log("Apprentissage : " + traceback.format_exc())
+        if item is None:
+            self.transcript.relayout()
+        return learned
+
+    def show_learning(self):
+        try:
+            import apprentissage
+            stats = apprentissage.memoire().statistiques()
+        except Exception as error:
+            ui.message(self.root, "error", "Mémoire d'apprentissage indisponible", str(error))
+            return
+        paires = stats["paires"]
+        total = sum(paires.values())
+        detail = ", ".join(f"{n} {apprentissage.ORIGINES.get(o, o)}" for o, n in paires.items()) or "rien pour l'instant"
+        choice = ui.message(self.root, "info", "Ce que GLOU a appris",
+                            f"{total} traductions apprises ({detail}) et {stats['vocabulaire']} mots de vocabulaire. "
+                            "Elles sont reprises automatiquement dans les prochaines vidéos ; le vocabulaire aide la "
+                            "reconnaissance de la parole. Tout reste sur ce PC.",
+                            buttons=[("Fermer", "secondary"), ("Exporter le corpus", "primary")])
+        if choice == "Exporter le corpus":
+            path = filedialog.asksaveasfilename(parent=self.root, title="Exporter ce que GLOU a appris",
+                                                defaultextension=".tsv", initialfile="GLOU-corpus.tsv",
+                                                filetypes=[("Tableau TSV", "*.tsv"), ("JSON Lines", "*.jsonl")])
+            if path:
+                count = apprentissage.memoire().corpus(path)
+                ui.toast(self.root, f"Corpus exporté : {count} paires.")
 
     def swap_languages(self):
         """Inverse langue source et langue cible quand les deux langues existent dans les deux listes."""
@@ -1867,6 +2072,12 @@ class App:
             item["translation"] = text
             item["modifie"] = True
             self.dirty = True
+            try:
+                import apprentissage
+                apprentissage.memoire().apprendre([(item["original"], text)], self.language or "auto",
+                                                  TARGETS[self.target.current()][1], "correction", self.video)
+            except Exception:
+                log("Apprentissage : " + traceback.format_exc())
             self.save_cache(force=True)
             self.transcript.relayout()
             self.show_subtitle(force=True)
@@ -2052,6 +2263,8 @@ class App:
         self.timeline.set_duration(duration)
         self.timeline.set_position(0)
         self.position_var.set(0)
+        self.reference = self.reference_mode = self.reference_kind = self.reference_choice = None
+        self.scout_token = None
         self.track_select.set_values([(i, label) for i, label in enumerate(self.tracks)] or [(0, "Aucune piste")], 0)
         self.track_select.set_enabled(len(self.tracks) > 1)
         self.responsive_controls(force=True)
@@ -2076,6 +2289,7 @@ class App:
         self.start_transcriber()
         self.update_play_button()
         self.update_swap()
+        self.start_scout()
 
     # Demarre la reconnaissance + traduction avec les reglages choisis.
     def start_transcriber(self):
@@ -2103,6 +2317,9 @@ class App:
         self.rebuild_transcript()
         self.show_subtitle(force=True)
         self.start_transcriber()
+        # Les sous-titres de la video valaient pour l'ancienne langue cible : on recherche a nouveau.
+        self.reference = self.reference_mode = self.reference_kind = self.reference_choice = None
+        self.start_scout()
         if self.voice_on():
             self.voice_changed()
 
@@ -2130,6 +2347,9 @@ class App:
                 or (source != "auto" and data.get("language") != source)):
             return
         self.language = data.get("language")
+        self.reference, self.reference_mode = data.get("reference"), data.get("reference_mode")
+        self.reference_kind, self.reference_choice = data.get("reference_kind"), data.get("reference_choice")
+        self.exports = data.get("exports", [])
         self.covered = [tuple(span) for span in data.get("covered", [])]
         for item in data.get("items", []):
             self.add_item(item, save=False)
@@ -2141,7 +2361,9 @@ class App:
         if not self.video or not self.items or not (self.dirty or force):
             return
         data = {"version": 3, "target": TARGETS[self.target.current()][1], "quality": QUALITIES[self.quality.current()][0],
-                "online": cloud_status(),
+                "online": cloud_status(), "reference": self.reference, "reference_mode": self.reference_mode,
+                "reference_kind": self.reference_kind, "reference_choice": getattr(self, "reference_choice", None),
+                "exports": getattr(self, "exports", []),
                 "language": self.language, "covered": self.covered, "complete": self.complete, "items": self.items}
         try:
             cache_path(self.video).write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
@@ -2198,6 +2420,14 @@ class App:
             return
         try:
             outputs = export_files(self.video, self.items, self.language, TARGETS[self.target.current()][1])
+            # Noms des fichiers ecrits par GLOU : ils ne seront jamais pris pour de « vrais » sous-titres.
+            self.exports = sorted(set(getattr(self, "exports", []) or []) | {p.name for p in outputs})
+            try:
+                import sous_titres_video
+                sous_titres_video.register_written(outputs)
+            except Exception:
+                pass
+            self.dirty = True
         except OSError as error:
             log(f"Export impossible : {error}")
             if not silent:
@@ -2482,6 +2712,8 @@ class App:
         index = bisect.bisect_left(self.starts, item["start"])
         if index < len(self.starts) and abs(self.starts[index] - item["start"]) < 0.01:
             return
+        if save and self.reference and self.reference_mode == "traduction":
+            self.apply_reference_to(item)          # recalcule aussi les phrases voisines (un sous-titre = une phrase)
         self.starts.insert(index, item["start"])
         self.items.insert(index, item)
         if index == len(self.items) - 1:
@@ -2504,6 +2736,13 @@ class App:
             pass
         if self.dirty and time.monotonic() - self.last_save > 15:
             self.save_cache()
+        try:
+            for _ in range(20):
+                kind, data, token = self.ui_events.get_nowait()
+                if token is self.scout_token and self.video:
+                    self.handle_reference(kind, data)
+        except queue.Empty:
+            pass
         if len(self.items) != self._segments_count:
             self._segments_count = len(self.items)
             self.timeline.set_segments([(i["start"], i["end"]) for i in self.items])

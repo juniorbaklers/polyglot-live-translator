@@ -841,6 +841,11 @@ def run_job(job, progress=None, cancel=None, pause=None):
             raise RuntimeError("Le fichier n'a pas été créé.")
         info = verify(temporary, kind, fmt)
         os.replace(temporary, destination)
+        try:
+            import sous_titres_video
+            sous_titres_video.register_written([destination])      # jamais repris comme « vrais » sous-titres
+        except Exception:
+            pass
         progress("finalise", 1.0, {})
     except BaseException:
         try:
