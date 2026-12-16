@@ -23,3 +23,5 @@ glou_export_profils.json
 # Memoire d apprentissage de GUELAGLOU (propre a chaque ordinateur)
 moteur-local/apprentissage.sqlite3*
 moteur-local/fichiers_ecrits_par_glou.json
+distribution/
+distribution-construction.log

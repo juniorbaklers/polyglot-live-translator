@@ -1,0 +1,13 @@
+# GUELAGLOU Vidéo et Direct (en plus de requirements.txt) : versions utilisées sur le PC de l'administrateur.
+av==18.1.0
+pillow==13.0.0
+opencv-python-headless==5.1.0.95
+fpdf2==2.9.0
+uharfbuzz==0.57.0
+python-docx==1.2.0
+rapidocr==3.10.1
+onnxruntime==1.30.0
+six
+yt-dlp[default]==2026.12.12
+piper-tts==1.8.0
+soundcard==0.4.6
