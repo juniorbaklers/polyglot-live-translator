@@ -42,6 +42,8 @@ SETTINGS = [
     ("uppercase", "Texte en majuscules", "bool", None),
     ("original_size", "Taille de l'original (% , Bilingue)", "int", (30, 100, 5)),
 ]
+# Les reglages faits ici sont gardes sous ce nom : « Exporter ma vidéo » les utilise automatiquement.
+LIVE_STYLE = "Réglages de l'aperçu"
 LAYOUTS = {"phrase": "1 à 2 lignes", "bilingue": "Bilingue (original au-dessus)", "mots": "Quelques mots à la fois"}
 
 
@@ -74,7 +76,7 @@ class ExportWindow:
         self.vars = {}
         self.build()
         self.time_var.set(self.first_time(start_time))
-        self.load_style("Classique")
+        self.load_style(LIVE_STYLE if LIVE_STYLE in self.styles else "Classique")
         self.fill_table()
         self.win.after(100, self.refresh_preview)
 
@@ -562,7 +564,26 @@ class ExportWindow:
         self.time_var.set(starts[index] + 0.3)
         self.schedule_preview(new_frame=True)
 
+    def remember_style(self):
+        """Garde le style en cours (tous les reglages de cette fenetre) pour l'export de « Exporter ma vidéo »."""
+        self.remember_job = None
+        try:
+            ev.save_custom_style(LIVE_STYLE, ev.full_style(self.style))
+            self.styles[LIVE_STYLE] = ev.full_style(self.style)
+            import centre_export
+            prefs = centre_export.load_json(centre_export.PREFS, {})
+            prefs.setdefault("derniers", {})["style"] = LIVE_STYLE
+            centre_export.save_json(centre_export.PREFS, prefs)
+            center = getattr(centre_export.ExportCenter, "_open", None)
+            if center is not None and hasattr(center, "state"):      # centre d'export deja ouvert : il suit aussi
+                center.state["style"] = LIVE_STYLE
+        except Exception:
+            pass
+
     def schedule_preview(self, new_frame=False):
+        if getattr(self, "remember_job", None):
+            self.win.after_cancel(self.remember_job)
+        self.remember_job = self.win.after(600, self.remember_style)
         if getattr(self, "playing", False):
             self.play_renderer = None                 # le prochain sous-titre prend le nouveau style
             return
