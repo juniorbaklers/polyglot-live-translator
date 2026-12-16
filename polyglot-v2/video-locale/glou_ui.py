@@ -1480,31 +1480,59 @@ class Dropdown:
         w = width or widest + S(root, 74)
         w = max(w, anchor.winfo_width())
         rows = min(len(options), max_rows)
-        top = S(root, 30) if title else 0
+        searchable = len(options) > max_rows          # longue liste : champ de recherche en haut
+        top = (S(root, 30) if title else 0) + (S(root, 40) if searchable else 0)
         h = rows * row_h + S(root, 12) + top
         self.canvas = tk.Canvas(self.win, width=w, height=h, bg=key, highlightthickness=0, bd=0)
         self.canvas.pack()
         self._bg = keyed(w, h, S(root, 12), t["surface"], t["border"], 1, key, t["bg"])
         self.canvas.create_image(0, 0, image=self._bg, anchor="nw")
+        title_h = S(root, 30) if title else 0
         if title:
-            self.canvas.create_text(S(root, 14), S(root, 6) + top / 2, text=title, anchor="w", font=font("small"),
+            self.canvas.create_text(S(root, 14), S(root, 6) + title_h / 2, text=title, anchor="w", font=font("small"),
                                     fill=t["muted"])
+        query = tk.StringVar()
+        if searchable:
+            box = tk.Frame(self.canvas, bg=t["surface2"], highlightthickness=1, highlightbackground=t["border"],
+                           highlightcolor=t["accent"])
+            glass = icon("search", S(root, 15), t["muted"])
+            self._glass = glass
+            tk.Label(box, image=glass, bg=t["surface2"]).pack(side="left", padx=(S(root, 8), S(root, 4)))
+            entry = tk.Entry(box, textvariable=query, relief="flat", bd=0, font=f, bg=t["surface2"], fg=t["text"],
+                             insertbackground=t["text"])
+            entry.pack(side="left", fill="x", expand=True, ipady=S(root, 5))
+            self.canvas.create_window(S(root, 10), S(root, 4) + title_h, window=box, anchor="nw", width=w - S(root, 20),
+                                      height=S(root, 32))
+            placeholder = "Rechercher une langue…" if title and "angue" in title else "Rechercher…"
+            hint = tk.Label(box, text=placeholder, font=f, bg=t["surface2"], fg=t["muted"])
+            hint.place(x=S(root, 31), rely=0.5, anchor="w")
+            hint.bind("<Button-1>", lambda e: entry.focus_set())
+            query.trace_add("write", lambda *a: hint.place_forget() if query.get() else
+                            hint.place(x=S(root, 31), rely=0.5, anchor="w"))
         inner = tk.Frame(self.canvas, bg=t["surface"])
         self.canvas.create_window(S(root, 6), S(root, 6) + top, window=inner, anchor="nw", width=w - S(root, 12),
                                   height=rows * row_h)
         list_canvas = tk.Canvas(inner, bg=t["surface"], highlightthickness=0, bd=0, height=rows * row_h)
-        list_canvas.pack(side="left", fill="both", expand=True)
         if len(options) > max_rows:
+            # barre placee AVANT la liste : sinon la liste prend toute la largeur et la barre disparait
             bar = Scrollbar(inner, command=list_canvas.yview, bg="surface")
             bar.pack(side="right", fill="y")
             list_canvas.configure(yscrollcommand=bar.set)
             bind_wheel(list_canvas, list_canvas)
+        list_canvas.pack(side="left", fill="both", expand=True)
+        all_options = list(options)
+
+        def plain(text):
+            import unicodedata
+            return "".join(c for c in unicodedata.normalize("NFD", text.lower()) if unicodedata.category(c) != "Mn")
         self._imgs = []
         hover = {"i": None}
-        lw = w - S(root, 12)
+        lw = w - S(root, 12) - (S(root, 14) if len(all_options) > max_rows else 0)
 
         def draw():
             list_canvas.delete("all")
+            if not options:
+                list_canvas.create_text(lw / 2, row_h, text="Aucun résultat", font=f, fill=t["muted"])
             for i, option in enumerate(options):
                 value, label = option[0], option[1]
                 icon_name = option[2] if len(option) > 2 else None
@@ -1541,6 +1569,27 @@ class Dropdown:
                     self.command(options[i][0])
         list_canvas.bind("<Motion>", motion)
         list_canvas.bind("<Button-1>", click)
+
+        def filtered(*_args):
+            words = plain(query.get()).split()
+            found = [o for o in all_options if all(word in plain(o[1]) for word in words)]
+            # les noms qui commencent par le texte tape d'abord (« an » : Anglais avant Français)
+            options[:] = sorted(found, key=lambda o: not (words and plain(o[1]).startswith(words[0])))
+            hover["i"] = 0 if words and options else None
+            list_canvas.yview_moveto(0)
+            draw()
+
+        def choose_first(_event=None):
+            index = hover["i"] if hover["i"] is not None else 0
+            if options:
+                self.close()
+                if self.command:
+                    self.command(options[index][0])
+        options = list(options)
+        query.trace_add("write", filtered)
+        if searchable:
+            entry.bind("<Return>", choose_first)
+            entry.bind("<Escape>", lambda e: self.close())
         draw()
         if selected is not None:
             values = [o[0] for o in options]
@@ -1555,6 +1604,8 @@ class Dropdown:
         self.win.bind("<Escape>", lambda e: self.close())
         self.win.bind("<FocusOut>", lambda e: self.win.after(80, self._focus_check))
         self.win.focus_force()
+        if searchable:
+            entry.focus_set()                         # on peut taper directement « fra », « ang »…
         try:
             self.win.attributes("-alpha", 0.0)
             animate(self.win, 150, lambda fr: self.win.attributes("-alpha", fr), frames=5)
