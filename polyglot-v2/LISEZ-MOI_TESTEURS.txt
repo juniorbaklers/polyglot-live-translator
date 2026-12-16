@@ -1,0 +1,60 @@
+GUELAGLOU — VERSION DE TEST
+Traduction, sous-titres et doublage de vidéos, sur votre ordinateur.
+Réalisation : BAKELE Jean Jacques
+
+Merci de tester GUELAGLOU. Ce fichier explique l'installation et l'utilisation.
+
+
+1. CE QU'IL FAUT
+- Un ordinateur Windows 10 ou 11 (8 Go de mémoire au moins ; 16 Go conseillés).
+- Environ 10 Go d'espace libre (les modèles de traduction et de voix se téléchargent à l'installation).
+- Une connexion Internet pendant l'installation. Ensuite, GUELAGLOU fonctionne sans Internet.
+- Python 3.11 (gratuit) : https://www.python.org/downloads/release/python-3119/
+  Pendant son installation, cochez « Add python.exe to PATH » et gardez « py launcher ».
+
+
+2. INSTALLATION
+1) Décompressez toute l'archive dans un dossier, par exemple Documents\GUELAGLOU.
+   (Pas directement dans le dossier Téléchargements, et pas dans le fichier .zip lui-même.)
+2) Double-cliquez INSTALLER_POLYGLOT.vbs : il installe le moteur de traduction.
+   Laissez-le travailler jusqu'au message de fin (cela peut prendre 15 à 40 minutes).
+3) Double-cliquez INSTALLER_POLYGLOT_VIDEO.vbs : il crée le raccourci « GUELAGLOU Vidéo » sur le Bureau.
+4) Facultatif : INSTALLER_POLYGLOT_DIRECT.vbs crée « GUELAGLOU Direct » (traduction en direct).
+5) Facultatif, extension Chrome (sous-titres traduits sur YouTube et les sites de vidéos) :
+   ouvrez chrome://extensions, activez « Mode développeur », cliquez « Charger l'extension non empaquetée »
+   et choisissez le dossier « extension » de GUELAGLOU.
+
+
+3. UTILISATION RAPIDE (GUELAGLOU Vidéo)
+- « Importer une vidéo » (ou « Coller un lien » pour une vidéo YouTube, Facebook, TikTok…).
+- Choisissez la langue de la vidéo et la langue de traduction en haut.
+- La traduction se fait pendant la lecture. Les sous-titres s'affichent sous l'image.
+- « Aperçu de la traduction » : choisir le style des sous-titres (police, couleurs, dégradé…),
+  puis « Appliquer le style et fermer ».
+- « Exporter ma vidéo » : créer la vidéo traduite (YouTube, TikTok, Instagram…), les sous-titres
+  .srt, la transcription ou le doublage. « Prévisualiser » montre un extrait avant l'export.
+- F5 : actualiser. Ctrl+F5 : redémarrer GUELAGLOU.
+
+
+4. IA EN LIGNE (FACULTATIF)
+Sans rien faire, GUELAGLOU est 100 % local et gratuit.
+Si l'administrateur vous a donné un CODE D'ACCÈS, la traduction peut être plus fluide :
+« Assistant IA » → collez le code dans « Code d'accès » → « Vérifier » → « Enregistrer ».
+Le code est personnel : ne le partagez pas. Votre usage par jour peut être limité ; quand la limite
+est atteinte, GUELAGLOU continue simplement en traduction locale.
+Avec l'IA en ligne, le texte à traduire (et le son si la reconnaissance en ligne est activée)
+passe par le relais GUELAGLOU. Vos vidéos ne sont jamais envoyées en entier.
+
+
+5. SI QUELQUE CHOSE NE VA PAS
+- Fenêtre bloquée : Ctrl + Maj + Échap → « GUELAGLOU Vidéo » (ou « pythonw ») → « Fin de tâche ».
+- Envoyez à l'administrateur : une capture d'écran, ce que vous faisiez, et le fichier
+  polyglot-video.log (dans le dossier de GUELAGLOU).
+- DIAGNOSTIC_POLYGLOT.vbs crée un rapport technique (sans vos vidéos ni vos textes).
+
+
+6. DÉSINSTALLER
+Supprimez le dossier de GUELAGLOU et les raccourcis « GUELAGLOU Vidéo » / « GUELAGLOU Direct ».
+Dans Chrome, retirez l'extension si vous l'aviez ajoutée.
+
+Licences des composants : voir CREDITS_LICENCES.txt.

@@ -202,7 +202,8 @@ class Dialog:
         self.status = None
         self.window = tk.Tk() if master is None else tk.Toplevel(master)
         self.window.title(f"{theme.APP_NAME} — IA en ligne")
-        self.window.geometry("820x760")
+        screen = self.window.winfo_screenheight()
+        self.window.geometry(f"820x{min(760, screen - 90)}+{max(0, (self.window.winfo_screenwidth() - 820) // 2)}+20")
         self.window.minsize(640, 520)
         icon = ROOT / "video-locale" / ("glou.ico" if (ROOT / "video-locale" / "glou.ico").exists() else "polyglot.ico")
         if icon.exists():
@@ -218,8 +219,24 @@ class Dialog:
             theme.paint(self.window, bg="bg")
         buttons = ttk.Frame(self.window, padding=(14, 8, 14, 14))
         buttons.pack(side="bottom", fill="x")
-        outer = ttk.Frame(self.window, padding=14)
-        outer.pack(fill="both", expand=True)
+        # Contenu defilant (molette) : rien n'est jamais coupe, meme en mode administrateur sur un petit ecran.
+        holder = ttk.Frame(self.window)
+        holder.pack(fill="both", expand=True)
+        canvas = tk.Canvas(holder, highlightthickness=0, bd=0, bg=theme.tokens()["bg"])
+        bar = ttk.Scrollbar(holder, orient="vertical", command=canvas.yview)
+        canvas.configure(yscrollcommand=bar.set)
+        bar.pack(side="right", fill="y")
+        canvas.pack(side="left", fill="both", expand=True)
+        outer = ttk.Frame(canvas, padding=14)
+        inside = canvas.create_window(0, 0, window=outer, anchor="nw")
+        outer.bind("<Configure>", lambda e: canvas.configure(scrollregion=canvas.bbox("all")))
+        canvas.bind("<Configure>", lambda e: canvas.itemconfigure(inside, width=e.width))
+
+        def wheel(event):
+            if canvas.winfo_height() < outer.winfo_reqheight():
+                canvas.yview_scroll(int(-event.delta / 120), "units")
+        self.window.bind("<MouseWheel>", wheel, add="+")
+        self.canvas = canvas
         self.outer = outer
         ttk.Label(outer, text="IA en ligne (facultatif)", style="Title.TLabel").pack(anchor="w")
         intro = ttk.Label(outer, text=INTRO_ACCES, wraplength=650, justify="left", style="Muted.TLabel")
@@ -369,7 +386,10 @@ class Dialog:
         self.admin_password = password
         self.admin_button.configure(state="normal", text="Relais et testeurs…")
         self.admin_frame.pack(fill="x", before=self.restart_check)
-        self.window.geometry("820x980")
+        height = min(980, self.window.winfo_screenheight() - 90)      # jamais plus grand que l'ecran
+        self.window.geometry(f"820x{height}+{self.window.winfo_x()}+20")
+        self.window.update_idletasks()
+        self.canvas.yview_moveto(0.33)                 # montre les cles directes qui viennent d'apparaitre
 
     def save(self):
         old = cloud_ai.load_config()
