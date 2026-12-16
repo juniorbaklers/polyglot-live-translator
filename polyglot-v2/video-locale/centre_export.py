@@ -364,6 +364,9 @@ class ExportCenter:
         tools.pack(side="right")
         self.profile_button = ui.Button(tools, "Profils", "layers", self.profiles_menu,
                                         tooltip="Enregistrer ou réutiliser des réglages")
+        self.top_export_button = ui.Button(tools, "Exporter", "download", self.start, variant="primary",
+                                           tooltip="Lancer l'enregistrement des fichiers choisis")
+        self.top_export_button.pack(side="right", padx=(S(root, 8), 0))
         self.profile_button.pack(side="right")
         ui.Button(tools, "Réglages par défaut", "reset", self.reset_state).pack(side="right", padx=(0, S(root, 8)))
         body = theme.paint(tk.Frame(outer), bg="bg")
@@ -437,9 +440,10 @@ class ExportCenter:
         summary.body.bind("<Configure>", lambda e: self.summary.configure(wraplength=max(200, e.width - 4)))
         self.warning = theme.paint(tk.Label(right, font=font("small"), anchor="w", justify="left", wraplength=S(root, 400)),
                                    bg="bg", fg="warning")
-        self.warning.pack(fill="x")
-        self.export_button = ui.Button(right, "Exporter", "download", self.start, variant="primary", size="lg")
-        self.export_button.pack(fill="x", pady=(S(root, 8), 0))
+        self.export_button = ui.Button(right, "Exporter", "download", self.start, variant="primary", size="lg",
+                                       tooltip="Lancer l'enregistrement des fichiers choisis")
+        self.export_button.pack(side="bottom", fill="x", pady=(S(root, 8), 0), before=summary)   # jamais cache
+        self.warning.pack(side="bottom", fill="x", before=summary)
 
     def scroll_to(self, card):
         self.area.update_idletasks()
@@ -476,11 +480,18 @@ class ExportCenter:
         ui.Toggle(parent, var, command=lambda: (self.set(key, var.get()), command and command()), bg="surface").pack(side="right")
         return var
 
-    def chips(self, parent, key, options):
-        """Petites cases a cocher (plusieurs choix) : options = [(valeur, libelle)]."""
-        frame = theme.paint(tk.Frame(parent), bg="surface")
+    def chips(self, parent, key, options, more=None):
+        """Petites cases a cocher (plusieurs choix) : options = [(valeur, libelle)]. Les cases vont a la ligne
+        quand la place manque (toutes restent visibles). more = autres choix proposes par « Autre langue… »."""
+        frame = theme.paint(tk.Frame(parent, height=S(self.root, 40)), bg="surface")
         frame.pack(fill="x", pady=(S(self.root, 2), S(self.root, 6)))
+        frame.pack_propagate(False)
         buttons = {}
+        shown = list(options)
+        labels = dict(options + (more or []))
+        for value in self.state[key]:                      # langue ajoutee avec « Autre langue… » lors d'un export precedent
+            if value not in dict(shown) and value in labels:
+                shown.append((value, labels[value]))
 
         def toggle(value):
             values = list(self.state[key])
@@ -492,11 +503,49 @@ class ExportCenter:
             for value, button in buttons.items():
                 button.set_text(icon_name="check" if value in self.state[key] else "plus",
                                 variant="primary" if value in self.state[key] else "outline")
-        for value, label in options:
+
+        def add(value, label):
             button = ui.Button(frame, label, "plus", lambda v=value: toggle(v), variant="outline", size="sm", bg="surface")
-            button.pack(side="left", padx=(0, S(self.root, 6)), pady=2)
             buttons[value] = button
+            return button
+
+        def layout(event=None):
+            width = frame.winfo_width()
+            if width < 60:
+                return
+            gap = S(self.root, 6)
+            x = y = line = 0
+            widgets = list(buttons.values()) + ([extra] if extra else [])
+            for widget in widgets:
+                w, h = widget.winfo_reqwidth(), widget.winfo_reqheight()
+                if x and x + w > width:
+                    x, y = 0, y + line + gap
+                    line = 0
+                widget.place(x=x, y=y)
+                x += w + gap
+                line = max(line, h)
+            height = y + line + 4
+            if abs(int(frame.cget("height")) - height) > 1:
+                frame.configure(height=height)
+
+        def choose_more():
+            remaining = [(v, l) for v, l in (more or []) if v not in buttons]
+            if not remaining:
+                return
+
+            def picked(value):
+                add(value, labels[value])
+                toggle(value)
+                frame.after_idle(layout)
+            ui.Dropdown(extra, remaining, None, picked, title="Ajouter une langue d'export")
+
+        for value, label in shown:
+            add(value, label)
+        extra = ui.Button(frame, "Autre langue…", "languages", choose_more, variant="ghost", size="sm",
+                          bg="surface") if more else None
         paint()
+        frame.bind("<Configure>", layout, add="+")
+        frame.after_idle(layout)
         return frame
 
     def build_content(self, b):
@@ -775,7 +824,10 @@ class ExportCenter:
         theme.paint(tk.Label(b, text="GUELAGLOU traduit les phrases au moment de l'export (sous-titres, transcription et vidéo).",
                              font=font("small"), anchor="w"), bg="surface", fg="muted").pack(fill="x")
         common = [c for c in ("en", "fr", "es", "de", "pt", "ar", "zh", "it", "ru") if c != target]
-        self.chips(b, "extra_languages", [(c, pv.LANG_NAMES.get(c, c).capitalize()) for c in common])
+        others = sorted({code for _, code in pv.TARGETS if code and code != target and code not in common},
+                        key=lambda c: pv.LANG_NAMES.get(c, c))
+        self.chips(b, "extra_languages", [(c, pv.LANG_NAMES.get(c, c).capitalize()) for c in common],
+                   more=[(c, pv.LANG_NAMES.get(c, c).capitalize()) for c in others])
 
     def build_audio(self, b):
         theme.paint(tk.Label(b, text="Le doublage et la façon de mélanger les voix se choisissent dans « Contenu » "
@@ -934,6 +986,7 @@ class ExportCenter:
             warnings.append("Piste de sous-titres désactivable : MKV ou WebM conseillés (sinon fichier .srt à côté).")
         self.warning.configure(text="\n".join(warnings[:4]))
         self.export_button.set_text(f"Exporter {len(jobs)} fichier{'s' if len(jobs) > 1 else ''}")
+        self.top_export_button.set_text(f"Exporter ({len(jobs)})")
         hint = []
         for codec in ("h264", "hevc", "av1", "vp9"):
             engines = me.CAPS.engines_for(codec)
