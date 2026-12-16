@@ -370,6 +370,14 @@ class ExportCenter:
         self.top_export_button.pack(side="right", padx=(S(root, 8), 0))
         self.profile_button.pack(side="right")
         ui.Button(tools, "Réglages par défaut", "reset", self.reset_state).pack(side="right", padx=(0, S(root, 8)))
+        # Reduire / developper toutes les sections, et agrandir toute la fenetre (plein ecran de travail)
+        self.fold_all_button = ui.Button(tools, "Tout réduire", "chevron-up", self.toggle_all_sections,
+                                         tooltip="Réduire ou développer toutes les sections")
+        self.fold_all_button.pack(side="right", padx=(0, S(root, 8)))
+        self.window_button = ui.IconButton(tools, "maximize", self.toggle_window_size,
+                                           "Agrandir / réduire la fenêtre d'export", variant="secondary")
+        self.window_button.pack(side="right", padx=(0, S(root, 8)))
+        self.win.bind("<F11>", lambda e: self.toggle_window_size())
         body = theme.paint(tk.Frame(outer), bg="bg")
         body.pack(fill="both", expand=True, pady=(S(root, 12), 0))
         # navigation
@@ -396,13 +404,25 @@ class ExportCenter:
             lab = theme.paint(tk.Label(title, image=img), bg="surface")
             lab.image = img
             lab.pack(side="left")
-            theme.paint(tk.Label(title, text=label, font=font("section")), bg="surface", fg="text").pack(side="left", padx=(S(root, 8), 0))
-            builder(card.body)
+            name_label = theme.paint(tk.Label(title, text=label, font=font("section"), cursor="hand2"), bg="surface", fg="text")
+            name_label.pack(side="left", padx=(S(root, 8), 0))
+            content = theme.paint(tk.Frame(card.body), bg="surface")
+            content.pack(fill="x")
+            builder(content)
+            fold = ui.IconButton(title, "chevron-up", lambda k=key: self.toggle_section(k),
+                                 "Réduire / développer cette section", size="sm", bg="surface")
+            fold.pack(side="right")
+            for widget in (title, name_label, lab):
+                widget.bind("<Button-1>", lambda e, k=key: self.toggle_section(k))
+            card.fold = (title, content, fold)
             self.sections[key] = card
             ui.Button(nav, label, icon_name, lambda c=card: self.scroll_to(c), variant="ghost", size="sm", width=200,
                       bg="bg").pack(fill="x", pady=1)
             nav.winfo_children()[-1].align = "left"
             nav.winfo_children()[-1].draw()
+        for key in load_json(PREFS, {}).get("sections_reduites", []):
+            if key in self.sections:
+                self.toggle_section(key, save=False)
         # droite : apercu + recapitulatif + bouton
         preview_card = ui.Card(right, padding=12, radius=16)
         preview_card.pack(fill="x")
@@ -461,7 +481,57 @@ class ExportCenter:
         self.export_button.pack(side="bottom", fill="x", pady=(S(root, 8), 0), before=summary)   # jamais cache
         self.warning.pack(side="bottom", fill="x", before=summary)
 
+    # ---- sections repliables et taille de la fenetre
+    def toggle_section(self, key, open_=None, save=True):
+        card = self.sections[key]
+        title, content, fold = card.fold
+        is_open = bool(content.winfo_manager())
+        want = (not is_open) if open_ is None else open_
+        if want and not is_open:
+            content.pack(fill="x", after=title)
+            title.pack_configure(pady=(0, S(self.root, 10)))
+        elif not want and is_open:
+            content.pack_forget()
+            title.pack_configure(pady=0)
+        fold.set_text(icon_name="chevron-up" if want else "chevron-down")
+        self.area.update_idletasks()
+        try:
+            self.area.bar.draw()
+        except Exception:
+            pass
+        self._update_fold_all()
+        if save:
+            prefs = load_json(PREFS, {})
+            prefs["sections_reduites"] = [k for k, c in self.sections.items() if not c.fold[1].winfo_manager()]
+            save_json(PREFS, prefs)
+
+    def _update_fold_all(self):
+        if not hasattr(self, "fold_all_button"):
+            return
+        any_open = any(c.fold[1].winfo_manager() for c in self.sections.values())
+        self.fold_all_button.set_text("Tout réduire" if any_open else "Tout développer",
+                                      icon_name="chevron-up" if any_open else "chevron-down")
+
+    def toggle_all_sections(self):
+        any_open = any(c.fold[1].winfo_manager() for c in self.sections.values())
+        keys = list(self.sections)
+        for key in keys[:-1]:
+            self.toggle_section(key, open_=not any_open, save=False)
+        self.toggle_section(keys[-1], open_=not any_open, save=True)
+        self.area.canvas.yview_moveto(0)
+
+    def toggle_window_size(self):
+        try:
+            zoomed = self.win.state() == "zoomed"
+            self.win.state("normal" if zoomed else "zoomed")
+            self.window_button.set_text(icon_name="maximize" if zoomed else "minimize")
+        except tk.TclError:
+            pass
+
     def scroll_to(self, card):
+        for key, value in self.sections.items():
+            if value is card and not card.fold[1].winfo_manager():
+                self.toggle_section(key, open_=True)
         self.area.update_idletasks()
         total = max(1, self.area.inner.winfo_height())
         self.area.canvas.yview_moveto(card.winfo_y() / total)
