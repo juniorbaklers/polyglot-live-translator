@@ -2638,7 +2638,7 @@ class App:
         self.language, self.complete, self.current_item = None, False, None
         self.auto_paused = False
         self.rebuild_transcript()
-        self.subtitle.configure(text="")
+        self.clear_subtitle()
         self.original.configure(text="")
         self.timeline.set_duration(duration)
         self.timeline.set_position(0)
@@ -2935,7 +2935,7 @@ class App:
     def font_step(self, delta):
         self.sub_size = 20 if delta == 0 else max(8, min(44, self.sub_size + delta))
         self.status.set(f"Taille des sous-titres : {self.sub_size}")
-        self.show_subtitle_text(self.subtitle.cget("text") if not self.subtitle.cget("text").startswith("…") else "")
+        self.show_subtitle_text(getattr(self, "_sub_text", ""))
         self.save_video_prefs()
 
     # Plein ecran (touche F11 ou bouton).
@@ -3057,7 +3057,7 @@ class App:
         self.current_item = item
         mode = int(self.display.get())
         if item is None or mode == 3:
-            self.subtitle.configure(text="")
+            self.clear_subtitle()
             self.original.configure(text="")
             if mode != 3:
                 self.show_waiting(position)
@@ -3068,9 +3068,60 @@ class App:
         self.show_subtitle_text(main)
         self.original.configure(text=data["original"] if mode == 1 and data["original"] != data["translation"] else "")
 
+    def clear_subtitle(self):
+        self._sub_text = ""
+        self.subtitle.configure(text="", image="", height=2)
+
+    LIVE_STYLE = "Réglages de l'aperçu"
+
+    def live_style(self):
+        """Style regle dans « Aperçu de la traduction » (garde dans styles_perso.json), relu seulement s'il change."""
+        try:
+            import export_video as ev
+            mtime = ev.CUSTOM_STYLES.stat().st_mtime
+        except Exception:
+            return None
+        if getattr(self, "_live_style", (None, None))[0] != mtime:
+            self._live_style = (mtime, ev.load_styles().get(self.LIVE_STYLE))
+        return self._live_style[1]
+
+    def styled_subtitle(self, text):
+        """Sous-titre dessine avec le style de l'apercu (police, couleurs, degrade, contour, fond, majuscules),
+        a la taille choisie avec - / + . Renvoie False si aucun style d'apercu n'existe."""
+        style = self.live_style()
+        if not style or not text:
+            return False
+        import export_video as ev
+        from PIL import Image, ImageTk
+        px = max(10, round(self.sub_size * self.root.winfo_fpixels("1p")))
+        width = max(300, int(self.subtitle.cget("wraplength") or 900))
+        height = int(width * 9 / 16)
+        look = dict(style, layout="phrase", position="bas", max_lines=6, size=px * 100 / height,
+                    max_chars=max(14, int(width / (px * 0.56))))
+        target = TARGETS[self.target.current()][1]
+        cues = ev.build_cues([{"start": 0, "end": 10, "translation": text, "original": text}], look, width, height,
+                             target, self.language)
+        if not cues:
+            return False
+        cue = {"start": 0, "end": 10, "lines": [l for c in cues for l in c["lines"]], "original_lines": [], "words": []}
+        patch, _x, _y = ev.SubtitleRenderer(look, width, height, target, self.language).overlay(cue)
+        layer = Image.fromarray(patch, "RGBA")
+        back = Image.new("RGBA", layer.size, self.subtitle.cget("bg"))
+        back.alpha_composite(layer)
+        self._sub_photo = ImageTk.PhotoImage(back.convert("RGB"))
+        self.subtitle.configure(image=self._sub_photo, text="", height=0)
+        return True
+
     def show_subtitle_text(self, text):
         """Affiche le sous-titre en entier : si la phrase est trop longue pour 2 lignes a la taille choisie,
         la police est reduite un peu pour cette phrase (jamais de ligne coupee sous l'image)."""
+        self._sub_text = text
+        try:
+            if self.styled_subtitle(text):
+                return
+        except Exception:
+            log("Sous-titre avec le style de l'aperçu : " + traceback.format_exc())
+        self.subtitle.configure(image="")
         family = ui._families.get("display-bold", "Segoe UI")
         size, lines = self.sub_size, 2
         try:
@@ -3116,7 +3167,9 @@ class App:
     # Message 'traduction en cours' quand la video attend la traduction.
     def show_waiting(self, position):
         if self.auto_paused or (self.audio.playing and not self.is_covered(position) and self.transcriber and self.transcriber.is_alive()):
-            self.subtitle.configure(text="… traduction en préparation …", fg=SUB_ORIGINAL, font=ui.font("card"))
+            self.subtitle.configure(text="… traduction en préparation …", fg=SUB_ORIGINAL, font=ui.font("card"), image="",
+                                    height=2)
+            self._sub_text = ""
         elif self.subtitle.cget("text").startswith("…"):
             self.subtitle.configure(text="", fg=SUB_COLOR, font=(ui._families.get("display-bold", "Segoe UI"), self.sub_size, "bold"))
 
