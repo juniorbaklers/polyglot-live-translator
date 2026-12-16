@@ -21,6 +21,7 @@ class Installateur : Form
     Label step;
     ProgressBar bar;
     string root;
+    bool finished;
 
     [STAThread]
     static void Main()
@@ -95,6 +96,7 @@ class Installateur : Form
 
     void Start()
     {
+        if (finished) { Close(); return; }
         root = Path.GetFullPath(folder.Text.Trim());
         install.Enabled = browse.Enabled = folder.Enabled = direct.Enabled = false;
         bool withDirect = direct.Checked;
@@ -180,7 +182,7 @@ class Installateur : Form
             open.Visible = true;
             install.Text = "Fermer";
             install.Enabled = true;
-            install.Click += delegate { Close(); };
+            finished = true;
             MessageBox.Show(this, "GUELAGLOU est installé.\n\n« GUELAGLOU Vidéo » est sur le Bureau et dans le menu Démarrer." +
                             "\n\nLisez LISEZ-MOI_TESTEURS.txt dans le dossier d'installation (code d'accès, extension Chrome).",
                             "GUELAGLOU", MessageBoxButtons.OK, MessageBoxIcon.Information);

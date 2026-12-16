@@ -69,7 +69,7 @@ def main():
     result = subprocess.run([str(csc), "/nologo", "/target:winexe", "/optimize+", "/codepage:65001",
                              f"/win32icon:{icon}", f"/out:{exe}", f"/resource:{package},guelaglou.zip",
                              "/reference:System.Windows.Forms.dll", "/reference:System.Drawing.dll",
-                             "/reference:System.IO.Compression.dll",
+                             "/reference:System.IO.Compression.dll", "/reference:System.IO.Compression.FileSystem.dll",
                              str(ROOT / "installation" / "installateur.cs")],
                             capture_output=True, text=True)
     print((result.stdout + result.stderr).strip())
