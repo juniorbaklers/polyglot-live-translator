@@ -159,8 +159,15 @@ class ExportWindow:
             ui.Toggle(files, var, bg="surface").pack(side="left")
             theme.paint(tk.Label(files, text=label, font=font("body")), bg="surface", fg="text").pack(
                 side="left", padx=(S(root, 6), S(root, 18)))
-        self.save_button = ui.Button(files, "Enregistrer", "download", self.start_export, variant="primary", bg="surface")
+        self.save_button = ui.Button(files, "Exporter la vidéo", "download", self.start_export, bg="surface",
+                                     tooltip="Fabrique la vidéo sous-titrée (et les fichiers cochés). Peut être long.")
         self.save_button.pack(side="right")
+        # Le plus courant : seulement changer le style et revenir a la fenetre principale, sans rien fabriquer.
+        self.apply_button = ui.Button(files, "Appliquer le style et fermer", "check", self.apply_and_close,
+                                      variant="primary", bg="surface",
+                                      tooltip="Le style s'applique tout de suite aux sous-titres de la fenêtre principale "
+                                              "et à « Exporter ma vidéo ». Rien n'est enregistré sur le disque.")
+        self.apply_button.pack(side="right", padx=(0, S(root, 8)))
         self.cancel_button = ui.Button(files, "Annuler", "x", self.cancel_export, bg="surface")
         self.cancel_button.pack(side="right", padx=(0, S(root, 8)))
         self.cancel_button.set_enabled(False)
@@ -564,8 +571,16 @@ class ExportWindow:
         self.time_var.set(starts[index] + 0.3)
         self.schedule_preview(new_frame=True)
 
+    def apply_and_close(self):
+        if getattr(self, "remember_job", None):
+            self.win.after_cancel(self.remember_job)
+        self.read_settings()
+        self.remember_style()
+        self.close()
+
     def remember_style(self):
-        """Garde le style en cours (tous les reglages de cette fenetre) pour l'export de « Exporter ma vidéo »."""
+        """Garde le style en cours (tous les reglages de cette fenetre) pour l'export de « Exporter ma vidéo »,
+        et l'applique tout de suite aux sous-titres de la fenetre principale."""
         self.remember_job = None
         try:
             ev.save_custom_style(LIVE_STYLE, ev.full_style(self.style))
@@ -577,6 +592,11 @@ class ExportWindow:
             center = getattr(centre_export.ExportCenter, "_open", None)
             if center is not None and hasattr(center, "state"):      # centre d'export deja ouvert : il suit aussi
                 center.state["style"] = LIVE_STYLE
+        except Exception:
+            pass
+        try:                                   # fenetre principale : la phrase affichee prend le style tout de suite
+            if self.app is not None and hasattr(self.app, "show_subtitle_text") and getattr(self.app, "_sub_text", ""):
+                self.app.show_subtitle_text(self.app._sub_text)
         except Exception:
             pass
 
@@ -776,10 +796,15 @@ class ExportWindow:
 
     def close(self):
         if self.worker and self.worker.is_alive():
-            choice = ui.message(self.win, "warning", "Enregistrement en cours", "L'annuler et fermer la fenêtre ?",
-                                buttons=[("Continuer", "secondary"), ("Annuler et fermer", "danger")])
-            if choice != "Annuler et fermer":
+            choice = ui.message(self.win, "warning", "Une vidéo est en cours de fabrication",
+                                "Vous avez cliqué « Exporter la vidéo ». Pour seulement changer le style, arrêtez "
+                                "la fabrication : le style reste appliqué.",
+                                buttons=[("Continuer la fabrication", "secondary"), ("Arrêter et fermer", "danger")])
+            if choice != "Arrêter et fermer":
                 return
             self.cancel.set()
         self.stop_play()
+        if getattr(self, "remember_job", None):          # dernier reglage pas encore garde : on le garde maintenant
+            self.win.after_cancel(self.remember_job)
+            self.remember_style()
         self.win.destroy()
