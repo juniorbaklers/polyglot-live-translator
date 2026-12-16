@@ -874,6 +874,16 @@ def _build_dub(job, items, target, progress, cancel):
     import doublage
     progress("dub", 0.0, {})
     mode = {"dub_bg": "fond", "dub_replace": "remplacer", "dub_mix": "ensemble", "dub_only": "remplacer"}[job["audio"]]
+    a, b = job.get("range") or (None, None)
+    if a is not None or b is not None:
+        # extrait seulement (ou previsualisation) : on ne fait parler que les phrases de ce passage,
+        # plus la suivante (elle fixe le temps disponible pour la derniere). Avant : toute la video etait doublee.
+        a = a or 0.0
+        b = b if b is not None else float("inf")
+        ordered = sorted(items or [], key=lambda i: float(i["start"]))
+        keep = [i for i in ordered if float(i.get("end", i["start"])) > a and float(i["start"]) < b]
+        after = [i for i in ordered if float(i["start"]) >= b][:1]
+        items = keep + after
     track = doublage.build_track(items, target, mode, progress=lambda f, t: progress("dub", f, {"texte": t}), cancel=cancel)
     progress("dub", 1.0, {})
     return track
