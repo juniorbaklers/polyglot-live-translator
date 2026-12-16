@@ -29,8 +29,13 @@ from pathlib import Path
 from types import SimpleNamespace
 
 CONFIG = Path(__file__).resolve().parent / "ia_en_ligne.json"
+# Relais GUELAGLOU (Supabase) : les testeurs y envoient leur code d'acces ; la cle de l'administrateur reste sur le
+# serveur et n'est jamais copiee sur leur PC. Voir relais-supabase/relais/index.ts.
+RELAIS_URL = "https://veyeharjbsfxdeeohfzb.supabase.co/functions/v1/relais"
 
 PROVIDERS = {
+    "guelaglou": {"label": "Accès GUELAGLOU (code donné par l'administrateur)", "url": RELAIS_URL, "kind": "openai",
+                  "model": "", "keys": ""},
     "anthropic": {"label": "Claude (Anthropic)", "url": "https://api.anthropic.com/v1", "kind": "anthropic",
                   "model": "claude-haiku-5-5", "keys": "https://platform.claude.com/settings/keys"},
     "openai": {"label": "OpenAI (ChatGPT)", "url": "https://api.openai.com/v1", "kind": "openai",
@@ -48,6 +53,8 @@ PROVIDERS = {
     "custom": {"label": "Autre service compatible OpenAI", "url": "", "kind": "openai", "model": "", "keys": ""},
 }
 SPEECH_PROVIDERS = {
+    "guelaglou": {"label": "Accès GUELAGLOU (code donné par l'administrateur)", "url": RELAIS_URL, "model": "",
+                  "keys": ""},
     "groq": {"label": "Groq — très rapide, peu cher (recommandé)", "url": "https://api.groq.com/openai/v1",
              "model": "whisper-large-v3-turbo", "keys": "https://console.groq.com/keys"},
     "openai": {"label": "OpenAI", "url": "https://api.openai.com/v1", "model": "whisper-1",
@@ -112,10 +119,8 @@ def unseal(value):
 
 def default_config():
     return {"version": 1,
-            "translation": {"enabled": False, "provider": "anthropic", "url": PROVIDERS["anthropic"]["url"],
-                            "model": PROVIDERS["anthropic"]["model"], "key": ""},
-            "speech": {"enabled": False, "provider": "groq", "url": SPEECH_PROVIDERS["groq"]["url"],
-                       "model": SPEECH_PROVIDERS["groq"]["model"], "key": ""}}
+            "translation": {"enabled": False, "provider": "guelaglou", "url": RELAIS_URL, "model": "auto", "key": ""},
+            "speech": {"enabled": False, "provider": "guelaglou", "url": RELAIS_URL, "model": "auto", "key": ""}}
 
 
 _cache = {"mtime": None, "config": None}
@@ -145,8 +150,51 @@ def save_config(config):
     stored = json.loads(json.dumps(config))
     for part in ("translation", "speech"):
         stored[part]["key"] = seal(config[part].get("key", ""))
+    try:                                   # mot de passe administrateur memorise (chiffre), conserve tel quel
+        previous = json.loads(CONFIG.read_text(encoding="utf-8")).get("admin")
+        if previous and "admin" not in stored:
+            stored["admin"] = previous
+    except Exception:
+        pass
     CONFIG.write_text(json.dumps(stored, indent=2, ensure_ascii=False), encoding="utf-8")
     _cache.update(mtime=None, config=None)
+
+
+def remembered_admin_password():
+    try:
+        return unseal(json.loads(CONFIG.read_text(encoding="utf-8")).get("admin", "")) or ""
+    except Exception:
+        return ""
+
+
+def remember_admin_password(password):
+    """Garde (ou oublie si vide) le mot de passe administrateur sur ce PC, chiffre pour le compte Windows."""
+    try:
+        stored = json.loads(CONFIG.read_text(encoding="utf-8"))
+    except Exception:
+        stored = json.loads(json.dumps(default_config()))
+    if password:
+        stored["admin"] = seal(password)
+    else:
+        stored.pop("admin", None)
+    CONFIG.write_text(json.dumps(stored, indent=2, ensure_ascii=False), encoding="utf-8")
+    _cache.update(mtime=None, config=None)
+
+
+def uses_relay(part):
+    return part.get("provider") == "guelaglou"
+
+
+def relay_status(code, timeout=15):
+    """Etat d'un code d'acces (nom, expiration, limites, usage du jour, services actives par l'administrateur)."""
+    return _request(RELAIS_URL + "/statut", headers={"Authorization": "Bearer " + code.strip()}, timeout=timeout)
+
+
+def relay_admin(password, action, timeout=30, **data):
+    """Appel d'administration du relais (mot de passe administrateur verifie par le serveur)."""
+    body = json.dumps({"action": action, **data}).encode("utf-8")
+    return _request(RELAIS_URL + "/admin", body, {"Content-Type": "application/json", "x-admin-password": password},
+                    timeout)
 
 
 def translation_enabled(config=None):
@@ -174,10 +222,14 @@ def allowed_hosts(config=None):
 def describe(config=None):
     config = config or load_config()
     parts = []
-    if translation_enabled(config):
+    if translation_enabled(config) and uses_relay(config["translation"]):
+        parts.append("traduction par l'accès GUELAGLOU")
+    elif translation_enabled(config):
         provider = PROVIDERS.get(config["translation"]["provider"], PROVIDERS["custom"])["label"]
         parts.append(f"traduction {provider} ({config['translation']['model']})")
-    if speech_enabled(config):
+    if speech_enabled(config) and uses_relay(config["speech"]):
+        parts.append("voix par l'accès GUELAGLOU")
+    elif speech_enabled(config):
         provider = SPEECH_PROVIDERS.get(config["speech"]["provider"], SPEECH_PROVIDERS["custom"])["label"].split(" —")[0]
         parts.append(f"voix {provider} ({config['speech']['model']})")
     return " + ".join(parts)
@@ -216,6 +268,12 @@ def _request(url, body=None, headers=None, timeout=20):
             detail = error.read(3000).decode("utf-8", "replace")
         except Exception:
             detail = ""
+        try:                                  # message clair du relais GUELAGLOU : affiche tel quel
+            relay = json.loads(detail).get("error", {})
+            if relay.get("type") == "guelaglou" and relay.get("message"):
+                raise CloudError(relay["message"]) from None
+        except (ValueError, AttributeError):
+            pass
         raise CloudError(_friendly(error.code, detail)) from None
     except urllib.error.URLError as error:
         raise CloudError(f"Connexion Internet au service impossible ({error.reason}).") from None

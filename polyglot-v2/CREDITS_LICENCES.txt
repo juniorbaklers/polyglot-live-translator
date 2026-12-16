@@ -93,3 +93,8 @@ EXPORTATION (moteur_export.py, rendu_format.py) - aucun composant ajoute, tout v
 
 EXTENSION CHROME
 - Code Polyglot ................................... voir LICENSE du depot
+
+Relais GUELAGLOU (codes d'accès des testeurs) — ajouté le 16/12/2026
+- Supabase (service en ligne, plan gratuit) : base de données et fonction « relais » du projet « guelaglou ».
+  Code de la fonction : relais-supabase/relais/index.ts (dans ce dossier).
+- supabase-js (MIT) et Deno (MIT), utilisés sur le serveur uniquement : rien n'est installé sur les PC.

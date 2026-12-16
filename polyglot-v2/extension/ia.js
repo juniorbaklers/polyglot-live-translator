@@ -81,9 +81,14 @@ function applyProvider(name, keepModel) {
   if (preset.keys) link.href = preset.keys;
   const part = stored[name] || {};
   const key = box.querySelector(".key");
+  const relay = provider === "guelaglou";
+  key.closest(".row").previousElementSibling.textContent = relay ? "Code d'accès (donné par l'administrateur)" : "Clé API";
+  box.querySelector(".model").readOnly = relay;
+  if (relay) box.querySelector(".model").value = part.provider === "guelaglou" ? part.model : "auto";
   key.placeholder = part.hasKey && part.provider === provider
-    ? `Clé enregistrée ${part.keyHint} — laissez vide pour la garder`
-    : "Collez ici votre clé API";
+    ? (relay ? `Code enregistré ${part.keyHint} — laissez vide pour le garder`
+             : `Clé enregistrée ${part.keyHint} — laissez vide pour la garder`)
+    : (relay ? "Collez ici votre code d'accès GUELAGLOU" : "Collez ici votre clé API (réservé à l'administrateur)");
 }
 
 // Remplit la page avec les reglages enregistres (la cle n'est jamais renvoyee, seulement un indice).
@@ -158,7 +163,9 @@ for (const name of ["translation", "speech"]) {
 
 document.getElementById("save").addEventListener("click", (event) => busy(event.target, async () => {
   try {
-    const data = await request("cloud.save", { config: { translation: values("translation"), speech: values("speech") } });
+    const data = await request("cloud.save", { config: { translation: values("translation"), speech: values("speech") },
+                                               adminPassword: document.getElementById("adminPassword").value });
+    document.getElementById("adminPassword").value = "";
     fill(data);
     setState(data.message + (data.active ? " Actif : " + data.active : " Mode 100 % local."), "ok");
   } catch (error) { setState(error.message, "error"); }

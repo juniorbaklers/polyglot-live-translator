@@ -43,6 +43,8 @@ def _part(section, incoming):
     url = str(incoming.get("url") or table[provider]["url"]).strip().rstrip("/")
     if provider != "custom":
         url = table[provider]["url"]
+    if provider == "guelaglou" and not str(incoming.get("model") or "").strip():
+        incoming = dict(incoming, model="auto")       # le modele est choisi par l'administrateur sur le relais
     parsed = urlparse(url)
     local = parsed.hostname in ("localhost", "127.0.0.1")
     if not parsed.hostname or (parsed.scheme != "https" and not local):
@@ -53,6 +55,28 @@ def _part(section, incoming):
         key = stored.get("key", "")
     return {"enabled": bool(incoming.get("enabled")), "provider": provider, "url": url,
             "model": str(incoming.get("model") or "").strip()[:200], "key": key[:500]}
+
+
+def _direct_change(part, stored, incoming):
+    """Vrai si l'on regle ou active une cle directe (reserve a l'administrateur). Desactiver reste libre."""
+    if part["provider"] == "guelaglou" or not part["enabled"]:
+        return False
+    return (part["provider"] != stored.get("provider") or part["url"] != stored.get("url")
+            or part["model"] != stored.get("model") or bool(str(incoming.get("key") or "").strip())
+            or not stored.get("enabled"))
+
+
+def _check_admin(password):
+    """Mot de passe administrateur : celui donne dans la page, ou celui memorise sur ce PC (verifie par le relais)."""
+    password = password or cloud_ai.remembered_admin_password()
+    if not password:
+        raise ValueError("Les clés directes sont réservées à l'administrateur de GUELAGLOU. Utilisez le code d'accès "
+                         "qu'il vous a donné (service « Accès GUELAGLOU »), ou entrez le mot de passe administrateur.")
+    _allow(cloud_ai.RELAIS_URL)
+    try:
+        cloud_ai.relay_admin(password, "etat", timeout=20)
+    except cloud_ai.CloudError as error:
+        raise ValueError(f"Clés directes réservées à l'administrateur : {error}") from None
 
 
 def _allow(url):
@@ -80,8 +104,12 @@ async def handle(message, engine=None):
         if kind == "cloud.save":
             incoming = message.get("config") or {}
             config = json.loads(json.dumps(cloud_ai.load_config()))
+            checked = False
             for section in SECTIONS:
                 part = _part(section, incoming.get(section) or {})
+                if not checked and _direct_change(part, config[section], incoming.get(section) or {}):
+                    await asyncio.to_thread(_check_admin, str(message.get("adminPassword") or ""))
+                    checked = True
                 if part["enabled"] and not (part["key"] and part["model"]):
                     name = "la traduction" if section == "translation" else "la reconnaissance vocale"
                     raise ValueError(f"Pour activer {name} en ligne, il faut une clé API et un modèle.")

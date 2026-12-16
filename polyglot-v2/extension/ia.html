@@ -16,7 +16,7 @@ button{padding:10px 14px;border:0;border-radius:10px;background:linear-gradient(
 </style>
 <link rel="stylesheet" href="glou-theme.css"><script src="glou-theme.js"></script></head><body><main>
 <div class="identity"><span class="logo">G</span><div><h1>IA en ligne</h1><div class="sub">GUELAGLOU · facultatif</div></div></div>
-<p class="intro">Avec une clé API, la traduction devient fluide et naturelle, et la reconnaissance vocale en ligne rend le direct rapide et précis, même sur un PC modeste. Le texte à traduire (et le son, si la reconnaissance en ligne est activée) est envoyé au service choisi, qui facture selon l'usage. Sans clé, Polyglot reste 100 % local et gratuit. En cas de panne du service, Polyglot revient tout seul au moteur local.</p>
+<p class="intro">Avec le code d'accès donné par l'administrateur (service « Accès GUELAGLOU »), ou une clé API, la traduction devient fluide et naturelle, et la reconnaissance vocale en ligne rend le direct rapide et précis, même sur un PC modeste. Le texte à traduire (et le son, si la reconnaissance en ligne est activée) est envoyé au service choisi, qui facture selon l'usage. Sans clé, Polyglot reste 100 % local et gratuit. En cas de panne du service, Polyglot revient tout seul au moteur local.</p>
 <div class="state" id="state">Connexion au moteur GUELAGLOU…</div>
 
 <section data-section="translation">
@@ -39,6 +39,11 @@ button{padding:10px 14px;border:0;border-radius:10px;background:linear-gradient(
   <div class="result"></div>
 </section>
 
+<section>
+  <h2>Administrateur</h2>
+  <label>Mot de passe administrateur (seulement pour régler des clés directes)</label>
+  <input id="adminPassword" type="password" autocomplete="off" spellcheck="false" placeholder="Les testeurs utilisent leur code d'accès : laissez vide">
+</section>
 <button class="save" id="save" type="button">Enregistrer</button>
 <p class="hint">Les clés sont envoyées seulement au moteur GUELAGLOU de votre PC (127.0.0.1), qui les garde chiffrées pour votre compte Windows. Elles ne sont pas stockées dans Chrome. Les réglages s'appliquent au prochain « Démarrer la traduction ».</p>
 </main><script src="ia.js"></script></body></html>
