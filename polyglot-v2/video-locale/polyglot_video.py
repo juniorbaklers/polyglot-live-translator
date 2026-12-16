@@ -74,6 +74,7 @@ import glou_theme as theme                         # palettes et mode sombre / c
 import glou_ui as ui                               # composants modernes (boutons, cartes, menus, messages...)
 import glou_video_ui as vui                        # frise, transcription en cartes, ecran video
 APP_TITLE = f"{theme.APP_NAME} Vidéo"
+REFRESH_STATE = ROOT / "glou_reprise.json"            # position a reprendre apres « Actualiser »
 VIDEO_PREFS = ROOT / "glou_video_prefs.json"       # langues, volume, disposition... (cree au premier reglage)
 DEFAULT_SPLIT = 0.6                                # lecteur 60 % / transcription 40 %
 SPEEDS = [(0.5, "0,5×"), (0.75, "0,75×"), (1.0, "1×"), (1.25, "1,25×"), (1.5, "1,5×"), (2.0, "2×")]
@@ -1339,6 +1340,7 @@ class App:
         root.bind("<Up>", lambda e: self.step_sentence(-1))
         root.bind("<Down>", lambda e: self.step_sentence(1))
         root.bind("<F11>", lambda e: self.toggle_fullscreen())
+        root.bind("<F5>", lambda e: self.refresh_app())
         root.bind("<Escape>", lambda e: self.toggle_fullscreen(False))
         root.bind("<Control-f>", lambda e: self.focus_search())
         root.protocol("WM_DELETE_WINDOW", self.close)
@@ -1347,6 +1349,7 @@ class App:
         root.after(400, self.show_ai_state)
         if initial:
             root.after(300, lambda: self.open(Path(initial)))
+            root.after(400, lambda: self.resume_after_refresh(initial))
 
     # ---- construction
     def build_toolbar(self):
@@ -1381,6 +1384,9 @@ class App:
                                         tooltip="Voir la vidéo avec les sous-titres incrustés, choisir le style et corriger")
         self.preview_button.pack(side="right", padx=(0, S(8)))
         self.more_button = ui.IconButton(right, "more", self.more_menu, "Plus d'options", bg="toolbar", variant="secondary")
+        self.refresh_button = ui.IconButton(right, "refresh", self.refresh_app,
+                                            "Actualiser GUELAGLOU (F5) : relance le logiciel et rouvre la vidéo au même endroit",
+                                            bg="toolbar", variant="secondary")
         self.theme_button = ui.IconButton(right, "palette", lambda: theme.ThemeDialog(self.root), "Apparence et thèmes",
                                           bg="toolbar", variant="secondary")
         self.theme_button.pack(side="right", padx=(0, S(8)))
@@ -1459,8 +1465,8 @@ class App:
         S = lambda px: ui.S(self.root, px)
         for widget in (self.brand, self.import_button, self.link_button, self.langs, self.quality_box):
             widget.pack_forget()
-        for widget in (self.export_button, self.preview_button, self.more_button, self.theme_button, self.ai_button,
-                       self.wait_box):
+        for widget in (self.export_button, self.preview_button, self.more_button, self.refresh_button, self.theme_button,
+                       self.ai_button, self.wait_box):
             widget.pack_forget()
         self.brand_words.pack_forget()
         self.brand.pack(side="left")
@@ -1485,6 +1491,7 @@ class App:
         self.preview_button.pack(side="right", padx=(0, S(8)))
         if level >= 1:
             self.more_button.pack(side="right", padx=(0, S(8)))
+        self.refresh_button.pack(side="right", padx=(0, S(8)))
         if level < 3:
             self.theme_button.pack(side="right", padx=(0, S(8)))
             self.ai_button.pack(side="right", padx=(0, S(8)))
@@ -3241,6 +3248,60 @@ class App:
         if not self.video:
             text = ""
         self.progress_label.configure(text=text)
+
+    # Bouton « Actualiser » (F5) : sauvegarde, ferme et relance GUELAGLOU Video, puis rouvre la video au meme endroit.
+    def refresh_app(self):
+        if getattr(self, "_refreshing", False):
+            return
+        self._refreshing = True
+        state = None
+        if self.video and self.audio:
+            state = {"path": str(self.video), "position": round(self.audio.position(), 2),
+                     "playing": bool(self.audio.playing), "time": time.time()}
+        try:
+            if self.dirty:
+                self.save_cache()
+        except Exception:
+            log("Actualiser : " + traceback.format_exc())
+        try:
+            if state:
+                REFRESH_STATE.write_text(json.dumps(state), encoding="utf-8")
+            elif REFRESH_STATE.exists():
+                REFRESH_STATE.unlink()
+        except Exception:
+            pass
+        self.status.set("Actualisation de GUELAGLOU…")
+        self.root.update_idletasks()
+        python = Path(sys.executable)
+        if python.name.lower() == "python.exe" and (python.parent / "pythonw.exe").exists():
+            python = python.parent / "pythonw.exe"           # pas de fenetre noire
+        command = [str(python), str(Path(__file__).resolve())] + ([state["path"]] if state else [])
+        self.close()
+        try:
+            flags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+            subprocess.Popen(command, cwd=str(Path(__file__).resolve().parent), creationflags=flags, close_fds=True)
+        except Exception:
+            log("Relance impossible : " + traceback.format_exc())
+
+    # Au demarrage apres « Actualiser » : revient a la position de lecture (et relance la lecture si elle tournait).
+    def resume_after_refresh(self, initial):
+        try:
+            state = json.loads(REFRESH_STATE.read_text(encoding="utf-8"))
+            REFRESH_STATE.unlink()
+        except Exception:
+            return
+        if state.get("path") != str(Path(initial)) or time.time() - state.get("time", 0) > 120:
+            return
+
+        def apply(tries=0):
+            if self.video and self.audio and self.duration > 0:
+                self.seek(float(state.get("position", 0)))
+                if state.get("playing") and not self.audio.playing:
+                    self.root.after(600, self.toggle)
+                ui.toast(self.root, "GUELAGLOU a été actualisé.", "success")
+            elif tries < 60:
+                self.root.after(250, lambda: apply(tries + 1))
+        apply()
 
     # Ferme proprement (arrete les fils, sauvegarde, supprime les fichiers temporaires).
     def close(self):
