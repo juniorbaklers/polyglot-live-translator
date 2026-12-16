@@ -1,11 +1,11 @@
-# GUIDE -- fenetre « Apparence » de GLOU (remplace l'ancienne ; l'ancienne reste dans glou_theme.py en secours).
+# GUIDE -- fenetre « Apparence » de GUELAGLOU (remplace l'ancienne ; l'ancienne reste dans glou_theme.py en secours).
 #  - AppearanceDialog : mode Clair / Sombre / Automatique (selecteur segmente), grille adaptative de cartes
 #    de palettes (apercu miniature de l'interface, pastilles, coche, survol anime), import / export JSON,
 #    restauration par defaut, palettes personnelles (modifier, dupliquer, exporter, supprimer).
 #  - ThemeEditor : « Créer mon thème » -> 12 couleurs modifiables (EDITABLE de glou_theme), pour le mode
 #    sombre et pour le mode clair, apercu en temps reel et verification de lisibilite.
 #  - ColorPicker : selecteur de couleurs (carre teinte/saturation, HEX, RVB, TSL, pipette, historique, favoris).
-"""Fenetres Apparence, Créer mon thème et sélecteur de couleurs de GLOU."""
+"""Fenetres Apparence, Créer mon thème et sélecteur de couleurs de GUELAGLOU."""
 import colorsys
 import tkinter as tk
 import tkinter.font as tkfont
@@ -19,7 +19,7 @@ from glou_ui import S, font, measure_font as ui_measure
 # ------------------------------------------------------------------ apercu miniature d'une interface
 
 def preview_pil(t, w, h, radius=10):
-    """Miniature de l'interface GLOU Video dessinee avec les couleurs t (image PIL RGBA)."""
+    """Miniature de l'interface GUELAGLOU Video dessinee avec les couleurs t (image PIL RGBA)."""
     from PIL import Image, ImageDraw
     k = 2
     W, H = w * k, h * k
@@ -267,7 +267,7 @@ class AppearanceDialog:
         words.pack(side="left", fill="x", expand=True)
         theme.paint(tk.Label(words, text="Apparence", font=font("title"), anchor="w"), bg="bg", fg="text").pack(fill="x")
         theme.paint(tk.Label(words, text="Choisissez une palette et un mode : le changement s'applique tout de suite "
-                                         "à toutes les fenêtres de GLOU et il est mémorisé.",
+                                         "à toutes les fenêtres de GUELAGLOU et il est mémorisé.",
                              font=font("body"), anchor="w", justify="left", wraplength=S(root, 560)),
                     bg="bg", fg="muted").pack(fill="x", pady=(S(root, 2), 0))
         tools = tk.Frame(head)
@@ -278,7 +278,7 @@ class AppearanceDialog:
         ui.Button(tools, "Exporter", "download", self.export_current, size="md",
                   tooltip="Enregistrer la palette affichée dans un fichier .json").pack(side="right", padx=(S(root, 8), 0))
         ui.Button(tools, "Importer", "upload", self.import_file, size="md",
-                  tooltip="Ajouter un thème GLOU depuis un fichier .json").pack(side="right")
+                  tooltip="Ajouter un thème GUELAGLOU depuis un fichier .json").pack(side="right")
         # mode
         mode_row = tk.Frame(outer)
         theme.paint(mode_row, bg="bg")
@@ -447,7 +447,7 @@ class AppearanceDialog:
         elif action == "supprimer":
             choice = ui.message(self.win, "warning", "Supprimer cette palette ?",
                                 f"La palette personnelle « {name} » sera supprimée définitivement. "
-                                "Les palettes fournies avec GLOU ne sont pas concernées.",
+                                "Les palettes fournies avec GUELAGLOU ne sont pas concernées.",
                                 buttons=[("Annuler", "secondary"), ("Supprimer", "danger")])
             if choice == "Supprimer" and theme.delete_custom(name):
                 self.build_cards()
@@ -463,8 +463,8 @@ class AppearanceDialog:
     def export(self, name):
         safe = "".join(c if c.isalnum() or c in " -_" else "_" for c in name).strip() or "theme"
         path = filedialog.asksaveasfilename(parent=self.win, title="Exporter le thème", defaultextension=".json",
-                                            initialfile=f"GLOU-theme-{safe}.json",
-                                            filetypes=[("Thème GLOU (JSON)", "*.json")])
+                                            initialfile=f"GUELAGLOU-theme-{safe}.json",
+                                            filetypes=[("Thème GUELAGLOU (JSON)", "*.json")])
         if not path:
             return
         try:
@@ -476,15 +476,15 @@ class AppearanceDialog:
                        details=str(error))
 
     def import_file(self):
-        path = filedialog.askopenfilename(parent=self.win, title="Importer un thème GLOU",
-                                          filetypes=[("Thème GLOU (JSON)", "*.json"), ("Tous les fichiers", "*.*")])
+        path = filedialog.askopenfilename(parent=self.win, title="Importer un thème GUELAGLOU",
+                                          filetypes=[("Thème GUELAGLOU (JSON)", "*.json"), ("Tous les fichiers", "*.*")])
         if not path:
             return
         try:
             name = theme.import_theme(path)
         except (OSError, ValueError) as error:
-            ui.message(self.win, "error", "Ce fichier n'est pas un thème GLOU",
-                       "Choisissez un fichier .json exporté depuis la fenêtre Apparence de GLOU.", details=str(error))
+            ui.message(self.win, "error", "Ce fichier n'est pas un thème GUELAGLOU",
+                       "Choisissez un fichier .json exporté depuis la fenêtre Apparence de GUELAGLOU.", details=str(error))
             return
         if not name:
             ui.message(self.win, "error", "Import impossible", "Le thème n'a pas pu être enregistré.")
@@ -495,7 +495,7 @@ class AppearanceDialog:
 
     def reset(self):
         choice = ui.message(self.win, "question", "Restaurer l'apparence par défaut ?",
-                            "GLOU reviendra à la palette Nuit corail en mode sombre. Vos palettes personnelles "
+                            "GUELAGLOU reviendra à la palette Nuit corail en mode sombre. Vos palettes personnelles "
                             "sont conservées.", buttons=[("Annuler", "secondary"), ("Restaurer", "primary")])
         if choice != "Restaurer":
             return
@@ -674,7 +674,7 @@ class ThemeEditor:
             return
         if name in theme.BUILTIN:
             ui.message(self.win, "warning", "Nom déjà utilisé",
-                       f"« {name} » est une palette fournie avec GLOU. Choisissez un autre nom.")
+                       f"« {name} » est une palette fournie avec GUELAGLOU. Choisissez un autre nom.")
             return
         if name != self.old_name and name in theme.custom_palettes():
             choice = ui.message(self.win, "question", "Remplacer la palette ?",
@@ -690,7 +690,7 @@ class ThemeEditor:
         saved = theme.save_custom(name, tones[:5], self.overrides, base=self.base.get(), old_name=self.old_name)
         if not saved:
             ui.message(self.win, "error", "Enregistrement impossible",
-                       "La palette n'a pas pu être enregistrée dans le dossier de GLOU.")
+                       "La palette n'a pas pu être enregistrée dans le dossier de GUELAGLOU.")
             return
         self.win.destroy()
         self.dialog.build_cards()

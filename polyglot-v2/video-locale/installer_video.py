@@ -1,4 +1,4 @@
-"""Installe GLOU Video (anciennement Polyglot Video) : compile le .exe avec son icone et cree les raccourcis
+"""Installe GUELAGLOU Video (anciennement Polyglot Video) : compile le .exe avec son icone et cree les raccourcis
 Bureau et menu Demarrer, installe Pillow si besoin (Internet une fois). Aucun droit administrateur."""
 import ctypes
 import os
@@ -8,7 +8,7 @@ from pathlib import Path
 
 APP_DIR = Path(__file__).resolve().parent
 ROOT = APP_DIR.parent
-EXE = ROOT / "GLOU Vidéo.exe"
+EXE = ROOT / "GUELAGLOU Vidéo.exe"
 ICON_FILE = APP_DIR / ("glou.ico" if (APP_DIR / "glou.ico").exists() else "polyglot.ico")
 LOG = APP_DIR / "installation-video.log"
 
@@ -61,13 +61,14 @@ def main():
         "$ws=New-Object -ComObject WScript.Shell;"
         "$places=@([Environment]::GetFolderPath('Desktop'),[Environment]::GetFolderPath('Programs'));"
         "foreach($p in $places){"
-        # Ancien nom : le raccourci « Polyglot Vidéo » est remplace par « GLOU Vidéo ».
+        # Ancien nom : le raccourci « Polyglot Vidéo » est remplace par « GUELAGLOU Vidéo ».
         "Remove-Item -LiteralPath (Join-Path $p 'Polyglot Vidéo.lnk') -ErrorAction SilentlyContinue;"
-        f"$s=$ws.CreateShortcut((Join-Path $p 'GLOU Vidéo.lnk'));"
+        "Remove-Item -LiteralPath (Join-Path $p 'GLOU Vidéo.lnk') -ErrorAction SilentlyContinue;"
+        f"$s=$ws.CreateShortcut((Join-Path $p 'GUELAGLOU Vidéo.lnk'));"
         f"$s.TargetPath={ps_quote(EXE)};$s.WorkingDirectory={ps_quote(ROOT)};"
         f"$s.IconLocation={ps_quote(str(EXE) + ',0')};"
         "$s.Description='Lecteur vidéo local avec traduction et sous-titres';$s.Save();"
-        "Write-Output (Join-Path $p 'GLOU Vidéo.lnk')}"
+        "Write-Output (Join-Path $p 'GUELAGLOU Vidéo.lnk')}"
     )
     result = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script],
                             capture_output=True, text=True, creationflags=0x08000000)
@@ -81,8 +82,8 @@ if __name__ == "__main__":
         main()
         write("OK")
         if "--silencieux" not in sys.argv:
-            ctypes.windll.user32.MessageBoxW(0, "GLOU Vidéo est installé.\n\nVous le trouverez sur le Bureau et dans le menu Démarrer.",
-                                             "GLOU Vidéo", 0x40)
+            ctypes.windll.user32.MessageBoxW(0, "GUELAGLOU Vidéo est installé.\n\nVous le trouverez sur le Bureau et dans le menu Démarrer.",
+                                             "GUELAGLOU Vidéo", 0x40)
     except Exception as error:
         write("ERREUR : " + str(error))
-        ctypes.windll.user32.MessageBoxW(0, str(error), "GLOU Vidéo", 0x10)
+        ctypes.windll.user32.MessageBoxW(0, str(error), "GUELAGLOU Vidéo", 0x10)

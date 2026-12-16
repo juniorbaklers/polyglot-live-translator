@@ -1,11 +1,11 @@
-# GUIDE -- composants propres a GLOU Video (lecteur, frise de lecture, transcription en cartes).
+# GUIDE -- composants propres a GUELAGLOU Video (lecteur, frise de lecture, transcription en cartes).
 #  - Timeline : frise interactive (partie lue, parties deja traduites, reperes des phrases, curseur rond,
 #    heure au survol, clic / glisser pour se deplacer).
 #  - TranscriptList : transcription en cartes cliquables, liste virtualisee (seules les cartes visibles
 #    sont dessinees : fluide meme avec des milliers de phrases), recherche, copie, modification.
 #  - VideoScreen : ecran de la video (zoom, deplacement de l'image, zones de securite, cadre du format
 #    de sortie) ; l'image vient du decodeur de polyglot_video.py.
-"""Composants du lecteur GLOU Video."""
+"""Composants du lecteur GUELAGLOU Video."""
 import time
 import tkinter as tk
 import tkinter.font as tkfont

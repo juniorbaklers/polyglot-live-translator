@@ -1,4 +1,4 @@
-/* GUIDE -- couleurs GLOU de l'extension (popup.html et ia.html).
+/* GUIDE -- couleurs GUELAGLOU de l'extension (popup.html et ia.html).
    Charge APRES le style d'origine : ne change que les couleurs (variables posees par glou-theme.js),
    jamais la disposition ni les identifiants dont popup.js a besoin. */
 body{color:var(--glou-text);background:var(--glou-bg);background:radial-gradient(ellipse at top right,color-mix(in srgb,var(--glou-accent) 16%,var(--glou-bg)) 0%,var(--glou-bg) 60%)}

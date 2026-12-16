@@ -1,4 +1,4 @@
-# GUIDE -- centre d'exportation de GLOU Video (bouton « Exporter ma vidéo »).
+# GUIDE -- centre d'exportation de GUELAGLOU Video (bouton « Exporter ma vidéo »).
 #  - ExportCenter      : fenetre « Exporter ma création » : contenu, destinations (plusieurs a la fois), format,
 #                        resolution / ratio / cadrage, qualite, sous-titres, audio et doublage, extrait, langues
 #                        en plus, profils, emplacement ; apercu reel (meme rendu que l'export) et recapitulatif.
@@ -9,7 +9,7 @@
 #  - SuccessModal      : fenetre de reussite animee (coche, cercle, confettis desactivables), recapitulatif reel.
 # Preferences : glou_export.json (derniers reglages, dossier par defaut, confettis) ;
 # profils : glou_export_profils.json.
-"""Centre d'exportation de GLOU Video."""
+"""Centre d'exportation de GUELAGLOU Video."""
 import json
 import os
 import queue
@@ -736,7 +736,7 @@ class ExportCenter:
         target = pv.TARGETS[self.app.target.current()][1]
         theme.paint(tk.Label(b, text="Exporter aussi dans d'autres langues", font=font("label"), anchor="w"),
                     bg="surface", fg="text").pack(fill="x", pady=(S(self.root, 8), 0))
-        theme.paint(tk.Label(b, text="GLOU traduit les phrases au moment de l'export (sous-titres, transcription et vidéo).",
+        theme.paint(tk.Label(b, text="GUELAGLOU traduit les phrases au moment de l'export (sous-titres, transcription et vidéo).",
                              font=font("small"), anchor="w"), bg="surface", fg="muted").pack(fill="x")
         common = [c for c in ("en", "fr", "es", "de", "pt", "ar", "zh", "it", "ru") if c != target]
         self.chips(b, "extra_languages", [(c, pv.LANG_NAMES.get(c, c).capitalize()) for c in common])
@@ -759,7 +759,7 @@ class ExportCenter:
         right = self.row(b, "Animation de confettis", "Dans la fenêtre de réussite.")
         var = tk.BooleanVar(value=prefs.get("confettis", True))
         ui.Toggle(right, var, command=lambda: self.save_pref("confettis", var.get()), bg="surface").pack(side="right")
-        right = self.row(b, "Ce que GLOU vérifie", "Chaque fichier est relu après l'écriture (images, son, document) avant "
+        right = self.row(b, "Ce que GUELAGLOU vérifie", "Chaque fichier est relu après l'écriture (images, son, document) avant "
                                                    "d'être annoncé comme réussi. Le fichier d'origine n'est jamais modifié.")
 
     def build_location(self, b):
@@ -869,7 +869,7 @@ class ExportCenter:
                 ok, how = me.CAPS.check(job["codec"], job["engine"], w, h) if job["format"] != "gif" else (True, "Pillow")
                 detail = f"{w} × {h} · {rf.describe_ratio(w, h)} · {me.VIDEO_CODECS.get(job['codec'], job['codec'])} · {how}"
                 if not ok:
-                    warnings.append(f"{name} : {how}. GLOU utilisera un autre encodeur.")
+                    warnings.append(f"{name} : {how}. GUELAGLOU utilisera un autre encodeur.")
                 if src_w and max(w, h) > max(src_w, src_h) * 1.05:
                     upscaled += 1
             else:
@@ -1250,7 +1250,7 @@ class SaveDialog:
                 modal.close("encore")
 
         def new_folder():
-            name = ui.ask_text(modal, "Nouveau dossier", f"Nom du dossier à créer dans {folder.name} :", "Exports GLOU")
+            name = ui.ask_text(modal, "Nouveau dossier", f"Nom du dossier à créer dans {folder.name} :", "Exports GUELAGLOU")
             if name:
                 try:
                     (folder / name).mkdir(exist_ok=True)
@@ -1546,7 +1546,7 @@ class ProgressModal:
             self.title.configure(text="Annulation en cours…")
 
     def minimize(self):
-        """Cache la fenetre ; une pastille dans GLOU Video montre le pourcentage et la rouvre."""
+        """Cache la fenetre ; une pastille dans GUELAGLOU Video montre le pourcentage et la rouvre."""
         try:
             self.modal.grab_release()
         except Exception:
@@ -1680,7 +1680,7 @@ class SuccessModal:
         if self.failures:
             ui.Button(b, "Relancer les exportations échouées", "reset", self.retry, variant="outline", bg="surface",
                       size="sm").pack(fill="x", pady=(S(root, 8), 0))
-        tk.Label(b, text="Merci de créer avec GLOU Vidéo.", font=font("tiny"), bg=t["surface"], fg=t["muted"]).pack(pady=(S(root, 12), 0))
+        tk.Label(b, text="Merci de créer avec GUELAGLOU Vidéo.", font=font("tiny"), bg=t["surface"], fg=t["muted"]).pack(pady=(S(root, 12), 0))
         modal.after(60, self.animate_check)
         if prefs.get("confettis", True):
             modal.after(200, self.confetti)
@@ -1803,7 +1803,7 @@ class SuccessModal:
 
 
 def open_center(app):
-    """Point d'entree (bouton « Exporter ma vidéo » de GLOU Video)."""
+    """Point d'entree (bouton « Exporter ma vidéo » de GUELAGLOU Video)."""
     if app.audio and app.audio.playing:
         app.toggle()
     return ExportCenter(app)

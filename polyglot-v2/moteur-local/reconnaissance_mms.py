@@ -1,6 +1,6 @@
 # GUIDE -- reconnaissance de la parole Meta MMS (facebook/mms-1b-all) pour les langues que Whisper ne connait pas :
 # dioula, baoule, wolof, igbo, bambara, akan/twi, ewe, moore, peul, zoulou, kinyarwanda.
-#  - CODES        : code GLOU -> codes MMS (ISO 639-3) essayes dans l'ordre.
+#  - CODES        : code GUELAGLOU -> codes MMS (ISO 639-3) essayes dans l'ordre.
 #  - installed()  : modele present dans models/mms-1b-all (installer_mms.py / INSTALLER_MMS.cmd).
 #  - MMS          : charge le modele une fois (carte NVIDIA en float16 si possible), change d'« adaptateur »
 #                   de langue a la demande (2 Mo chacun) et renvoie des phrases horodatees (debut, fin, texte).
@@ -39,7 +39,7 @@ def installed():
 
 
 def code_for(language):
-    """Code MMS installe pour une langue GLOU (None si absent)."""
+    """Code MMS installe pour une langue GUELAGLOU (None si absent)."""
     adapters = info().get("adapters", {})
     return adapters.get(language)
 

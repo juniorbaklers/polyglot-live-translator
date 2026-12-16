@@ -1,4 +1,4 @@
-# GUIDE -- ce que GLOU apprend des videos sous-titrees et de vos corrections.
+# GUIDE -- ce que GUELAGLOU apprend des videos sous-titrees et de vos corrections.
 #  - Fichier : moteur-local/apprentissage.sqlite3 (reste sur ce PC, jamais envoye).
 #  - paires      : phrase reconnue (langue parlee) -> bonne traduction (sous-titres de la video, piste,
 #                  fichier .srt, ou correction faite a la main). Reprise telle quelle, ou si une phrase
@@ -8,7 +8,7 @@
 #  - corpus()    : exporte toutes les paires (TSV / JSONL) pour un futur reentrainement des modeles.
 #  - Les modeles d'IA eux-memes (Whisper, NLLB) ne sont pas modifies : c'est une memoire qui s'enrichit.
 # Licence : SQLite (domaine public), difflib (bibliotheque standard de Python).
-"""Memoire d'apprentissage de GLOU : paires de traduction et vocabulaire."""
+"""Memoire d'apprentissage de GUELAGLOU : paires de traduction et vocabulaire."""
 import difflib
 import json
 import re

@@ -1,4 +1,4 @@
-"""GLOU Video (anciennement Polyglot Video) : lecteur video local avec traduction en direct et sous-titres.
+"""GUELAGLOU Video (anciennement Polyglot Video) : lecteur video local avec traduction en direct et sous-titres.
 
 Tout se fait sur ce PC avec les modeles deja installes du moteur Polyglot
 (Whisper pour la reconnaissance, Argos pour la traduction). Aucun envoi sur Internet.
@@ -1176,7 +1176,7 @@ class App:
         self.tmpdir = tempfile.mkdtemp(prefix="polyglot-video-")
         self.last_save = 0.0
         self.dirty = False
-        # Preferences de GLOU Video (langues, volume, disposition...) : glou_video_prefs.json.
+        # Preferences de GUELAGLOU Video (langues, volume, disposition...) : glou_video_prefs.json.
         self.prefs = load_video_prefs()
         # Petit ordinateur (moins de 6 Go ou moins de 4 coeurs) : reglage leger propose au premier lancement.
         try:
@@ -1212,7 +1212,7 @@ class App:
                 root.iconbitmap(default=str(ICON))
             except tk.TclError:
                 pass
-        # Apparence GLOU : palette et mode choisis par l'utilisateur (bouton « Apparence »).
+        # Apparence GUELAGLOU : palette et mode choisis par l'utilisateur (bouton « Apparence »).
         self.T = theme.apply(root)
         ui.init_fonts(root)
         ui.follow_titlebar(root)
@@ -1391,7 +1391,7 @@ class App:
         if self._compact >= 2:
             options.append(("wait", ("Ne plus attendre" if self.wait_var.get() else "Attendre") + " la traduction", "hourglass"))
         options.append(("ocr", "Lire les sous-titres déjà dans la vidéo", "captions"))
-        options.append(("appris", "Ce que GLOU a appris", "sparkles"))
+        options.append(("appris", "Ce que GUELAGLOU a appris", "sparkles"))
         if self._compact >= 3:
             options.append(("ai", "Assistant IA", "sparkles"))
             options.append(("theme", "Apparence et thèmes", "palette"))
@@ -1458,7 +1458,7 @@ class App:
     def handle_reference(self, kind, data):
         if kind == "none":
             ui.message(self.root, "info", "Aucun sous-titre trouvé",
-                       "GLOU n'a trouvé ni sous-titres incrustés dans l'image, ni piste, ni fichier .srt à côté de la vidéo.")
+                       "GUELAGLOU n'a trouvé ni sous-titres incrustés dans l'image, ni piste, ni fichier .srt à côté de la vidéo.")
             return
         if kind == "error":
             ui.message(self.root, "error", "Lecture des sous-titres impossible",
@@ -1474,9 +1474,9 @@ class App:
                  "fichier": f"dans le fichier « {data.get('name', '')} »"}[data["kind"]]
         sample = (" Exemple : « " + data["sample"][0] + " »") if data.get("sample") else ""
         choice = ui.message(self.root, "question", "Cette vidéo a déjà des sous-titres",
-                            f"Des sous-titres sont présents {where}.{sample} GLOU peut les utiliser : vous verrez exactement "
-                            "le même texte que la vidéo, et GLOU apprendra de ces traductions pour les prochaines vidéos.",
-                            buttons=[("Garder la traduction GLOU", "secondary"), ("Utiliser les sous-titres de la vidéo", "primary")])
+                            f"Des sous-titres sont présents {where}.{sample} GUELAGLOU peut les utiliser : vous verrez exactement "
+                            "le même texte que la vidéo, et GUELAGLOU apprendra de ces traductions pour les prochaines vidéos.",
+                            buttons=[("Garder la traduction GUELAGLOU", "secondary"), ("Utiliser les sous-titres de la vidéo", "primary")])
         if choice != "Utiliser les sous-titres de la vidéo":
             self.reference_choice = "non"
             self.dirty = True
@@ -1524,14 +1524,14 @@ class App:
         self.show_subtitle(force=True)
         if self.reference_mode == "traduction":
             self.status.set(f"Sous-titres de la vidéo utilisés : {len(cues)} sous-titres, {learned} phrases apprises.")
-            ui.toast(self.root, f"Sous-titres de la vidéo utilisés. GLOU a appris {learned} traductions.")
+            ui.toast(self.root, f"Sous-titres de la vidéo utilisés. GUELAGLOU a appris {learned} traductions.")
         else:
-            self.status.set("Les sous-titres de la vidéo sont dans la langue parlée : GLOU a appris leur vocabulaire.")
+            self.status.set("Les sous-titres de la vidéo sont dans la langue parlée : GUELAGLOU a appris leur vocabulaire.")
             ui.toast(self.root, "Vocabulaire de la vidéo appris (noms propres, mots rares).", "info")
 
     def apply_reference_to(self, item=None):
         """Remplace les traductions par les sous-titres de la video (chaque sous-titre va a une seule phrase).
-        Lecture douteuse sur la plus grande partie d'une phrase : la traduction GLOU est gardee (le texte de la
+        Lecture douteuse sur la plus grande partie d'une phrase : la traduction GUELAGLOU est gardee (le texte de la
         video reste note dans item["sous_titre_video"]). Seules les phrases lues proprement sont apprises.
         item : la phrase qui vient d'arriver (pas encore dans la liste) ; None = toutes les phrases."""
         import sous_titres_video as stv
@@ -1572,14 +1572,14 @@ class App:
         paires = stats["paires"]
         total = sum(paires.values())
         detail = ", ".join(f"{n} {apprentissage.ORIGINES.get(o, o)}" for o, n in paires.items()) or "rien pour l'instant"
-        choice = ui.message(self.root, "info", "Ce que GLOU a appris",
+        choice = ui.message(self.root, "info", "Ce que GUELAGLOU a appris",
                             f"{total} traductions apprises ({detail}) et {stats['vocabulaire']} mots de vocabulaire. "
                             "Elles sont reprises automatiquement dans les prochaines vidéos ; le vocabulaire aide la "
                             "reconnaissance de la parole. Tout reste sur ce PC.",
                             buttons=[("Fermer", "secondary"), ("Exporter le corpus", "primary")])
         if choice == "Exporter le corpus":
-            path = filedialog.asksaveasfilename(parent=self.root, title="Exporter ce que GLOU a appris",
-                                                defaultextension=".tsv", initialfile="GLOU-corpus.tsv",
+            path = filedialog.asksaveasfilename(parent=self.root, title="Exporter ce que GUELAGLOU a appris",
+                                                defaultextension=".tsv", initialfile="GUELAGLOU-corpus.tsv",
                                                 filetypes=[("Tableau TSV", "*.tsv"), ("JSON Lines", "*.jsonl")])
             if path:
                 count = apprentissage.memoire().corpus(path)
@@ -1968,7 +1968,7 @@ class App:
         ratio = size[0] / max(1, size[1])
         return 0.42 if ratio < 0.85 else 0.5 if ratio < 1.2 else DEFAULT_SPLIT
 
-    # ---- preferences de GLOU Video
+    # ---- preferences de GUELAGLOU Video
     def save_video_prefs(self):
         try:
             self.prefs.update({"source": self.source.get(), "target": self.target.get(), "quality": self.quality.get(),
@@ -2453,7 +2453,7 @@ class App:
             return
         try:
             outputs = export_files(self.video, self.items, self.language, TARGETS[self.target.current()][1])
-            # Noms des fichiers ecrits par GLOU : ils ne seront jamais pris pour de « vrais » sous-titres.
+            # Noms des fichiers ecrits par GUELAGLOU : ils ne seront jamais pris pour de « vrais » sous-titres.
             self.exports = sorted(set(getattr(self, "exports", []) or []) | {p.name for p in outputs})
             try:
                 import sous_titres_video
@@ -2858,7 +2858,7 @@ class App:
 def main():
     if sys.platform == "win32":
         try:
-            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("GLOU.Video")
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("GUELAGLOU.Video")
         except Exception:
             pass
         try:

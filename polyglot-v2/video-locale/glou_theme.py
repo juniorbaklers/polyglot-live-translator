@@ -1,4 +1,4 @@
-# GUIDE -- apparence de GLOU : palettes, mode sombre / clair, application aux fenetres Tkinter.
+# GUIDE -- apparence de GUELAGLOU : palettes, mode sombre / clair, application aux fenetres Tkinter.
 #  - PALETTES : les 10 palettes proposees a l'utilisateur (5 teintes, de la plus foncee a la plus claire).
 #    Ajouter une palette = ajouter une ligne ici ; elle apparait toute seule dans le choix.
 #  - tokens(palette, mode) : calcule les couleurs de l'interface (fond, cartes, texte, accent...) en
@@ -9,15 +9,15 @@
 #  - Mode « auto » : suit le mode clair / sombre de Windows (verifie toutes les 2 secondes).
 #  - Palettes personnelles (« Creer mon theme ») : glou_themes_perso.json, avec des couleurs
 #    remplacees role par role (EDITABLE) pour le mode sombre et pour le mode clair.
-#  - Toutes les fenetres GLOU (meme dans d'autres programmes) suivent un changement en 2 secondes
+#  - Toutes les fenetres GUELAGLOU (meme dans d'autres programmes) suivent un changement en 2 secondes
 #    environ : elles surveillent glou_theme.json.
-"""Theme de GLOU (palettes, sombre / clair / auto, themes personnels) pour Tkinter."""
+"""Theme de GUELAGLOU (palettes, sombre / clair / auto, themes personnels) pour Tkinter."""
 import json
 import os
 import time
 from pathlib import Path
 
-APP_NAME = "GLOU"
+APP_NAME = "GUELAGLOU"
 ROOT = Path(__file__).resolve().parent.parent
 PREFS = ROOT / "glou_theme.json"
 CUSTOM = ROOT / "glou_themes_perso.json"
@@ -372,11 +372,11 @@ def export_theme(name, path):
 
 
 def import_theme(path):
-    """Importe un theme exporte par GLOU. Renvoie le nom enregistre ; ValueError si le fichier n'est pas valable."""
+    """Importe un theme exporte par GUELAGLOU. Renvoie le nom enregistre ; ValueError si le fichier n'est pas valable."""
     data = json.loads(Path(path).read_text(encoding="utf-8"))
     tones = data.get("tones") if isinstance(data, dict) else None
     if not isinstance(tones, list) or len(tones) != 5 or not all(_is_hex(c) for c in tones):
-        raise ValueError("Ce fichier ne contient pas un thème GLOU (5 couleurs #RRGGBB attendues).")
+        raise ValueError("Ce fichier ne contient pas un thème GUELAGLOU (5 couleurs #RRGGBB attendues).")
     overrides = data.get("overrides") if isinstance(data.get("overrides"), dict) else {}
     name = unique_name(str(data.get("name") or "Thème importé")[:40])
     return save_custom(name, [c.upper() for c in tones], overrides, base=None)
@@ -414,7 +414,7 @@ def on_change(callback):
 
 
 def _signature():
-    """Ce qui decide du theme affiche : sert a voir si une autre fenetre GLOU l'a change."""
+    """Ce qui decide du theme affiche : sert a voir si une autre fenetre GUELAGLOU l'a change."""
     prefs = load_prefs()
     try:
         custom_time = CUSTOM.stat().st_mtime
@@ -541,7 +541,7 @@ def apply(root, palette=None, mode=None):
 
 
 def logo_pil(size=34, t=None):
-    """Logo GLOU (image PIL RGBA) : carre arrondi en degrade accent -> accent2 avec un G."""
+    """Logo GUELAGLOU (image PIL RGBA) : carre arrondi en degrade accent -> accent2 avec un G."""
     from PIL import Image, ImageDraw, ImageFont
     t = t or tokens()
     scale = 4
@@ -573,7 +573,7 @@ def logo_pil(size=34, t=None):
 
 
 def logo_image(size=34, t=None):
-    """Logo GLOU pour Tkinter (PhotoImage)."""
+    """Logo GUELAGLOU pour Tkinter (PhotoImage)."""
     from PIL import ImageTk
     return ImageTk.PhotoImage(logo_pil(size, t))
 
@@ -606,7 +606,7 @@ class ThemeDialogClassique:
         frame = ttk.Frame(self.win, padding=18)
         frame.pack(fill="both", expand=True)
         ttk.Label(frame, text="Apparence", font=("Segoe UI Semibold", 15)).pack(anchor="w")
-        ttk.Label(frame, text="Le choix s'applique tout de suite à toutes les fenêtres de GLOU.",
+        ttk.Label(frame, text="Le choix s'applique tout de suite à toutes les fenêtres de GUELAGLOU.",
                   style="Muted.TLabel").pack(anchor="w", pady=(2, 12))
         modes = ttk.Frame(frame)
         modes.pack(anchor="w", pady=(0, 12))

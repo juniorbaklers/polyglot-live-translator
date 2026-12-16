@@ -1,4 +1,4 @@
-# GUIDE -- GLOU Direct (anciennement Polyglot Direct, Phase 6) : traduction EN DIRECT des reunions et des directs, hors ligne.
+# GUIDE -- GUELAGLOU Direct (anciennement Polyglot Direct, Phase 6) : traduction EN DIRECT des reunions et des directs, hors ligne.
 #  - Capture     : son du PC (capture « loopback » de Windows, WASAPI) et/ou micro, avec soundcard.
 #  - Listener    : decoupe la parole avec la detection de voix Silero (incluse dans faster-whisper),
 #                  transcrit avec Whisper (carte NVIDIA si possible, gpu.py), traduit avec le moteur Polyglot.
@@ -8,7 +8,7 @@
 #  - App         : fenetre de commande (source, langues, qualite, style, Demarrer / Pause / Arreter,
 #                  transcription), enregistrement final en .txt et .docx avec l'heure de chaque phrase.
 # Licences : soundcard (BSD-3), faster-whisper (MIT), Silero VAD (MIT), python-docx (MIT), Pillow (MIT-CMU).
-"""GLOU Direct : sous-titres traduits en direct au-dessus de n'importe quelle application."""
+"""GUELAGLOU Direct : sous-titres traduits en direct au-dessus de n'importe quelle application."""
 import ctypes
 import datetime
 import os
@@ -550,9 +550,9 @@ class App:
             try:
                 paths = save_transcript(self.phrases, self.started_at)
                 self.status.set("Transcription enregistrée : " + " et ".join(p.name for p in paths))
-                messagebox.showinfo("GLOU Direct", "Transcription enregistrée :\n" + "\n".join(str(p) for p in paths))
+                messagebox.showinfo("GUELAGLOU Direct", "Transcription enregistrée :\n" + "\n".join(str(p) for p in paths))
             except Exception as error:
-                messagebox.showerror("GLOU Direct", f"Enregistrement de la transcription impossible : {error}")
+                messagebox.showerror("GUELAGLOU Direct", f"Enregistrement de la transcription impossible : {error}")
 
     def poll(self):
         while True:
@@ -574,7 +574,7 @@ class App:
                 self.device.set(data)
             elif kind == "error":
                 self.status.set(data)
-                messagebox.showerror("GLOU Direct", data)
+                messagebox.showerror("GUELAGLOU Direct", data)
                 self.finish()
         self.root.after(150, self.poll)
 
@@ -589,18 +589,18 @@ class App:
 
     def close(self):
         if self.listener and self.listener.is_alive() and self.phrases:
-            if messagebox.askyesno("GLOU Direct", "Arrêter et enregistrer la transcription avant de fermer ?"):
+            if messagebox.askyesno("GUELAGLOU Direct", "Arrêter et enregistrer la transcription avant de fermer ?"):
                 self.finish()
         self.stop.set()
         self.root.destroy()
 
 
 def save_transcript(phrases, started):
-    """Documents\\GLOU Direct\\transcription-AAAAMMJJ-HHMM.txt et .docx (heure, original, traduction)."""
-    folder = Path.home() / "Documents" / "GLOU Direct"
+    """Documents\\GUELAGLOU Direct\\transcription-AAAAMMJJ-HHMM.txt et .docx (heure, original, traduction)."""
+    folder = Path.home() / "Documents" / "GUELAGLOU Direct"
     folder.mkdir(parents=True, exist_ok=True)
     base = folder / f"transcription-{started:%Y%m%d-%H%M}"
-    lines = [f"GLOU Direct — {started:%d/%m/%Y %H:%M}", ""]
+    lines = [f"GUELAGLOU Direct — {started:%d/%m/%Y %H:%M}", ""]
     for p in phrases:
         lines.append(f"[{p['time']}] {p['translation']}")
         if p["original"] != p["translation"]:
@@ -611,7 +611,7 @@ def save_transcript(phrases, started):
     try:
         import docx
         document = docx.Document()
-        document.add_heading(f"Transcription GLOU Direct — {started:%d/%m/%Y %H:%M}", level=1)
+        document.add_heading(f"Transcription GUELAGLOU Direct — {started:%d/%m/%Y %H:%M}", level=1)
         table = document.add_table(rows=1, cols=3)
         table.style = "Light Grid Accent 1"
         for cell, title in zip(table.rows[0].cells, ("Heure", "Traduction", "Original")):

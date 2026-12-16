@@ -13,13 +13,13 @@ video-locale/_tests/
 _sauvegarde*/
 moteur-local/memoire_traductions.sqlite3*
 video-locale/styles_perso.json
-# Preferences personnelles de GLOU (creees sur chaque ordinateur)
+# Preferences personnelles de GUELAGLOU (creees sur chaque ordinateur)
 glou_theme.json
 glou_themes_perso.json
 glou_video_prefs.json
 glou_encodeurs.json
 glou_export.json
 glou_export_profils.json
-# Memoire d apprentissage de GLOU (propre a chaque ordinateur)
+# Memoire d apprentissage de GUELAGLOU (propre a chaque ordinateur)
 moteur-local/apprentissage.sqlite3*
 moteur-local/fichiers_ecrits_par_glou.json

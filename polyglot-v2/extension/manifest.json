@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "GLOU — traduction en direct",
+  "name": "GUELAGLOU — traduction en direct",
   "version": "1.25.0",
   "description": "Transcription et traduction avec un moteur local gratuit, sans API payante.",
   "permissions": [
@@ -23,7 +23,7 @@
   },
   "action": {
     "default_popup": "popup.html",
-    "default_title": "GLOU"
+    "default_title": "GUELAGLOU"
   },
   "content_scripts": [
     {

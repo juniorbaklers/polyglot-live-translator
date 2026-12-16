@@ -1,7 +1,7 @@
-# GUIDE -- installe GLOU Direct (anciennement Polyglot Direct) : paquets (soundcard, python-docx, bibliotheques NVIDIA),
+# GUIDE -- installe GUELAGLOU Direct (anciennement Polyglot Direct) : paquets (soundcard, python-docx, bibliotheques NVIDIA),
 # modeles Whisper small et large-v3-turbo, raccourcis Bureau + menu Demarrer.
 # Lance par INSTALLER_POLYGLOT_DIRECT.vbs. Journal : direct-locale\installation-direct.log
-"""Installation de GLOU Direct (Internet necessaire une fois)."""
+"""Installation de GUELAGLOU Direct (Internet necessaire une fois)."""
 import ctypes
 import subprocess
 import sys
@@ -33,7 +33,8 @@ def shortcuts():
         "$ws=New-Object -ComObject WScript.Shell;"
         "foreach($p in @([Environment]::GetFolderPath('Desktop'),[Environment]::GetFolderPath('Programs'))){"
         "Remove-Item -LiteralPath (Join-Path $p 'Polyglot Direct.lnk') -ErrorAction SilentlyContinue;"
-        "$s=$ws.CreateShortcut((Join-Path $p 'GLOU Direct.lnk'));"
+        "Remove-Item -LiteralPath (Join-Path $p 'GLOU Direct.lnk') -ErrorAction SilentlyContinue;"
+        "$s=$ws.CreateShortcut((Join-Path $p 'GUELAGLOU Direct.lnk'));"
         f"$s.TargetPath='{pythonw}';$s.Arguments='\"{script}\"';$s.WorkingDirectory='{ROOT}';"
         f"$s.IconLocation='{icon},0';$s.Description='Traduction en direct des reunions et des directs';$s.Save()}}"
     )
@@ -60,8 +61,8 @@ if __name__ == "__main__":
         main()
         write("OK")
         if "--silencieux" not in sys.argv:
-            ctypes.windll.user32.MessageBoxW(0, "GLOU Direct est installé.\n\nIcône « GLOU Direct » sur le Bureau.",
-                                             "GLOU Direct", 0x40)
+            ctypes.windll.user32.MessageBoxW(0, "GUELAGLOU Direct est installé.\n\nIcône « GUELAGLOU Direct » sur le Bureau.",
+                                             "GUELAGLOU Direct", 0x40)
     except Exception as error:
         write("ERREUR : " + str(error))
-        ctypes.windll.user32.MessageBoxW(0, str(error), "GLOU Direct", 0x10)
+        ctypes.windll.user32.MessageBoxW(0, str(error), "GUELAGLOU Direct", 0x10)

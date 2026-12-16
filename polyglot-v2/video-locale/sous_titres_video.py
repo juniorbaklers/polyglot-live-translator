@@ -4,7 +4,7 @@
 #  - read_burned()   : lit tous les sous-titres incrustes avec l'OCR de Windows (Windows.Media.Ocr, fourni
 #                      avec Windows : aucun composant en plus). Les lettres blanches au contour sombre sont
 #                      isolees avant la lecture (isoler) ; plusieurs images du meme sous-titre « votent ».
-#  - align()         : associe ces sous-titres aux phrases reconnues par GLOU (par leurs horaires).
+#  - align()         : associe ces sous-titres aux phrases reconnues par GUELAGLOU (par leurs horaires).
 #  - same_language() : les sous-titres sont-ils dans la langue parlee (transcription) ou traduits ?
 # Resultat : une liste de « cues » [{start, end, text}].
 """Sous-titres deja presents dans une video : fichier, piste ou incrustes (OCR de Windows)."""
@@ -58,7 +58,7 @@ REGISTRE = APP_DIR.parent / "moteur-local" / "fichiers_ecrits_par_glou.json"
 
 
 def register_written(paths):
-    """Note les fichiers ecrits par GLOU (chemin, taille) : ils ne seront jamais pris pour de vrais sous-titres."""
+    """Note les fichiers ecrits par GUELAGLOU (chemin, taille) : ils ne seront jamais pris pour de vrais sous-titres."""
     try:
         data = json.loads(REGISTRE.read_text(encoding="utf-8")) if REGISTRE.exists() else {}
     except (OSError, ValueError):
@@ -90,7 +90,7 @@ def glob_escape(text):
 
 
 def find_files(video, own_texts=()):
-    """Fichiers de sous-titres poses a cote de la video, sauf ceux ecrits par GLOU lui-meme."""
+    """Fichiers de sous-titres poses a cote de la video, sauf ceux ecrits par GUELAGLOU lui-meme."""
     video = Path(video)
     found = []
     own = {re.sub(r"\W+", "", t.lower())[:60] for t in own_texts if t}
@@ -104,7 +104,7 @@ def find_files(video, own_texts=()):
     for path in sorted(video.parent.glob(glob_escape(video.stem) + "*")):
         if path.suffix.lower() not in (".srt", ".vtt") or any(m in path.name for m in (".original-", ".traduit-", ".traduction-")):
             continue
-        # <video>.srt est le fichier que GLOU ecrit lui-meme (« Exporter ») : jamais appris.
+        # <video>.srt est le fichier que GUELAGLOU ecrit lui-meme (« Exporter ») : jamais appris.
         if path.name in exported or (glou_cache and path.stem == video.stem) or written_by_glou(path):
             continue
         try:
@@ -114,7 +114,7 @@ def find_files(video, own_texts=()):
         cues = parse_srt(text)
         if not cues:
             continue
-        # Fichier exporte par GLOU (memes phrases que sa propre traduction) : on ne s'apprend pas a soi-meme.
+        # Fichier exporte par GUELAGLOU (memes phrases que sa propre traduction) : on ne s'apprend pas a soi-meme.
         sample = [re.sub(r"\W+", "", c["text"].lower())[:60] for c in cues[:8]]
         if own and sum(s in own for s in sample) >= max(1, len(sample) // 2):
             continue
@@ -210,7 +210,7 @@ class WindowsOCR:
 
 class RapidReader:
     """Second lecteur : RapidOCR (Apache-2.0, modeles ONNX PaddleOCR « latin »). Sert seulement quand la lecture
-    de Windows a l'air abimee. Absent ou en erreur : GLOU garde la lecture de Windows (aucune difference)."""
+    de Windows a l'air abimee. Absent ou en erreur : GUELAGLOU garde la lecture de Windows (aucune difference)."""
     _engine = None
     _failed = False
 

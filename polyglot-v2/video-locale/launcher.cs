@@ -1,12 +1,12 @@
-// Lanceur de GLOU Video (anciennement Polyglot Video) : ouvre le logiciel avec le Python du moteur.
+// Lanceur de GUELAGLOU Video (anciennement Polyglot Video) : ouvre le logiciel avec le Python du moteur.
 // Compile sur le PC avec le compilateur C# fourni par Windows (csc.exe).
 using System;
 using System.Diagnostics;
 using System.IO;
 using System.Windows.Forms;
 
-[assembly: System.Reflection.AssemblyTitle("GLOU Vidéo")]
-[assembly: System.Reflection.AssemblyProduct("GLOU")]
+[assembly: System.Reflection.AssemblyTitle("GUELAGLOU Vidéo")]
+[assembly: System.Reflection.AssemblyProduct("GUELAGLOU")]
 [assembly: System.Reflection.AssemblyDescription("Lecteur vidéo local avec traduction et sous-titres")]
 [assembly: System.Reflection.AssemblyVersion("2.0.0.0")]
 
@@ -20,9 +20,9 @@ static class PolyglotVideo
         string script = Path.Combine(root, @"video-locale\polyglot_video.py");
         if (!File.Exists(python) || !File.Exists(script))
         {
-            MessageBox.Show("Le moteur GLOU est introuvable à côté de ce programme.\n\n" +
-                            "Gardez « GLOU Vidéo.exe » dans le dossier Polyglot_Sans_Code_V14, " +
-                            "ou relancez INSTALLER_POLYGLOT.vbs.", "GLOU Vidéo",
+            MessageBox.Show("Le moteur GUELAGLOU est introuvable à côté de ce programme.\n\n" +
+                            "Gardez « GUELAGLOU Vidéo.exe » dans le dossier Polyglot_Sans_Code_V14, " +
+                            "ou relancez INSTALLER_POLYGLOT.vbs.", "GUELAGLOU Vidéo",
                             MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return;
         }
@@ -34,7 +34,7 @@ static class PolyglotVideo
         try { Process.Start(start); }
         catch (Exception error)
         {
-            MessageBox.Show("Démarrage impossible : " + error.Message, "GLOU Vidéo",
+            MessageBox.Show("Démarrage impossible : " + error.Message, "GUELAGLOU Vidéo",
                             MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }

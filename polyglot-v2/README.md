@@ -1,4 +1,4 @@
-# GLOU (anciennement Polyglot) — version installée : moteur local, extension, GLOU Vidéo, GLOU Direct
+# GUELAGLOU (anciennement Polyglot) — version installée : moteur local, extension, GUELAGLOU Vidéo, GUELAGLOU Direct
 
 Ce dossier est la copie exacte de la version qui tourne sur le PC
 (`Downloads\Polyglot_Sans_Code_V14`), **sans** les modèles, l'environnement Python ni les clés.

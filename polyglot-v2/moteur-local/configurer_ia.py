@@ -17,13 +17,13 @@ ROOT = ENGINE.parent
 sys.path.insert(0, str(ENGINE))
 import cloud_ai  # noqa: E402
 sys.path.insert(0, str(ROOT / "video-locale"))
-import glou_theme as theme  # noqa: E402  (palettes et mode sombre / clair de GLOU)
+import glou_theme as theme  # noqa: E402  (palettes et mode sombre / clair de GUELAGLOU)
 
 INTRO = ("Facultatif. Avec une clé API, la traduction devient plus fluide et naturelle, et la reconnaissance "
          "vocale en ligne rend le direct plus rapide et plus précis, même sur un PC modeste.\n"
          "Le texte à traduire (et le son, si la reconnaissance en ligne est activée) est alors envoyé au service "
-         "choisi, qui facture selon l'usage. Sans clé, GLOU reste 100 % local et gratuit. "
-         "En cas de panne du service, GLOU revient tout seul au moteur local.")
+         "choisi, qui facture selon l'usage. Sans clé, GUELAGLOU reste 100 % local et gratuit. "
+         "En cas de panne du service, GUELAGLOU revient tout seul au moteur local.")
 
 
 def allow_host(url):
@@ -199,7 +199,7 @@ class Dialog:
                 pass
         if master is not None:
             self.window.transient(master)
-        # Theme GLOU : applique a toute l'application si cette fenetre est seule, sinon herite du programme.
+        # Theme GUELAGLOU : applique a toute l'application si cette fenetre est seule, sinon herite du programme.
         if self.standalone:
             theme.apply(self.window)
         else:

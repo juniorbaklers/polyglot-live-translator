@@ -1,4 +1,4 @@
-// GUIDE -- apparence de l'extension GLOU (meme calcul que video-locale/glou_theme.py).
+// GUIDE -- apparence de l'extension GUELAGLOU (meme calcul que video-locale/glou_theme.py).
 //  - PALETTES : les 10 palettes (5 teintes, de la plus foncee a la plus claire).
 //  - Le choix (palette + sombre/clair) est garde dans localStorage["glou-theme"] et partage
 //    par popup.html et ia.html. Les couleurs sont posees en variables CSS (--glou-bg, --glou-accent...)

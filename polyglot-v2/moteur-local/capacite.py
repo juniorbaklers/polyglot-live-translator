@@ -1,12 +1,12 @@
-# GUIDE -- capacite de l'ordinateur : GLOU s'adapte tout seul aux petits ordinateurs.
+# GUIDE -- capacite de l'ordinateur : GUELAGLOU s'adapte tout seul aux petits ordinateurs.
 #  - mesurer()  : memoire vive (totale / libre), coeurs, carte NVIDIA utilisable (CUDA) ; resultat garde en memoire.
 #  - niveau     : « puissant » (carte NVIDIA + 12 Go), « modeste » (moins de 6 Go ou moins de 4 coeurs), sinon « moyen ».
-# Ce que GLOU en fait :
+# Ce que GUELAGLOU en fait :
 #  - modeste  : reconnaissance « Rapide » proposee au premier lancement, export « Standard » conseille,
 #               Meta MMS compresse en int8 (environ 1,3 Go de memoire au lieu de 4 Go) ;
 #  - sans carte NVIDIA : tout marche sur le processeur (plus lentement) ; l'export choisit l'encodeur du processeur.
 # Mesure legere : n'importe pas torch (lent a charger).
-"""Mesure de la capacite de l'ordinateur pour adapter les reglages de GLOU."""
+"""Mesure de la capacite de l'ordinateur pour adapter les reglages de GUELAGLOU."""
 import os
 
 GIB = 1024 ** 3

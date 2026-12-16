@@ -53,4 +53,4 @@ def main(report=print):
 
 if __name__ == "__main__":
     main()
-    print("Meta MMS installé. Redémarrez GLOU Vidéo.")
+    print("Meta MMS installé. Redémarrez GUELAGLOU Vidéo.")

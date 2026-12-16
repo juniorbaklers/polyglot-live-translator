@@ -1,4 +1,4 @@
-# GUIDE -- composants graphiques modernes de GLOU (Tkinter + Pillow, aucune dependance nouvelle).
+# GUIDE -- composants graphiques modernes de GUELAGLOU (Tkinter + Pillow, aucune dependance nouvelle).
 #  Tout suit la palette active (glou_theme) et se repeint tout seul quand elle change.
 #  - Polices : roles typographiques (title, section, card, label, body, small, button, badge, mono)
 #    -> font("title"), avec Segoe UI Variable si Windows 11 l'a, sinon Segoe UI.
@@ -7,7 +7,7 @@
 #  - Button, Toggle, Segmented, Card, ScrollArea, Scrollbar, Tooltip, Badge : composants.
 #  - toast(root, texte) : notification discrete ; message(...) : fenetre de dialogue moderne.
 #  - Les animations durent 150 a 250 ms (after() de Tkinter, l'interface reste fluide).
-"""Composants d'interface modernes pour GLOU (Tkinter)."""
+"""Composants d'interface modernes pour GUELAGLOU (Tkinter)."""
 import math
 import tkinter as tk
 import tkinter.font as tkfont
@@ -916,7 +916,7 @@ def bind_wheel(area, target):
 
 
 class ScrollArea(tk.Frame):
-    """Zone qui defile verticalement (contenu dans .inner) avec la barre fine de GLOU."""
+    """Zone qui defile verticalement (contenu dans .inner) avec la barre fine de GUELAGLOU."""
 
     def __init__(self, master, bg="bg", **kw):
         super().__init__(master, bd=0, highlightthickness=0, **kw)
@@ -1040,7 +1040,7 @@ class Badge(tk.Canvas):
 # ------------------------------------------------------------------ barre de titre Windows 11 assortie
 
 def style_titlebar(window, t=None):
-    """Windows 11 : barre de titre sombre ou claire, couleur du fond de GLOU (sinon : ne fait rien)."""
+    """Windows 11 : barre de titre sombre ou claire, couleur du fond de GUELAGLOU (sinon : ne fait rien)."""
     import sys
     if sys.platform != "win32":
         return

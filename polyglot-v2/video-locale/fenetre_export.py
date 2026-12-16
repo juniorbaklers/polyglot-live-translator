@@ -1,4 +1,4 @@
-# GUIDE -- Phase 5 : fenetre « Enregistrer la video traduite » de GLOU Video.
+# GUIDE -- Phase 5 : fenetre « Enregistrer la video traduite » de GUELAGLOU Video.
 #  - Onglet Style : choix du style, reglages (police, taille, couleurs, contour, ombre, fond, position,
 #    caracteres par ligne...), enregistrement de ses propres styles.
 #  - Onglet Texte des sous-titres : correction de l'original et de la traduction avant l'export
@@ -39,7 +39,7 @@ LAYOUTS = {"phrase": "1 à 2 lignes", "bilingue": "Bilingue (original au-dessus)
 
 
 class ExportWindow:
-    """Fenetre ouverte par le bouton « 🎬 Vidéo traduite » de GLOU Video.
+    """Fenetre ouverte par le bouton « 🎬 Vidéo traduite » de GUELAGLOU Video.
     app = la fenetre principale (App) : on y lit la video, les phrases, les langues."""
 
     def __init__(self, master, app, video, items, language, target, duration, start_time=0.0):

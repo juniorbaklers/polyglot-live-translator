@@ -1,4 +1,4 @@
-GLOU (anciennement Polyglot) - CREDITS ET LICENCES DES COMPOSANTS
+GUELAGLOU (anciennement Polyglot) - CREDITS ET LICENCES DES COMPOSANTS
 Mis a jour : 15 decembre 2026
 Statut du projet : usage personnel / non commercial (decision de l'auteur).
 ATTENTION : plusieurs composants ci-dessous (marques NC ou GPL) INTERDISENT ou
@@ -61,12 +61,12 @@ IA EN LIGNE (FACULTATIVE, desactivee par defaut)
   L'utilisateur fournit sa propre cle. Aucune cle n'est livree avec Polyglot.
 
 APPARENCE
-- Palettes et calcul des couleurs (glou_theme.py, glou-theme.js) : code GLOU, sans composant externe
-- Logo GLOU : dessine par le programme (Pillow)
-- 22 palettes, mode auto, themes perso, selecteur de couleurs (glou_apparence.py) : code GLOU
-- Composants modernes et icones au trait (glou_ui.py, glou_video_ui.py) : code GLOU, dessins
+- Palettes et calcul des couleurs (glou_theme.py, glou-theme.js) : code GUELAGLOU, sans composant externe
+- Logo GUELAGLOU : dessine par le programme (Pillow)
+- 22 palettes, mode auto, themes perso, selecteur de couleurs (glou_apparence.py) : code GUELAGLOU
+- Composants modernes et icones au trait (glou_ui.py, glou_video_ui.py) : code GUELAGLOU, dessins
   originaux inspires du style « Lucide » (aucun fichier Lucide copie)
-- Polices : Segoe UI Variable / Cascadia (fournies avec Windows, non distribuees par GLOU)
+- Polices : Segoe UI Variable / Cascadia (fournies avec Windows, non distribuees par GUELAGLOU)
 
 EXPORTATION (moteur_export.py, rendu_format.py) - aucun composant ajoute, tout vient de PyAV deja installe
 - PyAV ............................................. BSD-3 ; FFmpeg ...................... LGPL-2.1+
@@ -84,7 +84,7 @@ EXPORTATION (moteur_export.py, rendu_format.py) - aucun composant ajoute, tout v
 - uharfbuzz 0.57 (Apache-2.0) / HarfBuzz (MIT) : mise en forme du chinois, japonais, coreen, arabe,
   persan, hindi, amharique dans les PDF (accord du 15/12/2026) ; polices de Windows (non distribuees)
 - OpenCV 5.1 headless (Apache-2.0) + modele YuNet (MIT, models/yunet) : recadrage intelligent guide par les visages
-- XLSX : ecrit par GLOU (zipfile, bibliotheque standard) ; DOCX : python-docx (MIT) ;
+- XLSX : ecrit par GUELAGLOU (zipfile, bibliotheque standard) ; DOCX : python-docx (MIT) ;
   PDF : pages dessinees avec Pillow (MIT-CMU)
 
 EXTENSION CHROME

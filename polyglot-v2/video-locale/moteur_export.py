@@ -1,4 +1,4 @@
-# GUIDE -- moteur d'exportation de GLOU Video (sans interface ; utilise par centre_export.py).
+# GUIDE -- moteur d'exportation de GUELAGLOU Video (sans interface ; utilise par centre_export.py).
 #  - CONTENTS      : ce que l'on peut exporter (video traduite + sous-titres, doublage, audio seul, fichiers...).
 #  - FORMATS       : conteneurs video (MP4, MOV, MKV, AVI, WebM, GIF), audio, sous-titres, transcription.
 #  - QUALITIES     : niveaux de qualite (Economique ... Sans perte) -> reglages de chaque encodeur.
@@ -9,7 +9,7 @@
 # Le fichier d'origine n'est jamais modifie ; on ecrit dans un fichier temporaire, renomme a la fin.
 # Licences : PyAV (BSD-3) / FFmpeg (LGPL) ; SVT-AV1 (BSD-2 + brevets AOM) ; libvpx (BSD-3) ; LAME (LGPL) ;
 #            Opus (BSD-3) ; FLAC (BSD-3) ; libx264 / libx265 (GPL, autorises par l'utilisateur le 15/12/2026).
-"""Moteur d'exportation de GLOU Video : video, audio, sous-titres et transcription."""
+"""Moteur d'exportation de GUELAGLOU Video : video, audio, sous-titres et transcription."""
 import csv
 import io
 import json
@@ -391,18 +391,18 @@ def write_subtitles(path, items, fmt, style=None, size=(1920, 1080), target=None
         s = ev.full_style(style)
         font_name = "Arial"
         size_px = max(12, int(s["size"] / 100 * size[1]))
-        lines = ["[Script Info]", "; Cree par GLOU Video", "ScriptType: v4.00", f"PlayResX: {size[0]}", f"PlayResY: {size[1]}", "",
+        lines = ["[Script Info]", "; Cree par GUELAGLOU Video", "ScriptType: v4.00", f"PlayResX: {size[0]}", f"PlayResY: {size[1]}", "",
                  "[V4 Styles]",
                  "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, TertiaryColour, BackColour, Bold, Italic, "
                  "BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, AlphaLevel, Encoding",
-                 f"Style: GLOU,{font_name},{size_px},{_ssa_color(s['color'])},{_ssa_color(s['highlight'])},"
+                 f"Style: GUELAGLOU,{font_name},{size_px},{_ssa_color(s['color'])},{_ssa_color(s['highlight'])},"
                  f"{_ssa_color(s['outline_color'])},{_ssa_color(s['shadow_color'])},-1,0,1,2,1,2,30,30,{int(size[1] * 0.06)},0,1",
                  "", "[Events]", "Format: Marked, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text"]
         for item in items:
             text = item["translation"]
             if bilingual and item.get("original") and item["original"] != text:
                 text = item["original"] + r"\N" + text
-            lines.append(f"Dialogue: Marked=0,{ev.ass_time(item['start'])},{ev.ass_time(item['end'])},GLOU,,0000,0000,0000,,{text}")
+            lines.append(f"Dialogue: Marked=0,{ev.ass_time(item['start'])},{ev.ass_time(item['end'])},GUELAGLOU,,0000,0000,0000,,{text}")
         path.write_text("\n".join(lines) + "\n", encoding="utf-8-sig")
         return path
     raise ValueError(f"Format de sous-titres inconnu : {fmt}")
@@ -582,27 +582,27 @@ def _write_pdf_text(path, rows, lang, title, target):
     bold = ev.find_font("segoeuib.ttf") or regular
     pdf = FPDF(format="A4")
     pdf.set_auto_page_break(True, margin=18)
-    pdf.add_font("GLOU", "", regular)
-    pdf.add_font("GLOU", "B", bold)
+    pdf.add_font("GUELAGLOU", "", regular)
+    pdf.add_font("GUELAGLOU", "B", bold)
     if target in COMPLEX_SCRIPTS:
         if not any(_add_font_file(pdf, "ECRITURE", name) for name in SCRIPT_PDF_FONTS[target]):
             raise RuntimeError("aucune police Windows pour cette écriture")
         pdf.set_fallback_fonts(["ECRITURE"])
         pdf.set_text_shaping(True)               # demande uharfbuzz ; sinon exception -> pages image
     pdf.add_page()
-    pdf.set_font("GLOU", "B", 18)
+    pdf.set_font("GUELAGLOU", "B", 18)
     pdf.multi_cell(0, 10, title, new_x="LMARGIN", new_y="NEXT")
     pdf.ln(3)
     for row in rows:
         main = row["original"] if lang == "original" else row["traduction"]
-        pdf.set_font("GLOU", "", 8.5)
+        pdf.set_font("GUELAGLOU", "", 8.5)
         pdf.set_text_color(107, 114, 128)
         pdf.cell(0, 5, row["debut"][:8], new_x="LMARGIN", new_y="NEXT")
-        pdf.set_font("GLOU", "", 11)
+        pdf.set_font("GUELAGLOU", "", 11)
         pdf.set_text_color(17, 24, 39)
         pdf.multi_cell(0, 6, main, new_x="LMARGIN", new_y="NEXT")
         if lang == "bilingual" and row["original"] and row["original"] != row["traduction"]:
-            pdf.set_font("GLOU", "", 9.5)
+            pdf.set_font("GUELAGLOU", "", 9.5)
             pdf.set_text_color(107, 114, 128)
             pdf.multi_cell(0, 5, row["original"], new_x="LMARGIN", new_y="NEXT")
         pdf.ln(2.5)
@@ -785,7 +785,7 @@ def open_video_encoder(out, job, w, h, fps, notes, progress):
             stream.time_base = 1 / rate
             stream.codec_context.time_base = 1 / rate
             if index > 0:
-                notes.append(f"Le moteur demandé n'a pas accepté ce format : GLOU a utilisé {ENGINES.get(engine, engine)} ({name}).")
+                notes.append(f"Le moteur demandé n'a pas accepté ce format : GUELAGLOU a utilisé {ENGINES.get(engine, engine)} ({name}).")
             return stream, name, engine
         except Exception as error:
             notes.append(f"{name} refusé : {error}")
@@ -996,7 +996,7 @@ def _render_video(job, items, target, temporary, progress, cancel, pause, notes)
                 try:
                     sub_input = av.open(str(side))
                     sub_stream = out.add_stream_from_template(sub_input.streams.subtitles[0])
-                    sub_stream.metadata["title"] = "Sous-titres GLOU"
+                    sub_stream.metadata["title"] = "Sous-titres GUELAGLOU"
                     if job.get("target"):
                         sub_stream.metadata["language"] = job["target"]
                 except Exception as error:

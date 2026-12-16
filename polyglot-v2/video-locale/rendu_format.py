@@ -8,7 +8,7 @@
 #  - SAFE_ZONES : marges que les boutons des plateformes recouvrent (sous-titres places en dehors).
 #  - text_layout() : adapte les sous-titres (taille, caracteres par ligne, marges) au cadre de sortie.
 # Aucune dependance nouvelle : Pillow + numpy (deja installes).
-"""Formats, resolutions et cadrage de GLOU Video (apercu et export)."""
+"""Formats, resolutions et cadrage de GUELAGLOU Video (apercu et export)."""
 import math
 from pathlib import Path
 

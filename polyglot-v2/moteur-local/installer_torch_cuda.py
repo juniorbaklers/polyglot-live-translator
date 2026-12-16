@@ -2,7 +2,7 @@
 
 Remplace torch « processeur » par la meme version de torch pour CUDA (environ 2,5 Go, licence BSD-3).
 Verifie ensuite un vrai calcul sur la carte ; en cas d'echec, remet automatiquement la version processeur.
-Sans carte NVIDIA : ne fait rien (GLOU marche deja sur le processeur).
+Sans carte NVIDIA : ne fait rien (GUELAGLOU marche deja sur le processeur).
 
 Usage : double-cliquer INSTALLER_CARTE_NVIDIA.cmd (Internet necessaire une fois).
 """
@@ -19,7 +19,7 @@ def pip(*args):
 def main():
     import capacite
     if not capacite.cuda():
-        print("Aucune carte NVIDIA utilisable : rien à faire, GLOU utilise le processeur.")
+        print("Aucune carte NVIDIA utilisable : rien à faire, GUELAGLOU utilise le processeur.")
         return
     import torch
     if torch.cuda.is_available():
@@ -30,7 +30,7 @@ def main():
         print(f"Essai de torch {version} pour CUDA ({tag})…", flush=True)
         if pip("--no-deps", "--force-reinstall", f"torch=={version}", "--index-url", f"https://download.pytorch.org/whl/{tag}") == 0:
             if subprocess.run([sys.executable, "-c", CHECK]).returncode == 0:
-                print("Carte NVIDIA activée pour Meta MMS. Redémarrez GLOU Vidéo.")
+                print("Carte NVIDIA activée pour Meta MMS. Redémarrez GUELAGLOU Vidéo.")
                 return
     print("La carte n'a pas pu être utilisée : retour à la version processeur.")
     pip("--no-deps", "--force-reinstall", f"torch=={version}", "--index-url", "https://download.pytorch.org/whl/cpu")
