@@ -1304,6 +1304,12 @@ class App:
         self.import_button = ui.Button(inner, "Importer une vidéo", "upload", self.choose, variant="outline", bg="toolbar",
                                        tooltip="Ouvrir une vidéo ou un son de votre ordinateur")
         self.import_button.pack(side="left")
+        # Lien YouTube, Facebook, TikTok... (lien_video.py, yt-dlp) : aussi avec Ctrl+V sur la fenetre
+        self.link_button = ui.Button(inner, "Coller un lien", "link", self.open_link, variant="outline", bg="toolbar",
+                                     tooltip="Lire une vidéo à partir d'un lien (YouTube, Facebook, TikTok…) — ou Ctrl+V")
+        self.link_button.pack(side="left", padx=(S(8), 0))
+        self.root.bind("<Control-v>", self.paste_link, add="+")
+        self.root.bind("<Control-V>", self.paste_link, add="+")
         langs = theme.paint(tk.Frame(inner), bg="toolbar")
         self.langs = langs
         langs.pack(side="left", padx=(S(14), 0))
@@ -1352,7 +1358,7 @@ class App:
     def toolbar_level(self, level):
         """Applique un niveau de repli (0 = tout visible ... 7 = le plus compact)."""
         S = lambda px: ui.S(self.root, px)
-        for widget in (self.brand, self.import_button, self.langs, self.quality_box):
+        for widget in (self.brand, self.import_button, self.link_button, self.langs, self.quality_box):
             widget.pack_forget()
         for widget in (self.export_button, self.preview_button, self.more_button, self.theme_button, self.ai_button,
                        self.wait_box):
@@ -1366,6 +1372,8 @@ class App:
             self.logo_label.pack_configure(padx=(0, S(12)))
         self.import_button.set_text("" if level >= 7 else "Importer une vidéo")
         self.import_button.pack(side="left")
+        self.link_button.set_text("" if level >= 6 else "Coller un lien")
+        self.link_button.pack(side="left", padx=(S(8), 0))
         for select in (self.source, self.target):
             select.fixed_width = 150 if level >= 6 else 190
             select.draw()
@@ -2237,6 +2245,31 @@ class App:
                         "Mode 100 % local (gratuit et privé). « Assistant IA » pour une traduction plus fluide.")
 
     # ---- fichiers
+    def open_link(self, url=""):
+        """Fenetre « Lire une vidéo à partir d'un lien » (connexion Internet necessaire)."""
+        try:
+            import lien_video
+        except ImportError as error:
+            ui.message(self.root, "error", "Module manquant", "Le module de lecture des liens est absent.", details=str(error))
+            return
+        if self.audio and self.audio.playing:
+            self.toggle()
+        lien_video.open_dialog(self, url)
+
+    def paste_link(self, event=None):
+        """Ctrl+V sur la fenetre (hors champ de texte) : si le presse-papiers contient un lien, on l'ouvre."""
+        focus = self.root.focus_get()
+        if isinstance(focus, (tk.Entry, tk.Text, ttk.Entry)):
+            return
+        try:
+            text = self.root.clipboard_get().strip()
+        except tk.TclError:
+            return
+        import lien_video
+        if lien_video.looks_like_url(text):
+            self.open_link(text)
+            return "break"
+
     def choose(self):
         start = Path(self.video).parent if self.video else Path.home() / "Videos"
         path = filedialog.askopenfilename(title="Importer une vidéo", initialdir=str(start), filetypes=MEDIA_TYPES)

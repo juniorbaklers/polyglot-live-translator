@@ -526,7 +526,7 @@ class VideoScreen(tk.Canvas):
             self.create_text(W / 2, H / 2 + S(self, 22), text=text, fill="#F3F4F6", font=font("section"), tags="overlay",
                              justify="center")
             if not getattr(self, "_placeholder_text", None):
-                self.create_text(W / 2, H / 2 + S(self, 50), text="Cliquez ici ou utilisez « Importer une vidéo »",
+                self.create_text(W / 2, H / 2 + S(self, 50), text="Cliquez ici pour une vidéo de l'ordinateur · ou collez un lien YouTube… avec Ctrl+V",
                                  fill="#9CA3AF", font=font("small"), tags="overlay")
             self.configure(cursor="hand2")
             return

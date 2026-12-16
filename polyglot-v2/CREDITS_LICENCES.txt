@@ -34,6 +34,8 @@ VOIX (lecture a voix haute et DOUBLAGE de la video, Phase 5.10)
 - Meta MMS-TTS (facebook/mms-tts-*) .............. CC-BY-NC-4.0 (NON COMMERCIAL)
 - Meta MMS ASR (facebook/mms-1b-all) ............ CC-BY-NC-4.0 (NON COMMERCIAL) ; reconnaissance du dioula,
   wolof, igbo, bambara, akan, ewe, moore, peul, zoulou, kinyarwanda (accord du 16/12/2026, models/mms-1b-all)
+- yt-dlp (Unlicense, domaine public) : lecture de videos a partir d'un lien (YouTube, Facebook, TikTok...),
+  lance dans un processus separe ; accord du 16/12/2026. A utiliser selon les conditions de chaque site.
 - PyTorch 2.14.1 pour CUDA 13.0 (BSD-3) + bibliotheques CUDA de NVIDIA incluses dans le paquet (licence NVIDIA,
   redistribuable) : Meta MMS sur la carte NVIDIA (installe le 16/12/2026 ; INSTALLER_CARTE_NVIDIA.cmd, facultatif)
 - transformers (Hugging Face) .................... Apache-2.0
