@@ -1387,6 +1387,26 @@ def message(root, kind, title, text, details=None, buttons=None, default=None):
     return modal.show()
 
 
+def ask_long_text(root, title, text, value="", ok="Valider", height=12):
+    """Fenetre de saisie sur plusieurs lignes (paroles d'un chant...). Renvoie le texte (peut etre vide) ou None."""
+    t = theme.current()
+    modal = Modal(root, width=620)
+    tk.Label(modal.body, text=title, bg=t["surface"], fg=t["text"], font=font("section"), anchor="w").pack(fill="x")
+    tk.Label(modal.body, text=text, bg=t["surface"], fg=t["muted"], font=font("body"), anchor="w", justify="left",
+             wraplength=S(root, 560)).pack(fill="x", pady=(S(root, 4), S(root, 10)))
+    area = tk.Text(modal.body, height=height, wrap="word", bg=t["surface2"], fg=t["text"], relief="flat",
+                   font=font("body"), insertbackground=t["text"], padx=S(root, 8), pady=S(root, 6))
+    area.pack(fill="both", expand=True)
+    area.insert("1.0", value)
+    area.after(50, area.focus_set)
+    row = tk.Frame(modal.body, bg=t["surface"])
+    row.pack(fill="x", pady=(S(root, 14), 0))
+    Button(row, ok, "check", lambda: modal.close(area.get("1.0", "end").strip()), variant="primary",
+           bg="surface").pack(side="right")
+    Button(row, "Annuler", None, lambda: modal.close(None), bg="surface").pack(side="right", padx=(0, S(root, 8)))
+    return modal.show()
+
+
 def ask_text(root, title, text, value="", ok="Valider"):
     """Petite fenetre de saisie (nom d'une palette...). Renvoie le texte ou None."""
     t = theme.current()

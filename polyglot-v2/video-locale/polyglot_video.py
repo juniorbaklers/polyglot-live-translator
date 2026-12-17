@@ -430,6 +430,95 @@ def song_piece(engine, text, language, target):
     return result
 
 
+# ---- Paroles connues d'un chant (traduction de reference collee par l'utilisateur)
+_LYRIC_STOP = {"le", "la", "les", "l", "de", "du", "des", "d", "un", "une", "et", "est", "c", "ce", "il", "elle", "on",
+               "nous", "vous", "tu", "je", "j", "a", "au", "aux", "en", "sur", "sa", "son", "ses", "que", "qu", "oh",
+               "the", "is", "a", "of", "and", "he", "we", "you", "it", "s"}
+
+
+def _lyric_keys(text):
+    import unicodedata
+    plain = unicodedata.normalize("NFD", text.lower())
+    plain = "".join(c for c in plain if unicodedata.category(c) != "Mn")
+    return {w[:5] for w in _re.findall(r"[a-z]+", plain) if w not in _LYRIC_STOP}
+
+
+def lyric_clauses(text):
+    """Lignes de reference decoupees en propositions (virgule, point) : chaque morceau peut remplacer une ligne."""
+    clauses = []
+    for line in text.splitlines():
+        line = line.strip(" \t-–•")
+        if not line:
+            continue
+        clauses.append(line)
+        parts = [p.strip() for p in _re.split(r"(?<=[,.;!?])\s+", line) if p.strip()]
+        if len(parts) > 1:
+            clauses.extend(p for p in parts if len(p.split()) >= 3)   # pas de morceau d'un ou deux mots
+    unique = []
+    for c in clauses:
+        if c not in unique:
+            unique.append(c)
+    return unique
+
+
+def best_lyric(sentence, clauses):
+    """Proposition de reference qui dit la meme chose que cette phrase traduite, sinon None."""
+    mine = _lyric_keys(sentence)
+    if not mine:
+        return None
+    best, best_score = None, (0, 0.0, 0.0, -9.0)
+    for clause in clauses:
+        theirs = _lyric_keys(clause)
+        if not theirs:
+            continue
+        common = len(mine & theirs)
+        if common < 2 and mine != theirs:
+            continue
+        # la reference doit etre couverte a moitie, et la phrase traduite a 40 % (mots mal entendus tolérés)
+        if common / len(theirs) < 0.5 or common / len(mine) < 0.4:
+            continue
+        length = len(clause.split()) / max(1, len(sentence.split()))
+        if not 0.5 <= length <= 2.0:
+            continue
+        # a egalite : la reference qui n'ajoute pas d'idee absente de la phrase, puis la longueur la plus proche
+        score = (common, round(min(common / len(mine), common / len(theirs)), 2), -len(theirs - mine),
+                 -abs(length - 1))
+        if score > best_score:
+            best, best_score = clause, score
+    return best
+
+
+def apply_lyrics(translation, clauses):
+    """Remplace chaque phrase de la traduction par la ligne de reference correspondante quand il y en a une."""
+    # deux vers colles sans ponctuation (« … de tous Nous chantons … ») : coupes avant le debut du second
+    pieces = [p for p in _re.split(r"(?<=[.!?])\s+|\s+(?=(?:Nous|Vous|Tu|Il|Elle|On|Je|J'|C'est|Oui|Dites|Chantez)\b)",
+                                  translation) if p and p.strip()]
+    if len(pieces) <= 1:
+        whole = best_lyric(translation, clauses)
+        return _fix_lyric_case(whole, translation) if whole else translation
+    out = []
+    for piece in pieces:
+        found = best_lyric(piece, clauses)
+        out.append(_fix_lyric_case(found, piece) if found else piece)
+    return " ".join(out)
+
+
+def _fix_lyric_case(text, sentence=""):
+    text = text.strip().rstrip(",;")
+    if sentence.rstrip()[-1:] in ".!?" and text[-1:] not in ".!?":
+        text += sentence.rstrip()[-1:]
+    if text.lower().startswith("est "):
+        # « Est le seigneur des armées » (suite d'un vers) : on garde le sujet de la phrase (« C'est », « Il est »)
+        at = sentence.lower().find("est ")
+        if at > 0:
+            text = sentence[:at] + text[:1].lower() + text[1:]
+    return text[:1].upper() + text[1:]
+
+
+def lyrics_path(video):
+    return Path(f"{video}.paroles.txt")
+
+
 def media_title(video):
     """Titre de la video (page du site pour un lien, sinon nom du fichier)."""
     try:
@@ -1779,6 +1868,9 @@ class App:
         options.append(("ocr", "Lire les sous-titres déjà dans la vidéo", "captions"))
         song_state = {"auto": "automatique", "oui": "activé", "non": "désactivé"}[self.prefs.get("mode_chant", "auto")]
         options.append(("chant", f"Mode chant (paroles de chansons) : {song_state}", "music"))
+        if self.video:
+            known = " (collées)" if getattr(self, "lyric_clauses", None) else ""
+            options.append(("paroles", f"Traduction connue des paroles{known}…", "file-text"))
         options.append(("appris", "Ce que GUELAGLOU a appris", "sparkles"))
         options.append(("restart", "Redémarrer GUELAGLOU (après une mise à jour)", "refresh"))
         if self._compact >= 3:
@@ -1800,6 +1892,8 @@ class App:
                 self.show_learning()
             elif value == "chant":
                 self.song_menu(self.more_button)
+            elif value == "paroles":
+                self.ask_lyrics()
             elif value == "restart":
                 self.restart_app()
             elif value == "ai":
@@ -2926,6 +3020,12 @@ class App:
         self.track_select.set_values([(i, label) for i, label in enumerate(self.tracks)] or [(0, "Aucune piste")], 0)
         self.track_select.set_enabled(len(self.tracks) > 1)
         self.responsive_controls(force=True)
+        self.lyric_clauses = []
+        try:
+            if lyrics_path(path).is_file():
+                self.lyric_clauses = lyric_clauses(lyrics_path(path).read_text(encoding="utf-8"))
+        except Exception:
+            pass
         self.load_cache()
         self.audio = AudioPlayer(path, duration, has_audio, self.tmpdir, track=0, speed=self.speed)
         self.apply_volume()
@@ -2966,6 +3066,47 @@ class App:
         self.transcriber.playhead = self.audio.position() if self.audio else 0.0
         self.transcriber.start()
         self.draw_coverage()
+
+    def ask_lyrics(self):
+        """Traduction connue d'un chant (collee par l'utilisateur) : chaque ligne reconnue est remplacee par la ligne
+        de reference qui dit la meme chose (refrains compris). Gardee a cote de la video (<video>.paroles.txt)."""
+        path = lyrics_path(self.video)
+        try:
+            current = path.read_text(encoding="utf-8") if path.is_file() else ""
+        except OSError:
+            current = ""
+        text = ui.ask_long_text(self.root, "Traduction connue des paroles",
+                                "Collez la traduction juste du chant, un vers par ligne (dans la langue de traduction). "
+                                "GUELAGLOU remplace chaque ligne traduite par le vers qui dit la même chose, partout où il "
+                                "revient. Les lignes corrigées à la main ne sont pas touchées. Laissez vide pour retirer.",
+                                current, ok="Appliquer")
+        if text is None:
+            return
+        try:
+            if text.strip():
+                path.write_text(text.strip() + "\n", encoding="utf-8")
+            elif path.is_file():
+                path.unlink()
+        except OSError as error:
+            ui.message(self.root, "error", "Enregistrement impossible", str(error))
+            return
+        self.lyric_clauses = lyric_clauses(text)
+        changed = 0
+        for item in self.items:
+            if item.get("modifie") or not self.lyric_clauses:
+                continue
+            new = apply_lyrics(item["translation"], self.lyric_clauses)
+            if new != item["translation"]:
+                item["translation"], changed = new, changed + 1
+        if not self.lyric_clauses:
+            ui.toast(self.root, "Paroles retirées. Changez de mode chant ou de langue pour retraduire.", "info")
+            return
+        self.transcript.relayout()
+        self.dirty = True
+        self.save_cache(force=True)
+        self.show_subtitle(force=True)
+        ui.toast(self.root, f"Paroles appliquées : {changed} ligne{'s' if changed > 1 else ''} remplacée"
+                 f"{'s' if changed > 1 else ''}. Les suivantes le seront aussi.", "success")
 
     def song_active(self, title=None):
         mode = self.prefs.get("mode_chant", "auto")
@@ -3529,6 +3670,8 @@ class App:
             if item.get("modifie"):
                 return                          # une correction faite a la main n'est jamais remplacee
             item["original"], item["translation"] = fix["original"], fix["translation"]
+            if getattr(self, "lyric_clauses", None):
+                item["translation"] = apply_lyrics(item["translation"], self.lyric_clauses)
             self.transcript.relayout()
             self.dirty = True
             if item is self.current_item:
@@ -3571,6 +3714,8 @@ class App:
         target = TARGETS[self.target.current()][1]
         if item.get("cible") and item["cible"] != target:
             return
+        if getattr(self, "lyric_clauses", None) and not item.get("modifie"):
+            item["translation"] = apply_lyrics(item["translation"], self.lyric_clauses)   # paroles connues du chant
         index = bisect.bisect_left(self.starts, item["start"])
         if index < len(self.starts) and abs(self.starts[index] - item["start"]) < 0.01:
             return
