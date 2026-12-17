@@ -326,6 +326,84 @@ SONG_WORDS_FR = {"holy": "saint", "glory": "gloire", "hallelujah": "alléluia", 
                  "grace": "grâce", "mercy": "miséricorde", "love": "amour", "sing": "chantez", "come": "viens"}
 
 
+def translation_cloud_ready():
+    try:
+        import cloud_ai
+        return cloud_ai.translation_enabled()
+    except Exception:
+        return False
+
+
+class Lyrics:
+    """Paroles deja entendues dans le chant. Un vers revient souvent (refrain) : quand un mot y differe une seule
+    fois alors que les autres fois disent autre chose (« love » 1 fois / « Lord » 3 fois dans « I saw the _ »),
+    la version la plus entendue l'emporte."""
+
+    def __init__(self):
+        self.lines = []                       # (debut, texte)
+
+    @staticmethod
+    def words(text):
+        return [w.lower() for w in _re.findall(r"[^\W_]+(?:'[^\W_]+)?", text)]
+
+    def counts(self, before, after):
+        """Mots entendus entre ces voisins (2 mots avant, 2 mots apres), dans toutes les lignes."""
+        seen = {}
+        for _when, text in self.lines:
+            tokens = self.words(text)
+            for i in range(2, len(tokens) - 2):
+                if tuple(tokens[i - 2:i]) == before and tuple(tokens[i + 1:i + 3]) == after:
+                    seen[tokens[i]] = seen.get(tokens[i], 0) + 1
+        return seen
+
+    def better(self, text):
+        """(mot faux, bon mot, mot d'avant) pour cette ligne d'apres les autres lignes, sinon None.
+        Le contexte est large (2 mots de chaque cote) pour ne corriger que des vers vraiment repetes."""
+        tokens = self.words(text)
+        for i in range(2, len(tokens) - 2):
+            seen = self.counts(tuple(tokens[i - 2:i]), tuple(tokens[i + 1:i + 3]))
+            mine = seen.get(tokens[i], 0)
+            best = max(seen.items(), key=lambda kv: kv[1], default=(None, 0))
+            # la version majoritaire doit etre entendue au moins 2 fois et plus souvent que celle-ci
+            if best[0] and best[0] != tokens[i] and best[1] >= 2 and best[1] > mine and len(best[0]) > 1:
+                return tokens[i], best[0], tokens[i - 1]
+        return None
+
+    def cased(self, word):
+        """Le mot comme il est ecrit le plus souvent dans les paroles (« Lord » et non « lord »)."""
+        forms = {}
+        for _when, text in self.lines:
+            for found in _re.findall(r"(?i)\b" + _re.escape(word) + r"\b", text):
+                forms[found] = forms.get(found, 0) + 1
+        return max(forms.items(), key=lambda kv: (kv[1], kv[0][:1].isupper()))[0] if forms else word
+
+    def replace(self, text, wrong, right, before):
+        right = self.cased(right)
+
+        def swap(match):
+            word = match.group(2)
+            fixed = right[:1].upper() + right[1:] if word[:1].isupper() else right
+            return match.group(1) + fixed
+        return _re.sub(r"(?i)(\b" + _re.escape(before) + r"\W+)(" + _re.escape(wrong) + r")\b", swap, text, count=1)
+
+    def correct(self, text):
+        found = self.better(text)
+        return self.replace(text, *found) if found else text
+
+    def add(self, start, text):
+        """Ajoute une ligne ; renvoie les corrections a faire dans les lignes deja affichees."""
+        self.lines.append((start, text))
+        fixes = []
+        for index, (when, old) in enumerate(self.lines[:-1]):
+            found = self.better(old)
+            if found:
+                new = self.replace(old, *found)
+                if new != old:
+                    self.lines[index] = (when, new)
+                    fixes.append((when, old, new))
+        return fixes
+
+
 def song_piece(engine, text, language, target):
     """Traduit un morceau de vers ; un mot simplement repete (« Holy, holy, holy ») est traduit une fois."""
     words = _re.findall(r"[^\W\d_]+(?:'[^\W\d_]+)?", text)
@@ -340,7 +418,16 @@ def song_piece(engine, text, language, target):
         first = one[:1].upper() + one[1:]
         end = text.rstrip()[-1:] if text.rstrip()[-1:] in ".!?," else ""
         return ", ".join([first] + [one.lower()] * (len(words) - 1)) + end
-    return (engine.translate_text(text, language, target, final=True) or text).strip()
+    result = (engine.translate_text(text, language, target, final=True) or text).strip()
+    if target == "fr" and "?" not in text and result.startswith(("Est-ce que ", "Est-ce qu'")):
+        # chant : « Is the Lord of hosts » (le debut du vers est tombe) n'est pas une question
+        if result.startswith("Est-ce que "):
+            result = "C'est " + result[len("Est-ce que "):]
+        else:                                   # « Est-ce qu'il est saint » -> « Il est saint »
+            rest = result[len("Est-ce qu'"):]
+            result = rest[:1].upper() + rest[1:]
+        result = result.rstrip(" ?")
+    return result
 
 
 def media_title(video):
@@ -990,6 +1077,7 @@ class Transcriber(threading.Thread):
                  title=""):
         super().__init__(daemon=True)
         self.song, self.title = song, title
+        self.lyrics = Lyrics()
         self.path, self.duration = path, duration
         self.source, self.target = source, target
         self.model_name, self.beam = quality[1], quality[2]
@@ -1000,6 +1088,21 @@ class Transcriber(threading.Thread):
         self.stopped = False
         self.model_used = None
         self.recent = []
+
+    def fix_earlier_lyrics(self, engine, start, text):
+        """Un vers entendu plusieurs fois corrige les fois ou il a ete mal entendu (« I saw the love » au tout
+        debut, alors que le refrain dit ensuite trois fois « I saw the Lord ») : la ligne deja affichee est corrigee."""
+        for when, old, new in self.lyrics.add(start, text):
+            try:
+                if getattr(self, "cloud_only", False) or translation_cloud_ready():
+                    import cloud_ai
+                    translation = cloud_ai.translate(new, self.language, self.target, history=self.recent)
+                else:
+                    parts = [part for part in _re.split(r"(?<=[.!?])\s+", new) if part.strip()]
+                    translation = " ".join(song_piece(engine, part, self.language, self.target) for part in parts)
+                self.emit("fix", {"start": when, "original": new, "translation": translation, "avant": old})
+            except Exception:
+                log("Mode chant (correction d'un vers) : " + traceback.format_exc())
 
     def song_second_chance(self, model, audio, language, length, found):
         """Chant : un passage bien audible qui donne tres peu de texte (essai du 17/12 : 30 s de refrain
@@ -1331,6 +1434,7 @@ class Transcriber(threading.Thread):
                 sentences = merge_lines(accepted, 6.0, 16) if mms is not None else merge_lines(accepted)
                 if self.song:
                     sentences = join_fragments(sentences)
+                    sentences = [(a, b, self.lyrics.correct(text)) for a, b, text in sentences]
                 translations = None
                 if self.language not in (None, self.target) and sentences:
                     translations = self.translate_together([t for _, _, t in sentences])
@@ -1367,6 +1471,8 @@ class Transcriber(threading.Thread):
                     self.recent = (self.recent + [translation])[-4:]
                     self.emit("item", {"start": round(start + a, 3), "end": round(start + b, 3),
                                               "original": text, "translation": translation, "cible": self.target})
+                    if self.song:
+                        self.fix_earlier_lyrics(engine, round(start + a, 3), text)
                 if self.stopped:
                     break
                 self.cover(start, covered_to)
@@ -3415,6 +3521,20 @@ class App:
             self.subtitle.configure(text="", fg=SUB_COLOR, font=(ui._families.get("display-bold", "Segoe UI"), self.sub_size, "bold"))
 
     # ---- messages du traducteur
+    def apply_fix(self, fix):
+        """Mode chant : un vers deja affiche, mal entendu, est corrige (paroles entendues plusieurs fois)."""
+        index = bisect.bisect_left(self.starts, fix["start"] - 0.01)
+        if index < len(self.items) and abs(self.items[index]["start"] - fix["start"]) < 0.05:
+            item = self.items[index]
+            if item.get("modifie"):
+                return                          # une correction faite a la main n'est jamais remplacee
+            item["original"], item["translation"] = fix["original"], fix["translation"]
+            self.transcript.relayout()
+            self.dirty = True
+            if item is self.current_item:
+                self.show_subtitle(force=True)
+            log(f"Mode chant : « {fix['avant']} » corrigé en « {fix['original']} »")
+
     def join_cut_sentence(self, item, index):
         """Phrase coupee en deux par deux passages de traduction differents (la traduction a rattrape la lecture) :
         les deux morceaux sont reunis en une seule ligne (sous-titres et voix sans cassure). Vrai si reunie."""
@@ -3509,6 +3629,8 @@ class App:
                 self.status.set(f"Langue de la vidéo : {LANG_NAMES.get(data, data)}.")
         elif kind == "item":
             self.add_item(data)
+        elif kind == "fix":
+            self.apply_fix(data)
         elif kind == "covered":
             self.covered = data
             self.draw_coverage()
