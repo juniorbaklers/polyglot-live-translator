@@ -766,6 +766,11 @@ class ExportWindow:
             elif kind == "done":
                 finished = True
                 self.draw_progress(1.0)
+                try:
+                    import mes_travaux                 # « Mes travaux » : retrouver plus tard les fichiers exportes
+                    mes_travaux.add_exports(self.app.video, event[1])
+                except Exception:
+                    pass
                 names = "\n".join(str(p) for p in event[1])
                 self.status.set("Terminé. " + getattr(self, "last_info", ""))
                 choice = ui.message(self.win, "success", "Votre vidéo est prête !",

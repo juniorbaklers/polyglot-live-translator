@@ -1975,6 +1975,11 @@ class ProgressModal:
             self.minimized.destroy()
             self.minimized = None
         self.modal.close("fini")
+        try:
+            import mes_travaux                         # « Mes travaux » : retrouver plus tard les fichiers exportes
+            mes_travaux.add_exports(self.app.video, [r["path"] for r in self.results if r.get("path")])
+        except Exception:
+            pass
         if self.cancel.is_set() and not self.results:
             ui.toast(self.root, "Exportation annulée. Aucun fichier partiel n'a été laissé.", "info", 4000)
             return

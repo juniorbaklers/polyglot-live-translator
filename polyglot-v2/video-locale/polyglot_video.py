@@ -1730,6 +1730,8 @@ class App:
         root.bind("<Control-F5>", lambda e: self.restart_app())
         root.bind("<Escape>", lambda e: self.toggle_fullscreen(False))
         root.bind("<Control-f>", lambda e: self.focus_search())
+        root.bind("<Control-h>", self.show_works)
+        root.bind("<Control-H>", self.show_works)
         root.protocol("WM_DELETE_WINDOW", self.close)
         root.after(15, self.tick)
         root.after(150, self.poll)
@@ -1737,6 +1739,8 @@ class App:
         if initial:
             root.after(300, lambda: self.open(Path(initial)))
             root.after(400, lambda: self.resume_after_refresh(initial))
+        else:
+            root.after(900, self.startup_works)
 
     # ---- construction
     def build_toolbar(self):
@@ -1800,6 +1804,11 @@ class App:
         self.link_button = ui.Button(inner, "Coller un lien", "link", self.open_link, variant="outline", bg="toolbar",
                                      tooltip="Lire une vidéo à partir d'un lien (YouTube, Facebook, TikTok…) — ou Ctrl+V")
         self.link_button.pack(side="left", padx=(S(8), 0))
+        # Mes travaux : videos deja traduites, gardees apres la fermeture (mes_travaux.py)
+        self.works_button = ui.Button(inner, "Mes travaux", "clock", self.show_works, variant="outline", bg="toolbar",
+                                      tooltip="Vos vidéos déjà traduites, à reprendre là où vous vous étiez arrêté "
+                                              "(Ctrl+H)")
+        self.works_button.pack(side="left", padx=(S(8), 0))
         self.root.bind("<Control-v>", self.paste_link, add="+")
         self.root.bind("<Control-V>", self.paste_link, add="+")
         langs = theme.paint(tk.Frame(inner), bg="toolbar")
@@ -1850,7 +1859,7 @@ class App:
     def toolbar_level(self, level):
         """Applique un niveau de repli (0 = tout visible ... 7 = le plus compact)."""
         S = lambda px: ui.S(self.root, px)
-        for widget in (self.brand, self.import_button, self.link_button, self.langs, self.quality_box):
+        for widget in (self.brand, self.import_button, self.link_button, self.works_button, self.langs, self.quality_box):
             widget.pack_forget()
         for widget in (self.export_button, self.preview_button, self.more_button, self.refresh_button, self.theme_button,
                        self.ai_button, self.wait_box):
@@ -1866,6 +1875,8 @@ class App:
         self.import_button.pack(side="left")
         self.link_button.set_text("" if level >= 6 else "Coller un lien")
         self.link_button.pack(side="left", padx=(S(8), 0))
+        self.works_button.set_text("" if level >= 4 else "Mes travaux")
+        self.works_button.pack(side="left", padx=(S(8), 0))
         for select in (self.source, self.target):
             select.fixed_width = 150 if level >= 6 else 190
             select.draw()
@@ -1890,6 +1901,7 @@ class App:
             options.append(("quality", f"Qualité de traitement : {self.quality.get()}", "gauge"))
         if self._compact >= 2:
             options.append(("wait", ("Ne plus attendre" if self.wait_var.get() else "Attendre") + " la traduction", "hourglass"))
+        options.append(("travaux", "Mes travaux (vidéos déjà traduites)", "clock"))
         options.append(("ocr", "Lire les sous-titres déjà dans la vidéo", "captions"))
         song_state = {"auto": "automatique", "oui": "activé", "non": "désactivé"}[self.prefs.get("mode_chant", "auto")]
         options.append(("chant", f"Mode chant (paroles de chansons) : {song_state}", "music"))
@@ -1916,6 +1928,8 @@ class App:
                 self.start_scout(force=True)
             elif value == "appris":
                 self.show_learning()
+            elif value == "travaux":
+                self.show_works()
             elif value == "chant":
                 self.song_menu(self.more_button)
             elif value == "paroles":
@@ -2952,6 +2966,126 @@ class App:
         self.status.set("Assistant IA actif : " + state if state else
                         "Mode 100 % local (gratuit et privé). « Assistant IA » pour une traduction plus fluide.")
 
+    # ---- Mes travaux (videos deja traduites, gardees meme apres la fermeture : mes_travaux.py)
+    def language_label(self, code):
+        for table in (TARGETS, SOURCES):
+            for name, value in table:
+                if value == code and value != "auto":
+                    return name.split(" (")[0]
+        return (LANG_NAMES.get(code) or str(code)).capitalize()
+
+    def remember_work(self, opened=False):
+        """Note la video en cours dans « Mes travaux » (position, langues, part traduite)."""
+        if not self.video:
+            return
+        try:
+            import mes_travaux
+            source = SOURCES[self.source.current()][1]
+            fields = {"lignes": len(self.items), "termine": bool(self.complete),
+                      "langue": self.language or (source if source != "auto" else None),
+                      "cible": TARGETS[self.target.current()][1], "source_nom": self.source.get(),
+                      "qualite": self.quality.get(), "duree": round(self.duration or 0, 1)}
+            if self.audio and self.duration:
+                position = self.audio.position()
+                fields["position"] = round(0.0 if position >= self.duration - 3 else position, 1)
+            if self.duration:
+                done = sum(max(0.0, b - a) for a, b in self.covered)
+                fields["couvert"] = round(min(1.0, done / self.duration), 3)
+            if opened:
+                fields.update(ouvert=time.time(), titre=media_title(self.video), image=bool(self.size),
+                              type="lien" if is_link(self.video) else "fichier")
+                if is_link(self.video):
+                    try:
+                        import source_lien
+                        info = source_lien.load(self.video)
+                        fields.update(page=info.get("page"), site=info.get("site"))
+                    except Exception:
+                        pass
+            mes_travaux.record(self.video, **fields)
+        except Exception:
+            log("Mes travaux : " + traceback.format_exc())
+
+    def show_works(self, event=None):
+        import mes_travaux
+        self.remember_work()
+        mes_travaux.WorksWindow(self, self.language_label, self.resume_work).show()
+        return "break"
+
+    def resume_work(self, work):
+        """Rouvre un travail : meme video, memes langues et qualite (la traduction deja faite est rechargee telle
+        quelle, sans rien refaire), puis retour a l'endroit ou l'on s'etait arrete."""
+        path = Path(work["chemin"])
+        if not path.is_file():
+            ui.message(self.root, "warning", "Vidéo introuvable",
+                       "Cette vidéo n'est plus à cet endroit. Elle a peut-être été déplacée, renommée ou effacée.",
+                       details=str(path))
+            return
+        try:
+            data = json.loads(cache_path(path).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            data = {}
+        target = data.get("target") or work.get("cible")
+        names = [name for name, code in TARGETS if code == target]
+        if names:
+            self.target.set(names[0])
+        quality = data.get("quality") or work.get("qualite")
+        if quality in [name for name, *_ in QUALITIES]:
+            self.quality.set(quality)
+        source_names = [name for name, _code in SOURCES]
+        language = data.get("language") or work.get("langue")
+        if work.get("source_nom") in source_names:
+            self.source.set(work["source_nom"])
+        elif language and SOURCES[self.source.current()][1] not in ("auto", language):
+            self.source.set(next((n for n, c in SOURCES if c == language), SOURCES[0][0]))
+        self.update_swap()
+        self.save_video_prefs()
+        position = float(work.get("position") or 0)
+        self._resume_cache = True
+        try:
+            self.open(path)
+        finally:
+            self._resume_cache = False
+        if self.video is None or str(self.video) != str(path):
+            return
+        title = work.get("titre") or path.stem
+
+        def apply(tries=0):
+            if self.video and self.audio and self.duration > 0:
+                if 2 < position < self.duration - 1:
+                    self.seek(position)
+                where = f" — reprise à {clock(position)}" if 2 < position < self.duration - 1 else ""
+                ui.toast(self.root, f"Travail repris : {title}{where}.", "success", 4200)
+            elif tries < 60:
+                self.root.after(250, lambda: apply(tries + 1))
+        self.root.after(300, apply)
+
+    def startup_works(self):
+        """Au demarrage sans video : « Mes travaux » s'ouvre s'il y a deja des videos traduites (reglable)."""
+        if self.video:
+            return
+        try:
+            import mes_travaux
+        except Exception:
+            return
+        if not mes_travaux.settings().get("au_demarrage", True):
+            return
+        if mes_travaux.exists() and mes_travaux.entries():
+            self.show_works()
+            return
+        if mes_travaux.settings().get("recherche_faite"):
+            return
+        # premiere fois : les traductions faites avant cette liste sont cherchees en arriere-plan
+        result = {}
+        thread = threading.Thread(target=lambda: result.update(added=mes_travaux.find_old_works()), daemon=True)
+        thread.start()
+
+        def wait():
+            if thread.is_alive():
+                self.root.after(400, wait)
+            elif result.get("added") and not self.video:
+                self.show_works()
+        wait()
+
     # ---- fichiers
     def open_link(self, url=""):
         """Fenetre « Lire une vidéo à partir d'un lien » (connexion Internet necessaire)."""
@@ -2986,6 +3120,7 @@ class App:
 
     # Arrete le son, l'image et la traduction de la video en cours.
     def stop_media(self):
+        self.remember_work()                     # Mes travaux : position, avancement (avant d'arreter le son)
         self.save_cache()
         if self.transcriber:
             self.transcriber.stopped = True
@@ -3076,6 +3211,7 @@ class App:
         self.update_play_button()
         self.update_swap()
         self.start_scout()
+        self.remember_work(opened=True)
 
     # Demarre la reconnaissance + traduction avec les reglages choisis.
     def start_transcriber(self):
@@ -3214,7 +3350,7 @@ class App:
         source = SOURCES[self.source.current()][1]
         if (data.get("version") != 3 or data.get("target") != TARGETS[self.target.current()][1]
                 or data.get("quality") != QUALITIES[self.quality.current()][0]
-                or data.get("online", "") != cloud_status()
+                or (data.get("online", "") != cloud_status() and not getattr(self, "_resume_cache", False))
                 or (source != "auto" and data.get("language") != source)):
             return
         self.language = data.get("language")
@@ -3246,6 +3382,7 @@ class App:
         except OSError:
             pass
         self.last_save = time.monotonic()
+        self.remember_work()
 
     # Ouvre la fenetre « Apercu de la traduction » (styles, apercu, correction, MP4 incruste).
     def open_export(self):
