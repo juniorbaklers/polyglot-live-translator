@@ -284,6 +284,65 @@ SONG_WORDS = _re.compile(r"(worship|song|lyrics?|music video|official (music )?v
                          r"clip officiel|parole|refrain|chorale|musique)", _re.I)
 
 
+SONG_VAD = {"threshold": 0.2, "min_silence_duration_ms": 1500, "speech_pad_ms": 600}
+
+
+def song_suspicious(segment):
+    """Filtre anti-texte-invente adapte au chant (refrains repetes, voix couverte par la musique)."""
+    ratio = getattr(segment, "compression_ratio", 1.0) or 1.0
+    no_speech = getattr(segment, "no_speech_prob", 0.0) or 0.0
+    logprob = getattr(segment, "avg_logprob", 0.0) or 0.0
+    return ratio > 3.2 or (no_speech > 0.7 and logprob < -1.0) or logprob < -1.6 or noise_text(segment.text)
+
+
+def join_fragments(lines, gap=2.5, longest=12.0):
+    """Chant : un bout de vers isole (« Is the Lord », « lifted. ») se traduit mal tout seul ; il est rattache
+    au vers voisin."""
+    out = []
+    for start, end, text in lines:
+        # bout de vers detache par une longue pause (« I » ... « saw the Lord ») : rattache a la suite, qui
+        # commence par une minuscule ; il s'affiche avec elle.
+        if (out and len(out[-1][2].split()) <= 2 and not out[-1][2].rstrip().endswith((".", "!", "?"))
+                and text[:1].islower() and start - out[-1][1] <= 20):
+            text = out.pop()[2].rstrip() + " " + text
+        short = len(text.split()) <= 3
+        if out and short and start - out[-1][1] <= gap and end - out[-1][0] <= longest:
+            a, _b, previous = out[-1]
+            out[-1] = (a, end, (previous.rstrip() + " " + text.lstrip()).strip())
+            continue
+        if out and len(out[-1][2].split()) <= 3 and start - out[-1][1] <= gap and end - out[-1][0] <= longest:
+            a, _b, previous = out[-1]
+            out[-1] = (a, end, (previous.rstrip() + " " + text.lstrip()).strip())
+            continue
+        out.append((start, end, text))
+    return out
+
+
+# Mots de louange souvent chantes seuls ou repetes : le traducteur local les rate hors d'une phrase
+# (« Holy. » donnait « Je vous en prie. »).
+SONG_WORDS_FR = {"holy": "saint", "glory": "gloire", "hallelujah": "alléluia", "halleluyah": "alléluia",
+                 "alleluia": "alléluia", "amen": "amen", "hosanna": "hosanna", "worthy": "digne", "jesus": "Jésus",
+                 "lord": "Seigneur", "yes": "oui", "oh": "oh", "praise": "louange", "worship": "adoration",
+                 "grace": "grâce", "mercy": "miséricorde", "love": "amour", "sing": "chantez", "come": "viens"}
+
+
+def song_piece(engine, text, language, target):
+    """Traduit un morceau de vers ; un mot simplement repete (« Holy, holy, holy ») est traduit une fois."""
+    words = _re.findall(r"[^\W\d_]+(?:'[^\W\d_]+)?", text)
+    if words and len({w.lower() for w in words}) == 1:
+        word = words[0].lower()
+        one = SONG_WORDS_FR.get(word) if (language, target) == ("en", "fr") else None
+        if one is None:
+            if len(words) == 1:
+                return (engine.translate_text(text, language, target, final=True) or text).strip()
+            one = (engine.translate_text(word, language, target, final=True) or words[0]).strip(" .,!?;:")
+            one = one.split()[0] if one.split() else words[0]
+        first = one[:1].upper() + one[1:]
+        end = text.rstrip()[-1:] if text.rstrip()[-1:] in ".!?," else ""
+        return ", ".join([first] + [one.lower()] * (len(words) - 1)) + end
+    return (engine.translate_text(text, language, target, final=True) or text).strip()
+
+
 def media_title(video):
     """Titre de la video (page du site pour un lien, sinon nom du fichier)."""
     try:
@@ -942,6 +1001,35 @@ class Transcriber(threading.Thread):
         self.model_used = None
         self.recent = []
 
+    def song_second_chance(self, model, audio, language, length, found):
+        """Chant : un passage bien audible qui donne tres peu de texte (essai du 17/12 : 30 s de refrain
+        perdues d'un essai a l'autre) est relu avec d'autres reglages ; la lecture la plus fournie est gardee."""
+        said = sum(len(text.split()) for _a, _b, text in found)
+        if said >= length / 3 or loudness(audio) <= 0.02:
+            return found
+        best, best_words = found, said
+        for options in ({"vad_filter": True, "vad_parameters": SONG_VAD, "initial_prompt": (self.title[:150] + ".") or None},
+                        {"vad_filter": False, "initial_prompt": "Song lyrics."}):
+            try:
+                segments, _info = model.transcribe(audio, language=language, beam_size=self.beam, word_timestamps=True,
+                                                   condition_on_previous_text=False, **options)
+                lines = []
+                for seg in segments:
+                    if song_suspicious(seg) or _re.sub(r"[^a-z ]", "", seg.text.lower()).strip() in ("song lyrics", ""):
+                        continue
+                    for a, b, piece in split_segment(seg):
+                        text, _ = collapse_repetitions(piece)
+                        if text:
+                            lines.append((a, b, text))
+                words = sum(len(text.split()) for _a, _b, text in lines)
+                if words > best_words * 1.5 + 2:
+                    best, best_words = lines, words
+            except Exception:
+                log("Mode chant (seconde lecture) : " + traceback.format_exc())
+            if best_words >= length / 3:
+                break
+        return sorted(best)
+
     def without_prompt_echo(self, model, audio, language, prompt, segments):
         """Mode chant : sur un passage peu clair, Whisper recopie parfois la consigne (« Song lyrics. ») a la place
         du vers chante. Ces lignes sont retirees et le passage est relu sans consigne pour retrouver le vrai vers."""
@@ -957,6 +1045,7 @@ class Transcriber(threading.Thread):
         try:
             again, _info = model.transcribe(audio, language=language, beam_size=self.beam, vad_filter=True,
                                             condition_on_previous_text=False, word_timestamps=True,
+                                            vad_parameters=SONG_VAD,
                                             initial_prompt=(self.title[:150] + ".") if self.title else None)
             for seg in again:
                 if words(seg.text) <= given:
@@ -1179,14 +1268,19 @@ class Transcriber(threading.Thread):
                             learned = {"hotwords": " ".join(words)}
                     except Exception:
                         learned = {}
+                    if self.song:
+                        # Chant : detecteur de voix plus doux (la musique couvre la voix). Essai du 17/12 :
+                        # avec le reglage normal, 17 a 52 s de chant disparaissaient ; ici les vers sortent nets.
+                        learned["vad_parameters"] = SONG_VAD
                     try:
                         segments, info = model.transcribe(audio, language=language, beam_size=self.beam, vad_filter=True,
                                                           condition_on_previous_text=False, initial_prompt=prompt,
                                                           word_timestamps=True, **learned)
                     except TypeError:
+                        learned.pop("hotwords", None)
                         segments, info = model.transcribe(audio, language=language, beam_size=self.beam, vad_filter=True,
                                                           condition_on_previous_text=False, initial_prompt=prompt,
-                                                          word_timestamps=True)
+                                                          word_timestamps=True, **learned)
                     segments = list(segments)
                     if self.song and prompt:
                         segments = self.without_prompt_echo(model, audio, language, prompt, segments)
@@ -1203,13 +1297,16 @@ class Transcriber(threading.Thread):
                 found = list(mms.transcribe(audio, self.language)) if mms is not None else []
                 for s in segments:
                     # Phrases inventees par Whisper sur du silence, de la musique ou du bruit.
-                    if suspicious_segment(s):
+                    # (chant : les refrains se repetent et la musique baisse la confiance -> seuils plus souples)
+                    if (song_suspicious(s) if self.song else suspicious_segment(s)):
                         continue
                     for a, b, piece in split_segment(s):
                         text, _ = collapse_repetitions(piece)
                         if not text or (found and text == found[-1][2] and a - found[-1][1] < 0.5):
                             continue
                         found.append((a, b, text))
+                if self.song and mms is None and speech is None and model is not None:
+                    found = self.song_second_chance(model, audio, language, end - start, found)
                 if self.stopped:
                     break
                 if found and self.language is None:
@@ -1232,6 +1329,8 @@ class Transcriber(threading.Thread):
                 # Regrouper les morceaux d'une meme phrase : la traduction garde tout le sens.
                 # MMS ne met pas de ponctuation : lignes plus courtes pour rester lisibles.
                 sentences = merge_lines(accepted, 6.0, 16) if mms is not None else merge_lines(accepted)
+                if self.song:
+                    sentences = join_fragments(sentences)
                 translations = None
                 if self.language not in (None, self.target) and sentences:
                     translations = self.translate_together([t for _, _, t in sentences])
@@ -1254,6 +1353,12 @@ class Transcriber(threading.Thread):
                     elif getattr(self, "cloud_only", False):
                         import cloud_ai
                         translation = cloud_ai.translate(text, self.language, self.target, history=self.recent)
+                    elif self.song:
+                        # Chant : phrase par phrase (le traducteur local avalait une phrase quand une ligne en
+                        # contenait plusieurs) et mot repete traduit une fois (« Holy Holy » donnait « Je vous en prie »).
+                        parts = [part for part in _re.split(r"(?<=[.!?])\s+", text) if part.strip()]
+                        translation = " ".join(song_piece(engine, part, self.language, self.target) for part in parts)
+                        engine.remember_translation(text, translation, self.language, self.target, False)
                     else:
                         translation = engine.translate_text(text, self.language, self.target, final=True) or text
                         engine.remember_translation(text, translation, self.language, self.target, False)
