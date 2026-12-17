@@ -445,11 +445,17 @@ def _lyric_keys(text):
 
 def lyric_clauses(text):
     """Lignes de reference decoupees en propositions (virgule, point) : chaque morceau peut remplacer une ligne."""
-    clauses = []
+    clauses, previous = [], ""
     for line in text.splitlines():
         line = line.strip(" \t-–•")
         if not line:
             continue
+        # un vers sur deux lignes (« Nous chantons saint, saint, saint » / « Est le seigneur des armées ») :
+        # les deux lignes ensemble sont aussi une reference (avant, « Nous chantons » disparaissait)
+        if previous and previous[-1:] not in ".!?" and _re.match(
+                r"(?i)(est|et|qui|que|dont|de|du|des|à|au|aux|pour|car|mais|is|are|and|who|that|of|to)\b", line):
+            clauses.append(previous.rstrip(",;") + " " + line[:1].lower() + line[1:])
+        previous = line
         clauses.append(line)
         parts = [p.strip() for p in _re.split(r"(?<=[,.;!?])\s+", line) if p.strip()]
         if len(parts) > 1:
@@ -496,10 +502,21 @@ def apply_lyrics(translation, clauses):
     if len(pieces) <= 1:
         whole = best_lyric(translation, clauses)
         return _fix_lyric_case(whole, translation) if whole else translation
-    out = []
-    for piece in pieces:
+    out, n = [], 0
+    while n < len(pieces):
+        piece = pieces[n]
         found = best_lyric(piece, clauses)
+        if not found and n + 1 < len(pieces) and not best_lyric(pieces[n + 1], clauses):
+            # un vers coupe par un point (« … sur un trône. Haute et élevée. ») : les deux morceaux, chacun sans
+            # reference, sont compares ensemble ; gardes seulement si chacun apporte un mot du vers
+            both = piece.rstrip() + " " + pieces[n + 1].lstrip()
+            joined = best_lyric(both, clauses)
+            if joined and all(_lyric_keys(part) & _lyric_keys(joined) for part in (piece, pieces[n + 1])):
+                out.append(_fix_lyric_case(joined, both))
+                n += 2
+                continue
         out.append(_fix_lyric_case(found, piece) if found else piece)
+        n += 1
     return " ".join(out)
 
 
@@ -1161,6 +1178,7 @@ def cloud_speech():
 class Transcriber(threading.Thread):
     """Reconnait et traduit par fenetres de 30 s, en commencant la ou l'on regarde."""
     WINDOW = 30.0
+    SONG_LEAD = 4.0          # chant : secondes relues avant la fenetre (le vers en cours aide Whisper)
 
     def __init__(self, path, duration, source, target, quality, events, covered=None, language=None, song=False,
                  title=""):
@@ -1433,7 +1451,11 @@ class Transcriber(threading.Thread):
                 if end - start < 0.3:
                     self.cover(start, end)
                     continue
-                audio = read_audio(container, stream, start, end, 16000, "mono", "flt")
+                # Chant : la fenetre commence quelques secondes plus tot (deja traduites). Essai du 17/12 (Isaiah 6) :
+                # une fenetre ouverte au milieu d'un vers (« high and lifted up ») faisait sauter a Whisper tout le
+                # couplet suivant (« The train of his robe filled the temple… ») ; avec 4 s d'elan, il est entendu.
+                lead = min(self.SONG_LEAD, start) if self.song and mms is None else 0.0
+                audio = read_audio(container, stream, start - lead, end, 16000, "mono", "flt")
                 prompt = previous_text[-200:] if previous_text and abs(previous_end - start) < 0.5 else None
                 if self.song:
                     # consigne « paroles de chant » + titre : vers separes et ponctues, vocabulaire du chant
@@ -1498,7 +1520,10 @@ class Transcriber(threading.Thread):
                             continue
                         found.append((a, b, text))
                 if self.song and mms is None and speech is None and model is not None:
-                    found = self.song_second_chance(model, audio, language, end - start, found)
+                    found = self.song_second_chance(model, audio, language, end - start + lead, found)
+                if lead:
+                    # retirer l'elan : ce qui y tombe est deja traduit avec la fenetre precedente
+                    found = [(max(0.0, a - lead), b - lead, text) for a, b, text in found if (a + b) / 2 - lead >= 0.2]
                 if self.stopped:
                     break
                 if found and self.language is None:
@@ -1871,6 +1896,7 @@ class App:
         if self.video:
             known = " (collées)" if getattr(self, "lyric_clauses", None) else ""
             options.append(("paroles", f"Traduction connue des paroles{known}…", "file-text"))
+            options.append(("refaire", "Refaire la traduction de cette vidéo", "refresh"))
         options.append(("appris", "Ce que GUELAGLOU a appris", "sparkles"))
         options.append(("restart", "Redémarrer GUELAGLOU (après une mise à jour)", "refresh"))
         if self._compact >= 3:
@@ -1894,6 +1920,8 @@ class App:
                 self.song_menu(self.more_button)
             elif value == "paroles":
                 self.ask_lyrics()
+            elif value == "refaire":
+                self.redo_translation()
             elif value == "restart":
                 self.restart_app()
             elif value == "ai":
@@ -3093,13 +3121,17 @@ class App:
         self.lyric_clauses = lyric_clauses(text)
         changed = 0
         for item in self.items:
-            if item.get("modifie") or not self.lyric_clauses:
+            if item.get("modifie"):
                 continue
-            new = apply_lyrics(item["translation"], self.lyric_clauses)
-            if new != item["translation"]:
-                item["translation"], changed = new, changed + 1
+            before = item["translation"]
+            self.set_pieces(item, self.line_pieces(item))      # repart de la traduction d'avant les paroles
+            changed += item["translation"] != before
         if not self.lyric_clauses:
-            ui.toast(self.root, "Paroles retirées. Changez de mode chant ou de langue pour retraduire.", "info")
+            self.transcript.relayout()
+            self.dirty = True
+            self.save_cache(force=True)
+            self.show_subtitle(force=True)
+            ui.toast(self.root, "Paroles retirées : les lignes reprennent leur traduction d'origine.", "info")
             return
         self.transcript.relayout()
         self.dirty = True
@@ -3127,6 +3159,21 @@ class App:
                      + ". La traduction est refaite.", "info")
             self.settings_changed()
         ui.Dropdown(anchor, labels, self.prefs.get("mode_chant", "auto"), chosen, title="Mode chant")
+
+    def redo_translation(self):
+        """Retraduit la video depuis le debut (apres une mise a jour de GUELAGLOU, ou une traduction ratee)."""
+        if not self.video:
+            return
+        kept = sum(1 for item in self.items if item.get("modifie"))
+        extra = (f" Vos {kept} ligne{'s' if kept > 1 else ''} corrigée{'s' if kept > 1 else ''} à la main "
+                 "seront aussi refaites.") if kept else ""
+        choice = ui.message(self.root, "question", "Refaire la traduction",
+                            "La traduction actuelle de cette vidéo est effacée et refaite depuis le début, avec les "
+                            "derniers réglages et la traduction connue des paroles." + extra,
+                            buttons=[("Annuler", "secondary"), ("Refaire", "primary")])
+        if choice == "Refaire":
+            self.settings_changed()
+            ui.toast(self.root, "La traduction est refaite.", "info")
 
     # Un reglage a change (langue, qualite) : on relance la traduction.
     def settings_changed(self):
@@ -3669,14 +3716,39 @@ class App:
             item = self.items[index]
             if item.get("modifie"):
                 return                          # une correction faite a la main n'est jamais remplacee
-            item["original"], item["translation"] = fix["original"], fix["translation"]
-            if getattr(self, "lyric_clauses", None):
-                item["translation"] = apply_lyrics(item["translation"], self.lyric_clauses)
+            parts = self.line_pieces(item)
+            # ligne faite de deux morceaux recolles : seul le morceau mal entendu est remplace (avant, la ligne
+            # entiere l'etait et la suite du vers disparaissait : « high and lifted up » perdu le 17/12)
+            spots = [n for n, part in enumerate(parts) if part["original"].strip() == fix["avant"].strip()]
+            if not spots and len(parts) > 1:
+                return
+            parts[spots[0] if spots else 0] = {"original": fix["original"], "brut": fix["translation"]}
+            self.set_pieces(item, parts)
             self.transcript.relayout()
             self.dirty = True
             if item is self.current_item:
                 self.show_subtitle(force=True)
             log(f"Mode chant : « {fix['avant']} » corrigé en « {fix['original']} »")
+
+    @staticmethod
+    def line_pieces(item):
+        """Morceaux d'une ligne (texte entendu + traduction avant les paroles connues)."""
+        return [dict(part) for part in item.get("morceaux") or
+                [{"original": item["original"], "brut": item.get("brut", item["translation"])}]]
+
+    def set_pieces(self, item, parts):
+        """Refait une ligne a partir de ses morceaux. Avec des paroles connues, la phrase entiere leur est comparee
+        (sinon « tres eleve » deja remplace + « haut et leve » du morceau suivant donnaient le vers deux fois)."""
+        def glue(texts):
+            return " ".join(text.strip() for text in texts if text.strip())
+        item["original"] = glue(part["original"] for part in parts)
+        item["brut"] = glue(part["brut"] for part in parts)
+        item["translation"] = (apply_lyrics(item["brut"], self.lyric_clauses) if getattr(self, "lyric_clauses", None)
+                               else item["brut"])
+        if len(parts) > 1:
+            item["morceaux"] = parts
+        else:
+            item.pop("morceaux", None)
 
     def join_cut_sentence(self, item, index):
         """Phrase coupee en deux par deux passages de traduction differents (la traduction a rattrape la lecture) :
@@ -3686,12 +3758,12 @@ class App:
 
         def glue(a, b):
             return (a.rstrip() + " " + b.lstrip()).strip()
+
         if index < len(self.items):
             following = self.items[index]
             if (0 <= following["start"] - item["end"] <= 0.35 and not finished(item["original"])
                     and not following.get("modifie") and following["end"] - item["start"] <= 16):
-                following["original"] = glue(item["original"], following["original"])
-                following["translation"] = glue(item["translation"], following["translation"])
+                self.set_pieces(following, self.line_pieces(item) + self.line_pieces(following))
                 following["start"] = item["start"]
                 self.starts[index] = item["start"]
                 self.transcript.relayout()
@@ -3701,8 +3773,7 @@ class App:
             previous = self.items[index - 1]
             if (0 <= item["start"] - previous["end"] <= 0.35 and not finished(previous["original"])
                     and not previous.get("modifie") and item["end"] - previous["start"] <= 16):
-                previous["original"] = glue(previous["original"], item["original"])
-                previous["translation"] = glue(previous["translation"], item["translation"])
+                self.set_pieces(previous, self.line_pieces(previous) + self.line_pieces(item))
                 previous["end"] = item["end"]
                 self.transcript.relayout()
                 self.dirty = True
@@ -3715,6 +3786,7 @@ class App:
         if item.get("cible") and item["cible"] != target:
             return
         if getattr(self, "lyric_clauses", None) and not item.get("modifie"):
+            item.setdefault("brut", item["translation"])       # traduction avant les paroles connues (recollage)
             item["translation"] = apply_lyrics(item["translation"], self.lyric_clauses)   # paroles connues du chant
         index = bisect.bisect_left(self.starts, item["start"])
         if index < len(self.starts) and abs(self.starts[index] - item["start"]) < 0.01:
