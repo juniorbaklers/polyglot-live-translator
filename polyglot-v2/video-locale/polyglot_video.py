@@ -284,6 +284,9 @@ SONG_WORDS = _re.compile(r"(worship|song|lyrics?|music video|official (music )?v
                          r"clip officiel|parole|refrain|chorale|musique)", _re.I)
 
 
+# Version du mode chant : une traduction de chanson faite avec une version plus ancienne (17/12 : vers sautes entre deux
+# fenetres, lignes recollees abimees) est signalee a l'ouverture, avec la proposition de la refaire.
+SONG_VERSION = 2
 SONG_VAD = {"threshold": 0.2, "min_silence_duration_ms": 1500, "speech_pad_ms": 600}
 
 
@@ -506,12 +509,15 @@ def apply_lyrics(translation, clauses):
     while n < len(pieces):
         piece = pieces[n]
         found = best_lyric(piece, clauses)
-        if not found and n + 1 < len(pieces) and not best_lyric(pieces[n + 1], clauses):
+        follows = n + 1 < len(pieces) and pieces[n + 1].lstrip()[:1].islower()   # suite du meme vers
+        if n + 1 < len(pieces) and ((follows and found) or (not found and not best_lyric(pieces[n + 1], clauses))):
             # un vers coupe par un point (« … sur un trône. Haute et élevée. ») : les deux morceaux, chacun sans
             # reference, sont compares ensemble ; gardes seulement si chacun apporte un mot du vers
             both = piece.rstrip() + " " + pieces[n + 1].lstrip()
             joined = best_lyric(both, clauses)
-            if joined and all(_lyric_keys(part) & _lyric_keys(joined) for part in (piece, pieces[n + 1])):
+            # suite du meme vers : gardee seulement si l'ensemble donne le meme vers que le debut seul
+            if joined and (not found or joined == found) and all(
+                    _lyric_keys(part) & _lyric_keys(joined) for part in (piece, pieces[n + 1])):
                 out.append(_fix_lyric_case(joined, both))
                 n += 2
                 continue
@@ -3184,6 +3190,7 @@ class App:
         self.track_select.set_enabled(len(self.tracks) > 1)
         self.responsive_controls(force=True)
         self.lyric_clauses = []
+        self.song_version, self.song_keep = (SONG_VERSION if self.song_active(media_title(path)) else 0), 0
         try:
             if lyrics_path(path).is_file():
                 self.lyric_clauses = lyric_clauses(lyrics_path(path).read_text(encoding="utf-8"))
@@ -3296,6 +3303,28 @@ class App:
             self.settings_changed()
         ui.Dropdown(anchor, labels, self.prefs.get("mode_chant", "auto"), chosen, title="Mode chant")
 
+    def offer_song_redo(self, video):
+        """Chanson traduite avec un ancien mode chant : propose de la refaire (des vers pouvaient manquer)."""
+        if self.video != video:
+            return
+        kept = sum(1 for item in self.items if item.get("modifie"))
+        extra = (f" Vos {kept} ligne{'s' if kept > 1 else ''} corrigée{'s' if kept > 1 else ''} à la main "
+                 "seront aussi refaites.") if kept else ""
+        choice = ui.message(self.root, "question", "Traduction faite avec un ancien mode chant",
+                            "Cette chanson a été traduite avant l'amélioration du mode chant : des vers peuvent manquer "
+                            "ou être restés affichés trop longtemps. Voulez-vous refaire la traduction maintenant ? "
+                            "Elle reprend depuis l'endroit regardé, le reste suit en arrière-plan." + extra,
+                            buttons=[("Garder l'ancienne", "secondary"), ("Refaire la traduction", "primary")])
+        if self.video != video:
+            return
+        if choice == "Refaire la traduction":
+            self.settings_changed()
+            ui.toast(self.root, "La traduction de la chanson est refaite.", "info")
+        elif choice == "Garder l'ancienne":
+            self.song_keep = SONG_VERSION           # ne plus demander pour cette video
+            self.dirty = True
+            self.save_cache(force=True)
+
     def redo_translation(self):
         """Retraduit la video depuis le debut (apres une mise a jour de GUELAGLOU, ou une traduction ratee)."""
         if not self.video:
@@ -3319,6 +3348,7 @@ class App:
             return
         self.dirty = False                      # l'ancienne traduction est deja enregistree ; ne pas la reecrire
         self.stop_transcriber_only()
+        self.song_version = SONG_VERSION if self.song_active() else 0      # traduction refaite avec le mode actuel
         self.items, self.starts, self.covered = [], [], []
         self.language, self.complete, self.current_item = None, False, None
         self.rebuild_transcript()
@@ -3362,6 +3392,11 @@ class App:
             self.add_item(item, save=False)
         self.complete = bool(data.get("complete"))
         self.status.set("Traduction déjà préparée retrouvée pour cette vidéo.")
+        self.song_version, self.song_keep = data.get("chant", 0), data.get("chant_garde", 0)
+        if (self.items and not self.reference and self.song_active() and self.song_version < SONG_VERSION
+                and self.song_keep < SONG_VERSION):
+            video = self.video
+            self.root.after(1500, lambda: self.offer_song_redo(video))
 
     # Sauvegarde les traductions (au plus toutes les quelques secondes, sauf force=True).
     def save_cache(self, force=False):
@@ -3375,6 +3410,7 @@ class App:
                 "online": cloud_status(), "reference": self.reference, "reference_mode": self.reference_mode,
                 "reference_kind": self.reference_kind, "reference_choice": getattr(self, "reference_choice", None),
                 "exports": getattr(self, "exports", []),
+                "chant": getattr(self, "song_version", 0), "chant_garde": getattr(self, "song_keep", 0),
                 "language": self.language, "covered": self.covered, "complete": self.complete, "items": self.items}
         try:
             cache_path(self.video).write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
@@ -3879,7 +3915,10 @@ class App:
         def glue(texts):
             return " ".join(text.strip() for text in texts if text.strip())
         item["original"] = glue(part["original"] for part in parts)
-        item["brut"] = glue(part["brut"] for part in parts)
+        # morceau suivi de la suite du meme vers (« … sur un trône. » + « haut et élevé. ») : pas de point entre eux
+        bruts = [part["brut"].rstrip().rstrip(".") if n + 1 < len(parts) and parts[n + 1]["original"].lstrip()[:1].islower()
+                 else part["brut"] for n, part in enumerate(parts)]
+        item["brut"] = glue(bruts)
         item["translation"] = (apply_lyrics(item["brut"], self.lyric_clauses) if getattr(self, "lyric_clauses", None)
                                else item["brut"])
         if len(parts) > 1:
@@ -3924,7 +3963,7 @@ class App:
             return
         if getattr(self, "lyric_clauses", None) and not item.get("modifie"):
             item.setdefault("brut", item["translation"])       # traduction avant les paroles connues (recollage)
-            item["translation"] = apply_lyrics(item["translation"], self.lyric_clauses)   # paroles connues du chant
+            item["translation"] = apply_lyrics(item["brut"], self.lyric_clauses)   # paroles connues du chant
         index = bisect.bisect_left(self.starts, item["start"])
         if index < len(self.starts) and abs(self.starts[index] - item["start"]) < 0.01:
             return
