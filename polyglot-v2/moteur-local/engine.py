@@ -5,7 +5,7 @@
 #                           avec retour automatique a Whisper si le service en ligne echoue.
 #  - translate_text()     : choisit le traducteur. Phrases finales en/fr/es -> NLLB-200 (NllbFirst),
 #                           brouillons -> Argos (rapide). IA en ligne -> CloudExpert si activee.
-#  - Pour ajouter une langue : languages.py (listes) + african_translation.py (code NLLB dans TOKENS).
+#  - Pour ajouter une langue : une ligne dans langues_nllb.py (table unique des 202 langues NLLB-200).
 """Moteur local réel : aucun service cloud, aucune clé API, aucun texte simulé."""
 import io
 import os
@@ -15,7 +15,7 @@ import uuid
 from collections import OrderedDict
 from contextual_translation import contextual_translation
 from translation_checks import translation_issues
-from languages import LANGUAGES, AUDIO_LANGUAGES, AFRICAN_LANGUAGES, BASE_PAIRS, NLLB_ROUTED, NLLB_PREFERRED
+from languages import LANGUAGES, AUDIO_LANGUAGES, AUTO_DETECT_LANGUAGES, AFRICAN_LANGUAGES, BASE_PAIRS, NLLB_ROUTED, NLLB_PREFERRED
 from african_translation import AfricanTranslator, AfricanTranslation, NllbFirst
 from preferences import DOMAINS, normalized, validate_preferences
 from terminology import matching_terms, translate_with_terms
@@ -510,8 +510,13 @@ class LocalEngine:
         import numpy as np
         if source in AFRICAN_LANGUAGES:
             raise ValueError("Dioula, baoulé et wolof en langue source nécessitent les sous-titres accessibles du lecteur. La reconnaissance audio de ces langues n’est pas disponible.")
-        if source not in AUDIO_LANGUAGES | {"auto"} or target not in LANGUAGES:
-            raise ValueError("Langue audio source ou langue cible non prise en charge")
+        if target not in LANGUAGES:
+            raise ValueError("Langue cible non prise en charge")
+        if source not in AUDIO_LANGUAGES | {"auto"}:
+            # 18/12/2026 : les 202 langues de NLLB-200 se traduisent, mais Whisper n'en ecoute qu'une partie
+            # (langues_nllb.WHISPER). Pour les autres, il faut des sous-titres ou du texte.
+            raise ValueError("La reconnaissance de la voix n’est pas disponible pour cette langue : choisissez "
+                             "« Sous-titres accessibles du lecteur » ou traduisez la page.")
         self.require_languages(source, target)
         self.prepare_recognition()
         if source != self.last_source:
@@ -561,7 +566,9 @@ class LocalEngine:
             if sung_text:
                 segments, info, original, looped = sung, sung_info, sung_text, sung_loop
         detected = info.language if language is None else language
-        if detected not in AUDIO_LANGUAGES:
+        # Detection automatique : on garde les 25 langues d'avant (AUTO_DETECT_LANGUAGES), plus fiables avec
+        # les petits modeles Whisper ; une langue choisie par l'utilisateur peut etre toute langue Whisper.
+        if detected not in (AUTO_DETECT_LANGUAGES if language is None else AUDIO_LANGUAGES):
             # Laisser une nouvelle chance au prochain extrait, avec plus de contexte.
             if duration >= 12:
                 self.window = None

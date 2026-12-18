@@ -63,7 +63,8 @@ STYLES = {
 
 # Polices de secours selon l'ecriture de la langue cible (les polices latines n'ont pas ces caracteres).
 SCRIPT_FONTS = {"zh": "msyh.ttc", "ja": "msgothic.ttc", "ko": "malgun.ttf", "hi": "Nirmala.ttc", "am": "ebrima.ttf"}
-NO_SPACE_LANGUAGES = {"zh", "ja"}
+# Langues ecrites sans espace : coupe des lignes par caractere (meme liste que moteur-local/langues_nllb.SANS_ESPACE).
+NO_SPACE_LANGUAGES = {"zh", "zh-hant", "yue", "ja", "th", "lo", "km", "my", "bo", "dz", "shn"}
 
 
 def full_style(style):

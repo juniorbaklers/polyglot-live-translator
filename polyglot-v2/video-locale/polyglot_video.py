@@ -49,25 +49,58 @@ from tkinter import filedialog, messagebox, ttk
 
 from anti_repetition import collapse_repetitions, loudness, noise_text, suspicious_segment
 
-SOURCES = [("Détection automatique", "auto"), ("Anglais", "en"), ("Français", "fr"), ("Espagnol", "es"), ("Chinois (mandarin)", "zh"),
+_SOURCES_36 = [("Détection automatique", "auto"), ("Anglais", "en"), ("Français", "fr"), ("Espagnol", "es"), ("Chinois (mandarin)", "zh"),
            ("Allemand", "de"), ("Italien", "it"), ("Portugais", "pt"), ("Arabe", "ar"), ("Russe", "ru"), ("Néerlandais", "nl"), ("Turc", "tr"), ("Japonais", "ja"), ("Coréen", "ko"), ("Hindi", "hi"), ("Persan", "fa"), ("Polonais", "pl"), ("Ukrainien", "uk"), ("Vietnamien", "vi"), ("Indonésien", "id"), ("Swahili", "sw"), ("Haoussa", "ha"), ("Yoruba", "yo"), ("Lingala", "ln"), ("Amharique", "am"), ("Somali", "so"),
            # reconnues par Meta MMS (reconnaissance_mms.py) : Whisper ne les connait pas
            ("Dioula (expérimental)", "dyu"), ("Baoulé (expérimental)", "bci"), ("Wolof (expérimental)", "wol"), ("Igbo", "ig"),
            ("Bambara", "bm"), ("Akan / Twi", "ak"), ("Éwé", "ee"), ("Mooré", "mos"), ("Peul (Fulfulde)", "ff"), ("Zoulou", "zu"),
            ("Kinyarwanda", "rw")]
 MMS_SOURCES = {"dyu", "bci", "wol", "ig", "bm", "ak", "ee", "mos", "ff", "zu", "rw"}   # langues lues par Meta MMS
-TARGETS = [("Français", "fr"), ("Anglais", "en"), ("Espagnol", "es"), ("Chinois simplifié", "zh"),
+_TARGETS_36 = [("Français", "fr"), ("Anglais", "en"), ("Espagnol", "es"), ("Chinois simplifié", "zh"),
            ("Dioula (expérimental)", "dyu"), ("Baoulé (expérimental)", "bci"), ("Wolof (expérimental)", "wol"),
            ("Allemand", "de"), ("Italien", "it"), ("Portugais", "pt"), ("Arabe", "ar"), ("Russe", "ru"), ("Néerlandais", "nl"), ("Turc", "tr"), ("Japonais", "ja"), ("Coréen", "ko"), ("Hindi", "hi"), ("Persan", "fa"), ("Polonais", "pl"), ("Ukrainien", "uk"), ("Vietnamien", "vi"), ("Indonésien", "id"), ("Swahili", "sw"), ("Haoussa", "ha"), ("Yoruba", "yo"), ("Igbo", "ig"), ("Bambara", "bm"), ("Akan / Twi", "ak"), ("Éwé", "ee"), ("Mooré", "mos"), ("Peul (Fulfulde)", "ff"), ("Lingala", "ln"), ("Amharique", "am"), ("Somali", "so"), ("Zoulou", "zu"), ("Kinyarwanda", "rw")]
-AFRICAN = {"dyu", "bci", "wol"} | {'de', 'it', 'pt', 'ar', 'ru', 'nl', 'tr', 'ja', 'ko', 'hi', 'fa', 'pl', 'uk', 'vi', 'id', 'sw', 'ha', 'yo', 'ig', 'bm', 'ak', 'ee', 'mos', 'ff', 'ln', 'am', 'so', 'zu', 'rw'}  # langues traduites par NLLB-200
+_AFRICAN_36 = {"dyu", "bci", "wol"} | {'de', 'it', 'pt', 'ar', 'ru', 'nl', 'tr', 'ja', 'ko', 'hi', 'fa', 'pl', 'uk', 'vi', 'id', 'sw', 'ha', 'yo', 'ig', 'bm', 'ak', 'ee', 'mos', 'ff', 'ln', 'am', 'so', 'zu', 'rw'}  # langues traduites par NLLB-200
 QUALITIES = [("Normale (recommandée)", "base", 1), ("Rapide, moins précise", "tiny", 1), ("Précise, plus lente", "base", 5)]
 # Les modeles plus gros (small, large-v3-turbo) ont ete essayes le 15/12/2026 : moins bons dans ce lecteur
 # (langue mal reconnue, ponctuation perdue). Ils restent reserves a Polyglot Direct.
 DISPLAY = ["Traduction", "Traduction + original", "Original", "Sous-titres masqués"]
-AUDIO_CODES = {"en", "fr", "es", "zh"} | {'am', 'ar', 'de', 'fa', 'ha', 'hi', 'id', 'it', 'ja', 'ko', 'ln', 'nl', 'pl', 'pt', 'ru', 'so', 'sw', 'tr', 'uk', 'vi', 'yo'}
+AUTO_CODES = {"en", "fr", "es", "zh"} | {'am', 'ar', 'de', 'fa', 'ha', 'hi', 'id', 'it', 'ja', 'ko', 'ln', 'nl', 'pl', 'pt', 'ru', 'so', 'sw', 'tr', 'uk', 'vi', 'yo'}
 LANG_NAMES = {"en": "anglais", "fr": "français", "es": "espagnol", "zh": "chinois",
               "dyu": "dioula", "bci": "baoulé", "wol": "wolof",
               "de": "allemand", "it": "italien", "pt": "portugais", "ar": "arabe", "ru": "russe", "nl": "néerlandais", "tr": "turc", "ja": "japonais", "ko": "coréen", "hi": "hindi", "fa": "persan", "pl": "polonais", "uk": "ukrainien", "vi": "vietnamien", "id": "indonésien", "sw": "swahili", "ha": "haoussa", "yo": "yoruba", "ig": "igbo", "bm": "bambara", "ak": "akan", "ee": "éwé", "mos": "mooré", "ff": "peul", "ln": "lingala", "am": "amharique", "so": "somali", "zu": "zoulou", "rw": "kinyarwanda"}
+# ---- 18/12/2026 : les 202 langues de NLLB-200 (table unique moteur-local/langues_nllb.py) ----------------
+# Les 36 langues d'origine gardent leur nom et leur place en tete de liste (glou_video_prefs.json et
+# « Mes travaux » retrouvent la langue par son nom) ; les autres suivent, par ordre alphabetique.
+# Les listes deroulantes (glou_ui.Dropdown) ont une recherche par nom et affichent a droite ce qui marche
+# pour chaque langue sur ce PC : « texte · écoute Whisper · voix Piper » (langues_nllb.resume_capacites).
+import langues_nllb                                  # noqa: E402  (moteur-local est deja dans sys.path)
+
+
+def _sans_accents(texte):
+    import unicodedata
+    return "".join(c for c in unicodedata.normalize("NFD", texte.lower()) if unicodedata.category(c) != "Mn")
+
+
+_DEJA = {code for _nom, code in _TARGETS_36}
+_AUTRES = sorted(((nom, code) for code, _jeton, nom, _w in langues_nllb.LANGUES if code not in _DEJA),
+                 key=lambda item: _sans_accents(item[0]))
+TARGETS = _TARGETS_36 + _AUTRES
+SOURCES = _SOURCES_36 + _AUTRES                      # sans ecoute : utilisable avec les sous-titres d'un site
+AFRICAN = _AFRICAN_36 | {code for _nom, code in _AUTRES}          # langues traduites par NLLB-200
+AUDIO_CODES = AUTO_CODES | langues_nllb.WHISPER      # ecoutees par Whisper quand on les choisit
+for _code, _jeton, _nom, _w in langues_nllb.LANGUES:
+    LANG_NAMES.setdefault(_code, _nom[0].lower() + _nom[1:])     # « créole haïtien », « arabe marocain (darija) »
+
+
+def language_choices(table):
+    """Options d'une liste deroulante de langues : (nom, nom, icone, indication de ce qui marche)."""
+    options = []
+    for name, code in table:
+        hint = "" if code == "auto" else langues_nllb.resume_capacites(code)
+        options.append((name, name, None, hint))
+    return options
+
+
 MEDIA_TYPES = [("Vidéos et audios", "*.mp4 *.mkv *.avi *.mov *.webm *.m4v *.wmv *.flv *.mpg *.mpeg *.ts *.3gp *.mp3 *.wav *.m4a *.ogg *.aac *.flac *.wma"),
                ("Tous les fichiers", "*.*")]
 import glou_theme as theme                         # palettes et mode sombre / clair (glou_theme.py)
@@ -1407,7 +1440,7 @@ class Transcriber(threading.Thread):
             spots = [0.0, max(0.0, self.duration / 2 - 15)]
         else:
             spots = [self.duration * f for f in (0.05, 0.25, 0.45, 0.65, 0.85)]
-        scores = {code: 0.0 for code in AUDIO_CODES}
+        scores = {code: 0.0 for code in AUTO_CODES}      # detection auto : les 25 langues les plus fiables
         for at in spots:
             if self.stopped:
                 break
@@ -1436,6 +1469,11 @@ class Transcriber(threading.Thread):
             self.emit("status", "Chargement des modèles de traduction… (quelques secondes)")
             use_mms = self.source in MMS_SOURCES
             speech = None if use_mms else cloud_speech()
+            if self.source not in AUDIO_CODES | MMS_SOURCES | {"auto"} and speech is None:
+                # 18/12/2026 : langue traduite par NLLB-200 mais que ni Whisper ni Meta MMS n'ecoutent.
+                raise ValueError(f"La voix en {LANG_NAMES.get(self.source, self.source)} ne peut pas encore être "
+                                 "reconnue sur ce PC (ni Whisper ni Meta MMS). Cette langue est disponible en langue "
+                                 "cible, ou en langue source avec les sous-titres d'un site (« Coller un lien »).")
             if self.song and speech is None and not use_mms:
                 # Chant : le grand modele (deja installe pour GUELAGLOU Direct) entend bien mieux les paroles
                 # (essai du 16/12 : « the Lord » au lieu de « the love », vers separes et ponctues).
@@ -1874,14 +1912,14 @@ class App:
         langs = theme.paint(tk.Frame(inner), bg="toolbar")
         self.langs = langs
         langs.pack(side="left", padx=(S(14), 0))
-        self.source = ui.Select(langs, [(n, n) for n, _ in SOURCES], self.pref_value("source", SOURCES),
+        self.source = ui.Select(langs, language_choices(SOURCES), self.pref_value("source", SOURCES),
                                 command=lambda v: self.settings_changed(), bg="toolbar", width=190, icon_name="mic",
                                 title="Langue source (parlée dans la vidéo)")
         self.source.pack(side="left")
         ui.Tooltip(self.source, "Langue source : la langue parlée dans la vidéo")
         self.swap_button = ui.IconButton(langs, "swap", self.swap_languages, "Inverser les langues", bg="toolbar")
         self.swap_button.pack(side="left", padx=S(4))
-        self.target = ui.Select(langs, [(n, n) for n, _ in TARGETS], self.pref_value("target", TARGETS),
+        self.target = ui.Select(langs, language_choices(TARGETS), self.pref_value("target", TARGETS),
                                 command=lambda v: self.settings_changed(), bg="toolbar", width=190, icon_name="languages",
                                 title="Langue cible (traduction)")
         self.target.pack(side="left")

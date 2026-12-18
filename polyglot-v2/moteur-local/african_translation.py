@@ -1,5 +1,5 @@
 # GUIDE -- traduction par NLLB-200 (et modeles africains specialises).
-#  - TOKENS        : code Polyglot -> code NLLB (ex. 'wol' -> 'wol_Latn'). Liste des codes : FLORES-200.
+#  - TOKENS        : code GUELAGLOU -> code NLLB (ex. 'wol' -> 'wol_Latn'), lu dans langues_nllb.py (202 langues).
 #  - AfricanTranslator.available(name) : le modele est-il installe et la RAM suffisante (0,9 Gio) ?
 #  - NllbFirst     : essaie NLLB, et repasse a l'ancien traducteur (Argos) en cas d'echec.
 #  Modele : models/african/nllb (installer_nllb.py). Licence CC-BY-NC-4.0.
@@ -15,13 +15,9 @@ from types import SimpleNamespace
 from languages import AFRICAN_LANGUAGES, NLLB_ROUTED
 from resources import detect_resources, GIB
 
-TOKENS = {"en": "eng_Latn", "fr": "fra_Latn", "es": "spa_Latn", "zh": "zho_Hans",
-          "dyu": "dyu_Latn", "wol": "wol_Latn", "bci": "bci_Latn",
-          "de": "deu_Latn", "it": "ita_Latn", "pt": "por_Latn", "ar": "arb_Arab", "ru": "rus_Cyrl", "nl": "nld_Latn",
-          "tr": "tur_Latn", "ja": "jpn_Jpan", "ko": "kor_Hang", "hi": "hin_Deva", "sw": "swh_Latn", "ha": "hau_Latn",
-          "yo": "yor_Latn", "ln": "lin_Latn", "am": "amh_Ethi", "so": "som_Latn", "pl": "pol_Latn", "uk": "ukr_Cyrl",
-          "vi": "vie_Latn", "id": "ind_Latn", "fa": "pes_Arab", "ig": "ibo_Latn", "bm": "bam_Latn", "ak": "aka_Latn",
-          "ee": "ewe_Latn", "mos": "mos_Latn", "ff": "fuv_Latn", "zu": "zul_Latn", "rw": "kin_Latn"}
+# Depuis le 18/12/2026 : codes de la table unique langues_nllb.py (202 langues NLLB-200 + baoule).
+# Les 36 codes d'avant sont inchanges (ex. "fa" -> "pes_Arab", "ff" -> "fuv_Latn").
+from langues_nllb import TOKENS, SANS_ESPACE  # noqa: E402
 MODEL_IDS = {"nllb": "facebook/nllb-200-distilled-600M",
              "baoule": "GaindeNdiaye/nllb-baoule-v1"}
 
@@ -105,7 +101,8 @@ class AfricanTranslator:
             if any(token is None for token in ids):
                 raise ValueError("Réponse incompatible avec le vocabulaire du modèle")
             values.append(self.tokenizer.decode(ids, skip_special_tokens=True).strip())
-        value = ("" if target in ("zh", "ja") else " ").join(values).strip()
+        # Chinois, japonais, thai, birman... : morceaux colles sans espace (langues_nllb.SANS_ESPACE).
+        value = ("" if target in SANS_ESPACE else " ").join(values).strip()
         if not value:
             raise ValueError("Le modèle africain n’a pas produit de traduction")
         return value

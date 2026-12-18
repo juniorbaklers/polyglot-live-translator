@@ -55,6 +55,62 @@ def log(message):
         pass
 
 
+
+# ---------------------------------------------------------------- liste de langues avec recherche (18/12/2026)
+
+class LanguageBox(ttk.Combobox):
+    """Liste deroulante de langues ou l'on peut TAPER pour chercher (« fra », « swa », « arabe »...).
+    table = [(nom, code)]. Taper filtre la liste (la fleche l'ouvre) ; Entree ou la sortie du champ
+    choisit la premiere langue trouvee ; un texte qui ne correspond a rien remet la langue d'avant.
+    .code() renvoie le code de la langue choisie (on ne se sert plus de .current(), qui change quand
+    la liste est filtree)."""
+
+    def __init__(self, master, table, **kw):
+        self.table = list(table)
+        self.names = [name for name, _code in self.table]
+        super().__init__(master, values=self.names, **kw)
+        self.chosen = self.names[0]
+        self.set(self.chosen)
+        self.bind("<KeyRelease>", self._filter)
+        self.bind("<<ComboboxSelected>>", self._picked)
+        self.bind("<Return>", lambda e: self._confirm(reset=True))
+        # La sortie du champ arrive aussi quand la liste s'ouvre : on garde alors la liste filtree.
+        self.bind("<FocusOut>", lambda e: self._confirm(reset=False))
+
+    @staticmethod
+    def _plain(text):
+        import unicodedata
+        return "".join(c for c in unicodedata.normalize("NFD", text.lower()) if unicodedata.category(c) != "Mn")
+
+    def _matches(self):
+        words = self._plain(self.get()).split()
+        found = [n for n in self.names if all(word in self._plain(n) for word in words)]
+        # les noms qui commencent par le texte tape d'abord (« an » : Anglais avant Français)
+        return sorted(found, key=lambda n: not (words and self._plain(n).startswith(words[0])))
+
+    def _filter(self, event):
+        if event.keysym in ("Up", "Down", "Return", "Escape", "Tab"):
+            return
+        self.configure(values=self._matches() or self.names)
+
+    def _picked(self, _event=None):
+        self.chosen = self.get()
+        self.configure(values=self.names)
+
+    def _confirm(self, reset=True):
+        if str(self.cget("state")) == "disabled":
+            return
+        if self.get() not in self.names:
+            found = self._matches()
+            self.set(found[0] if found and self.get().strip() else self.chosen)
+        self.chosen = self.get()
+        if reset:
+            self.configure(values=self.names)
+
+    def code(self):
+        return dict(self.table)[self.chosen]
+
+
 # ---------------------------------------------------------------- capture du son
 
 class AudioService(threading.Thread):
@@ -450,12 +506,13 @@ class App:
         self.source.current(0)
         self.source.grid(row=0, column=1, columnspan=3, sticky="w", **pad)
         ttk.Label(form, text="Langue parlée").grid(row=1, column=0, sticky="w", **pad)
-        self.spoken = ttk.Combobox(form, state="readonly", values=[n for n, _ in self.pv.SOURCES], width=20)
-        self.spoken.current(0)
+        # 18/12/2026 : langue parlee = « automatique » + les langues que Whisper sait ecouter (95) ; langue de
+        # traduction = les 203 langues de NLLB-200. On peut taper le nom pour chercher (LanguageBox).
+        heard = [(n, c) for n, c in self.pv.SOURCES if c == "auto" or c in self.pv.AUDIO_CODES]
+        self.spoken = LanguageBox(form, heard, width=24)
         self.spoken.grid(row=1, column=1, sticky="w", **pad)
         ttk.Label(form, text="Traduire en").grid(row=1, column=2, sticky="w", **pad)
-        self.target = ttk.Combobox(form, state="readonly", values=[n for n, _ in self.pv.TARGETS], width=20)
-        self.target.current(0)
+        self.target = LanguageBox(form, self.pv.TARGETS, width=24)
         self.target.grid(row=1, column=3, sticky="w", **pad)
         ttk.Label(form, text="Qualité").grid(row=2, column=0, sticky="w", **pad)
         self.quality = ttk.Combobox(form, state="readonly", values=[n for n, _ in QUALITIES], width=40)
@@ -504,8 +561,8 @@ class App:
         self.logo_label.configure(image=self.logo)
 
     def settings(self):
-        return {"source": SOURCES[self.source.current()][1], "source_language": self.pv.SOURCES[self.spoken.current()][1],
-                "target": self.pv.TARGETS[self.target.current()][1], "model": QUALITIES[self.quality.current()][1]}
+        return {"source": SOURCES[self.source.current()][1], "source_language": self.spoken.code(),
+                "target": self.target.code(), "model": QUALITIES[self.quality.current()][1]}
 
     def restyle(self):
         if self.overlay:
@@ -546,8 +603,10 @@ class App:
 
     def finish(self):
         self.stop.set()
-        for widget in (self.source, self.spoken, self.target, self.quality):
+        for widget in (self.source, self.quality):
             widget.configure(state="readonly")
+        for widget in (self.spoken, self.target):            # listes de langues : on peut y taper pour chercher
+            widget.configure(state="normal")
         self.start_button.configure(state="normal", text="▶  Démarrer")
         self.pause_button.configure(state="disabled")
         self.stop_button.configure(state="disabled")

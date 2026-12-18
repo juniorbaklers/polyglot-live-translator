@@ -1506,8 +1506,10 @@ class Slider(tk.Canvas):
 # ------------------------------------------------------------------ liste deroulante moderne
 
 class Dropdown:
-    """Menu flottant arrondi (options avec coche). options = [(valeur, libelle)] ou [(valeur, libelle, icone)].
-    Se ferme au clic a l'exterieur ou avec Echap."""
+    """Menu flottant arrondi (options avec coche). options = [(valeur, libelle)] ou [(valeur, libelle, icone)]
+    ou [(valeur, libelle, icone ou None, indication)]. L'indication (18/12/2026) s'affiche en petit et en gris a
+    droite (ex. ce qui marche pour une langue : « texte · écoute Whisper · voix Piper ») ; la recherche la lit aussi.
+    Au-dela de max_rows options : champ de recherche en haut. Se ferme au clic a l'exterieur ou avec Echap."""
 
     _open = None
 
@@ -1531,7 +1533,10 @@ class Dropdown:
         measure = measure_font(f)
         row_h = S(root, 34)
         widest = max([measure.measure(o[1]) for o in options] + [measure.measure(title or "")])
-        w = width or widest + S(root, 74)
+        # Indications a droite (4e element des options) : place en plus pour la plus longue.
+        small = font("small")
+        hint_w = max([measure_font(small).measure(o[3]) for o in options if len(o) > 3 and o[3]] + [0])
+        w = width or widest + S(root, 74) + (hint_w + S(root, 24) if hint_w else 0)
         w = max(w, anchor.winfo_width())
         rows = min(len(options), max_rows)
         searchable = len(options) > max_rows          # longue liste : champ de recherche en haut
@@ -1603,6 +1608,9 @@ class Dropdown:
                     list_canvas.create_image(x, y + row_h / 2, image=ic, anchor="w")
                     x += S(root, 24)
                 list_canvas.create_text(x, y + row_h / 2, text=label, anchor="w", font=f, fill=fg)
+                if len(option) > 3 and option[3]:        # indication grise a droite, avant la coche
+                    list_canvas.create_text(lw - S(root, 34), y + row_h / 2, text=option[3], anchor="e", font=small,
+                                            fill=fg if hover["i"] == i else t["muted"])
                 if value == selected:
                     ic = icon("check", S(root, 16), t["accent"] if hover["i"] != i else fg)
                     self._imgs.append(ic)
@@ -1626,7 +1634,9 @@ class Dropdown:
 
         def filtered(*_args):
             words = plain(query.get()).split()
-            found = [o for o in all_options if all(word in plain(o[1]) for word in words)]
+            # on cherche dans le nom ET dans l'indication (« whisper », « piper », « texte »...)
+            found = [o for o in all_options
+                     if all(word in plain(o[1] + " " + (o[3] if len(o) > 3 and o[3] else "")) for word in words)]
             # les noms qui commencent par le texte tape d'abord (« an » : Anglais avant Français)
             options[:] = sorted(found, key=lambda o: not (words and plain(o[1]).startswith(words[0])))
             hover["i"] = 0 if words and options else None
