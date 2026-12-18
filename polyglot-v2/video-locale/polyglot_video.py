@@ -2180,7 +2180,11 @@ class App:
                     self.ui_events.put(("none", None, token))
             except Exception as error:
                 log("Sous-titres du site : " + traceback.format_exc())
-                if force:
+                if isinstance(error, source_lien.SiteBusy):
+                    # le site demande de patienter : nouvel essai automatique plus tard, sans fenetre bloquante
+                    self.ui_events.put(("busy", {"message": str(error),
+                                                 "retry": lambda: self.start_site_scout(self.scout_token, force)}, token))
+                elif force:
                     self.ui_events.put(("error", str(error), token))
         threading.Thread(target=work, daemon=True).start()
         if force:
@@ -2191,11 +2195,28 @@ class App:
             ui.message(self.root, "info", "Aucun sous-titre trouvé",
                        "GUELAGLOU n'a trouvé ni sous-titres incrustés dans l'image, ni piste, ni fichier .srt à côté de la vidéo.")
             return
-        if kind == "error" and ("429" in str(data) or "Too Many Requests" in str(data)):
-            ui.message(self.root, "info", "Le site demande de patienter",
-                       "YouTube limite pour l'instant le nombre de demandes venant de votre connexion, donc ses sous-titres "
-                       "n'ont pas pu être récupérés. La traduction de GUELAGLOU continue normalement ; vous pourrez "
-                       "réessayer dans quelques minutes.", details=data)
+        if kind == "busy" or (kind == "error" and ("429" in str(data) or "Too Many Requests" in str(data))):
+            # 18/12/2026 : plus de fenetre bloquante a chaque refus du site. Un message discret (une fois par video),
+            # la barre d'etat, et un nouvel essai automatique apres la pause (3 essais au plus par video).
+            import source_lien
+            wait = max(60.0, source_lien.site_busy_remaining()) + 15
+            retry = data.get("retry") if isinstance(data, dict) else None
+            video = self.video
+            tries = getattr(self, "site_busy_tries", {})
+            self.site_busy_tries = tries
+            tries[video] = tries.get(video, 0) + 1
+            if tries[video] == 1:
+                ui.toast(self.root, "YouTube demande de patienter : ses sous-titres arriveront plus tard. "
+                                    "La traduction GUELAGLOU continue.", "info", 6000)
+            if retry and tries[video] <= 3:
+                self.status.set(f"Sous-titres du site : YouTube demande de patienter, nouvel essai dans "
+                                f"{int(wait // 60) + 1} min. La traduction GUELAGLOU continue.")
+                self.root.after(int(wait * 1000), lambda: retry() if self.video == video else None)
+            else:
+                self.status.set("Sous-titres du site indisponibles pour l'instant (YouTube limite les demandes). "
+                                "La traduction GUELAGLOU continue ; réessayez plus tard par le menu « ⋯ ».")
+            log("Sous-titres du site : le site demande de patienter (" + str(data if not isinstance(data, dict)
+                                                                          else data.get("message")) + ")")
             return
         if kind == "error":
             ui.message(self.root, "error", "Lecture des sous-titres impossible",
@@ -2250,10 +2271,15 @@ class App:
             token, page, language = self.scout_token, data["page"], data["language"]
 
             def work():
+                import source_lien
                 try:
-                    import source_lien
                     cues = source_lien.site_subtitles(page, language, automatic=True)
                     self.ui_events.put(("cues", {"cues": cues, "kind": "site_auto", "align": None}, token))
+                except source_lien.SiteBusy as error:
+                    # nouvel essai automatique quand la pause demandee par le site est finie
+                    self.ui_events.put(("busy", {"message": str(error),
+                                                 "retry": lambda: threading.Thread(target=work, daemon=True).start()},
+                                        token))
                 except Exception as error:
                     self.ui_events.put(("error", str(error), token))
             threading.Thread(target=work, daemon=True).start()

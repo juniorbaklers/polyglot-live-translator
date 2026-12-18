@@ -9,6 +9,9 @@
 #  - open_media(path, "video"|"audio", track) / ensure(...) : attend que le passage demande soit arrive.
 #  - probe / audio_tracks : comme pour un fichier, mais lus dans le .lien (aucun telechargement).
 #  - site_subtitles(...) : sous-titres du site (ecrits par l'auteur, ou automatiques) recuperes en texte (quelques Ko).
+#    18/12/2026 : gardes 7 jours dans %LOCALAPPDATA%\GUELAGLOU\sous_titres_site (une video rouverte ne redemande
+#    rien au site) ; si le site repond « 429 » (trop de demandes), plus aucune demande pendant PAUSE_SITE secondes
+#    (exception SiteBusy) : insister prolongeait le blocage de YouTube.
 #  - local_copy(...) : pour EXPORTER, copie temporaire dans %TEMP%\GUELAGLOU-liens, effacee apres l'export
 #    et a la fermeture (cleanup_temp).
 #  - trim_saved(...) : mode « Enregistrer sur le PC » : Videos\GUELAGLOU - liens limite en taille (les plus anciennes
@@ -28,6 +31,19 @@ import lien_video as lv
 LINKS = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "GUELAGLOU" / "liens"
 TEMP = Path(tempfile.gettempdir()) / "GUELAGLOU-liens"
 _COPIES = {}
+SITE_CACHE = LINKS.parent / "sous_titres_site"    # sous-titres deja recus du site (texte, quelques Ko chacun)
+SITE_CACHE_DAYS = 7
+PAUSE_SITE = 600                                  # secondes sans demande au site apres un « 429 »
+_BUSY_UNTIL = 0.0
+
+
+class SiteBusy(RuntimeError):
+    """Le site (YouTube...) limite le nombre de demandes (erreur HTTP 429) : il faut patienter."""
+
+
+def site_busy_remaining():
+    """Secondes avant de pouvoir redemander quelque chose au site (0 = tout de suite)."""
+    return max(0.0, _BUSY_UNTIL - time.time())
 
 
 def is_link(path):
@@ -451,7 +467,20 @@ def parse_vtt(text, automatic=False):
 
 
 def site_subtitles(page, language, automatic=False):
-    """Recupere les sous-titres du site dans une langue (texte seulement, quelques Ko). [] si absents."""
+    """Recupere les sous-titres du site dans une langue (texte seulement, quelques Ko). [] si absents.
+    Deja recus depuis moins de SITE_CACHE_DAYS jours : relus sur le disque, sans rien demander au site.
+    Le site limite les demandes (429) : SiteBusy, et aucune nouvelle demande pendant PAUSE_SITE secondes."""
+    global _BUSY_UNTIL
+    import hashlib
+    key = hashlib.sha1(f"{page}|{language}|{bool(automatic)}".encode("utf-8")).hexdigest()[:20]
+    cached = SITE_CACHE / f"{key}.json"
+    try:
+        if time.time() - cached.stat().st_mtime < SITE_CACHE_DAYS * 86400:
+            return json.loads(cached.read_text(encoding="utf-8"))["cues"]
+    except (OSError, ValueError, KeyError):
+        pass
+    if site_busy_remaining() > 0:
+        raise SiteBusy(f"HTTP Error 429: Too Many Requests (pause encore {int(site_busy_remaining() // 60) + 1} min)")
     TEMP.mkdir(parents=True, exist_ok=True)
     folder = Path(tempfile.mkdtemp(dir=TEMP, prefix="st-"))
     try:
@@ -459,18 +488,27 @@ def site_subtitles(page, language, automatic=False):
         langs = f"{language},{language}-orig,{language}-[A-Z][A-Z]" + ("" if automatic else f",{language}-[A-Z][a-z]+")
         args = ["--skip-download", "--no-playlist", "--no-warnings", "--sub-format", "vtt/best", "--sub-langs", langs,
                 "--write-auto-subs" if automatic else "--write-subs", "-o", str(folder / "st.%(ext)s"), page]
-        for attempt in range(3):
+        for attempt in range(2):
             try:
                 lv._run(args, timeout=90)
                 break
             except RuntimeError as error:
-                if "429" not in str(error) or attempt == 2:
+                if "429" not in str(error):
                     raise
-                time.sleep(6 * (attempt + 1) ** 2)         # le site limite le nombre de demandes : on patiente
+                if attempt == 1:
+                    # deux refus de suite : on laisse le site tranquille un moment (insister prolonge le blocage)
+                    _BUSY_UNTIL = time.time() + PAUSE_SITE
+                    raise SiteBusy(str(error)) from error
+                time.sleep(8)                         # un seul nouvel essai, apres une courte pause
         files = sorted(folder.glob("st.*.vtt"), key=lambda p: (("-orig" in p.name), len(p.name)))
-        if not files:
-            return []
-        return parse_vtt(files[0].read_text(encoding="utf-8", errors="replace"), automatic)
+        cues = parse_vtt(files[0].read_text(encoding="utf-8", errors="replace"), automatic) if files else []
+        try:
+            SITE_CACHE.mkdir(parents=True, exist_ok=True)
+            cached.write_text(json.dumps({"page": page, "langue": language, "auto": bool(automatic), "cues": cues},
+                                         ensure_ascii=False), encoding="utf-8")
+        except OSError:
+            pass
+        return cues
     finally:
         shutil.rmtree(folder, ignore_errors=True)
 
