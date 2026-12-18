@@ -1,4 +1,6 @@
 # GUIDE -- installe la separation voix / musique (Phase 2, 18/12/2026) : Demucs de Meta (licence MIT).
+#  - torch : garde tel quel s'il est la (version carte NVIDIA comprise) ; absent (ordinateur de test) : version
+#    processeur installee.
 #  - Paquets : demucs 4.0.1 et ses dependances pures Python (dora-search, einops, julius, openunmix, pyyaml, tqdm,
 #    toutes MIT ou BSD), installes SANS toucher a torch : torch (deja la, version carte NVIDIA si elle a ete
 #    activee) n'est jamais remplace.
@@ -20,8 +22,16 @@ def pip(*args):
 
 
 def main():
-    import torch
-    print(f"torch {torch.__version__} garde tel quel.", flush=True)
+    try:
+        import torch
+        print(f"torch {torch.__version__} garde tel quel.", flush=True)
+    except ImportError:
+        # Ordinateur de test sans torch : version « processeur » (BSD-3, environ 200 Mo). Une carte NVIDIA
+        # pourra ensuite etre activee par INSTALLER_CARTE_NVIDIA.cmd.
+        print("torch absent : installation de la version processeur (environ 200 Mo)…", flush=True)
+        if pip("torch", "--index-url", "https://download.pytorch.org/whl/cpu") != 0:
+            raise SystemExit("Installation de torch impossible (Internet ?).")
+        import torch
     # 1) demucs et openunmix sans leurs dependances (elles reinstalleraient torch / torchaudio)
     if pip("--no-deps", "demucs==4.0.1", "openunmix") != 0:
         raise SystemExit("Installation de demucs impossible (Internet ?).")
