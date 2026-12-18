@@ -240,6 +240,13 @@ WHISPER = {code for code, _t, _n, w in LANGUES if w}                   # langues
 # Langues ecrites sans espace entre les mots : les morceaux traduits sont colles sans espace et les
 # sous-titres sont coupes par caractere (export_video.NO_SPACE_LANGUAGES).
 SANS_ESPACE = {"zh", "zh-hant", "yue", "ja", "th", "lo", "km", "my", "bo", "dz", "shn"}
+# Qualite incertaine (VERIFIER_LANGUES.cmd du 18/12/2026, phrase « Bonjour, comment allez-vous ? ») :
+# phrase laissee en anglais (cebuano, waray, kanouri), salutation laissee en francais ou en anglais,
+# ou repetitions (tsonga, tamazight). Bosnien et croate (« -Hello, kako si? ») ne sont pas mis ici :
+# seule la salutation est restee, et ce sont des langues bien traduites dans des phrases normales.
+# Pour retirer une langue de cette liste apres de meilleurs essais (ou avec MADLAD-400) : l'enlever ici.
+QUALITE_INCERTAINE = {"ceb", "war", "knc", "ts", "tzm", "wol", "bm", "ff", "ln", "ban", "lua", "oc", "fur",
+                      "gd", "kmr", "lij"}
 # Le baoule a son propre modele (GaindeNdiaye/nllb-baoule-v1) : il n'est pas dans NLLB-200 de base.
 HORS_NLLB = {"bci"}
 
@@ -318,7 +325,7 @@ def capacites(code, rafraichir=False):
 
 def resume_capacites(code):
     """Courte phrase pour les listes : « texte · écoute Whisper · voix Piper ». Sans voix ni ecoute :
-    « texte seulement ». Rien d'installe : « à installer »."""
+    « texte seulement ». Rien d'installe : « à installer ». Ajoute « qualité incertaine » pour QUALITE_INCERTAINE."""
     c = capacites(code)
     morceaux = []
     if c["traduction"]:
@@ -329,9 +336,10 @@ def resume_capacites(code):
         morceaux.append("voix " + c["doublage"])
     if not morceaux:
         return "à installer"
-    if morceaux == ["texte"]:
-        return "texte seulement"
-    return " · ".join(morceaux)
+    texte = "texte seulement" if morceaux == ["texte"] else " · ".join(morceaux)
+    if code in QUALITE_INCERTAINE and c["traduction"]:
+        texte += " · qualité incertaine"          # resultat faible au test VERIFIER_LANGUES.cmd
+    return texte
 
 
 def tableau_capacites():
