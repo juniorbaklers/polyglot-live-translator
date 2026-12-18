@@ -2019,8 +2019,9 @@ class App:
         options.append(("appris", "Ce que GUELAGLOU a appris", "sparkles"))
         options.append(("restart", "Redémarrer GUELAGLOU (après une mise à jour)", "refresh"))
         if self._compact >= 3:
-            options.append(("ai", "Assistant IA", "sparkles"))
-            options.append(("theme", "Apparence et thèmes", "palette"))
+            # Boutons replies de la barre (fenetre etroite) : EN TETE du menu (18/12/2026). En fin de liste,
+            # « Apparence et thèmes » passait sous le bas visible du menu et semblait avoir disparu.
+            options[0:0] = [("theme", "Apparence et thèmes", "palette"), ("ai", "Assistant IA", "sparkles")]
 
         def chosen(value):
             if value == "quality":
