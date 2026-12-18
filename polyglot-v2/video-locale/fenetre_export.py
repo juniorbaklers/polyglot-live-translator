@@ -182,11 +182,12 @@ class ExportWindow:
         modes = list(doublage.MODES.items())
         self.dub_mode = ui.Select(dub_row, modes, modes[0][0], bg="surface", width=S(root, 300), title="Voix d'origine")
         self.dub_mode.pack(side="left")
-        try:
-            voice = doublage.Voices().describe(self.target)
-        except Exception:
-            voice = "?"
-        theme.paint(tk.Label(dub_row, text=f"Voix : {voice}", font=font("small")), bg="surface", fg="muted").pack(
+        # Phase 1 : voix d'homme ou de femme (reglage commun a tout GUELAGLOU, moteur-local/voix_genre.py)
+        import voix_genre
+        ui.Select(dub_row, list(voix_genre.GENRES.items()), voix_genre.genre(), bg="surface", width=S(root, 170),
+                  title="Voix du doublage", command=self.voice_genre_changed).pack(side="left", padx=(S(root, 8), 0))
+        self.voice_info = tk.StringVar(value=self.voice_text())
+        theme.paint(tk.Label(dub_row, textvariable=self.voice_info, font=font("small")), bg="surface", fg="muted").pack(
             side="left", padx=(S(root, 12), 0))
         self.progress = tk.Canvas(b, height=S(root, 8), highlightthickness=0, bd=0)
         theme.paint(self.progress, bg="surface")
@@ -196,6 +197,22 @@ class ExportWindow:
         self.status = tk.StringVar(value="La vidéo d'origine n'est jamais modifiée : un nouveau fichier est créé à côté.")
         theme.paint(tk.Label(b, textvariable=self.status, font=font("small"), anchor="w"), bg="surface", fg="muted").pack(
             fill="x", pady=(S(root, 6), 0))
+
+    def voice_text(self):
+        try:
+            import doublage
+            return "Voix : " + doublage.Voices().describe(self.target)
+        except Exception:
+            return "Voix : ?"
+
+    def voice_genre_changed(self, value):
+        import voix_genre
+        voix_genre.set_genre(value)
+        self.voice_info.set(self.voice_text())
+        try:
+            self.app.voice_genre_changed()          # la voix en direct suit le meme choix
+        except Exception:
+            pass
 
     def draw_progress(self, value=None):
         if value is not None:

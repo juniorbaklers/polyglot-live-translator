@@ -1,11 +1,14 @@
 # GUIDE -- doublage vocal de la video enregistree (Phase 5.10).
-#  - KOKORO : langues lues par Kokoro-82M (en fr es it pt hi zh) (la voix la plus naturelle) et la voix choisie pour chacune.
-#    Changer une voix = changer son nom ici (liste des voix : voices-v1.0.bin, ex. af_heart, ff_siwis).
-#  - Autres langues : voix Piper (models/voices/<code>.onnx) ou Meta MMS (langues africaines).
+#  - VOIX : Kokoro-82M (en fr es it pt hi zh, la voix la plus naturelle), sinon Piper (models/voices), sinon Meta MMS
+#    (langues africaines). Voix d'HOMME ou de FEMME : reglage commun de voix_genre.py (Phase 1, 18/12/2026) ;
+#    les noms des voix Kokoro pour chaque genre sont dans voix_genre.KOKORO.
 #  - build_track() : fabrique la piste de voix traduite, chaque phrase placee a son moment.
 #    Une phrase trop longue pour sa place est dite plus vite (jusqu'a MAX_SPEED), sinon raccourcie en fondu.
-#  - DubTrack.mix() : melange la voix traduite et le son d'origine (garde en fond ou remplace).
-# Licences : Kokoro-82M Apache-2.0, kokoro-onnx MIT, espeak-ng GPL-3.0 ; Piper GPL-3.0 ; MMS CC-BY-NC-4.0.
+#  - DubTrack.mix() : melange la voix traduite et le son d'origine (garde en fond, remplace, ensemble)
+#    ou, mode « musique » (Phase 2), remplace seulement la VOIX d'origine : pendant chaque phrase doublee, le son
+#    d'origine laisse la place a la musique et aux bruits seuls (separation Demucs, separation_voix.py).
+# Licences : Kokoro-82M Apache-2.0, kokoro-onnx MIT, espeak-ng GPL-3.0 ; Piper GPL-3.0 ; MMS CC-BY-NC-4.0 ;
+#            Demucs MIT.
 """Doublage : synthese des phrases traduites et piste audio calee sur la video."""
 import io
 import sys
@@ -25,14 +28,15 @@ MAX_SPEED = 1.3           # acceleration maximale d'une phrase trop longue
 DUCK = 0.18               # volume du son d'origine pendant la voix (mode « garder en fond »)
 FADE = 0.12               # secondes de transition du volume
 
-# Langue Polyglot -> (langue espeak pour Kokoro, voix Kokoro)
-KOKORO = {"en": ("en-us", "af_heart"), "fr": ("fr-fr", "ff_siwis"), "es": ("es", "ef_dora"),
-          "it": ("it", "if_sara"), "pt": ("pt-br", "pf_dora"), "hi": ("hi", "hf_alpha"),
-          "zh": ("cmn", "zf_xiaobei")}
+import voix_genre                                     # voix d'homme / de femme (moteur-local/voix_genre.py)
+
+# Langues lues par Kokoro (voix par genre : voix_genre.KOKORO).
+KOKORO = voix_genre.KOKORO
 # Japonais volontairement absent : espeak-ng le lit mal (8 s pour une phrase de 2 s, teste le 15/12/2026).
 # Il utilise la voix Piper japonaise. Pour essayer Kokoro : ajouter "ja": ("ja", "jf_alpha").
 MODES = {"fond": "Garder le son d'origine en fond", "remplacer": "Remplacer le son d'origine",
-         "ensemble": "Son d'origine et doublage ensemble"}
+         "ensemble": "Son d'origine et doublage ensemble",
+         "musique": "Remplacer la voix, garder la musique"}      # Phase 2 : separation Demucs (separation_voix.py)
 ENSEMBLE = 0.65           # volume du son d'origine pendant la voix (mode « ensemble » : a peine baisse)
 
 
@@ -59,17 +63,22 @@ def wav_to_array(data):
 
 
 class Voices:
-    """Choisit et utilise la meilleure voix locale pour une langue."""
+    """Choisit et utilise la meilleure voix locale pour une langue, dans le genre choisi (homme / femme)."""
 
-    def __init__(self):
+    def __init__(self, genre=None):
+        self.genre = genre or voix_genre.genre()      # lu une fois : une meme video garde la meme voix
         self.kokoro = None
         self.piper = {}
         self.mms = None
 
     def engine(self, language):
         if language in KOKORO and kokoro_installed():
+            # Kokoro n'a pas de voix du genre demande (francais, voix d'homme) : la voix Piper de ce genre passe avant.
+            if voix_genre.kokoro_voice(language, self.genre)[2] != self.genre and \
+                    voix_genre.has_piper_genre(language, self.genre):
+                return "piper"
             return "kokoro"
-        if (PIPER_DIR / f"{language}.onnx").is_file() and (PIPER_DIR / f"{language}.onnx.json").is_file():
+        if voix_genre.piper_voice(language, self.genre):
             return "piper"
         try:
             import voix_mms
@@ -79,9 +88,21 @@ class Voices:
             pass
         return None
 
+    def obtained(self, language):
+        """Genre de la voix qui sera vraiment utilisee (None si inconnu)."""
+        engine = self.engine(language)
+        if engine == "kokoro":
+            return voix_genre.kokoro_voice(language, self.genre)[2]
+        if engine == "piper":
+            return voix_genre.piper_voice(language, self.genre)[2]
+        return None
+
     def describe(self, language):
-        return {"kokoro": "Kokoro (voix très naturelle)", "piper": "Piper (voix naturelle)",
+        text = {"kokoro": "Kokoro (voix très naturelle)", "piper": "Piper (voix naturelle)",
                 "mms": "Meta MMS (voix africaine)", None: "aucune voix installée"}[self.engine(language)]
+        if self.engine(language) is None:
+            return text
+        return text + ", " + voix_genre.GENRES[self.genre].lower() + voix_genre.note(self.obtained(language), self.genre)
 
     def synth(self, text, language, speed=1.0):
         """Voix de la phrase : (echantillons float32 mono, frequence)."""
@@ -90,17 +111,19 @@ class Voices:
             if self.kokoro is None:
                 from kokoro_onnx import Kokoro
                 self.kokoro = Kokoro(str(KOKORO_DIR / "kokoro-v1.0.onnx"), str(KOKORO_DIR / "voices-v1.0.bin"))
-            lang, voice = KOKORO[language]
+            lang, voice, _genre = voix_genre.kokoro_voice(language, self.genre)
             samples, rate = self.kokoro.create(text, voice=voice, speed=float(speed), lang=lang)
             return np.asarray(samples, dtype=np.float32), rate
         if engine == "piper":
             from piper import PiperVoice, SynthesisConfig
-            voice = self.piper.get(language)
+            model, speaker, _genre = voix_genre.piper_voice(language, self.genre)
+            voice = self.piper.get(str(model))
             if voice is None:
-                voice = self.piper[language] = PiperVoice.load(str(PIPER_DIR / f"{language}.onnx"), use_cuda=False)
+                voice = self.piper[str(model)] = PiperVoice.load(str(model), use_cuda=False)
             buffer = io.BytesIO()
             with wave.open(buffer, "wb") as output:
-                voice.synthesize_wav(text, output, syn_config=SynthesisConfig(length_scale=1.0 / speed))
+                voice.synthesize_wav(text, output, syn_config=SynthesisConfig(length_scale=1.0 / speed,
+                                                                              speaker_id=speaker))
             return wav_to_array(buffer.getvalue())
         if engine == "mms":
             import voix_mms
@@ -121,9 +144,11 @@ class Voices:
 class DubTrack:
     """Piste de voix traduite : liste de (debut en echantillons, echantillons) a RATE Hz."""
 
-    def __init__(self, segments, mode):
+    def __init__(self, segments, mode, background=None):
         self.segments = sorted(segments, key=lambda s: s[0])
         self.mode = mode
+        # mode « musique » : piste « musique et bruits sans la voix » (separation_voix.Background), sinon None
+        self.background = background
 
     def voice(self, start, count):
         """Voix traduite entre start et start+count (echantillons)."""
@@ -137,10 +162,12 @@ class DubTrack:
         return out
 
     def original_gain(self, start, count):
-        """Volume du son d'origine : 1 hors des phrases, DUCK (ou 0) pendant, avec des fondus."""
+        """Volume du son d'origine : 1 hors des phrases, DUCK (ou 0) pendant, avec des fondus.
+        Mode « musique » : 0 pendant les phrases (la musique seule prend le relais, voir mix())."""
         if self.mode == "remplacer":
             return np.zeros(count, np.float32)
         gain = np.ones(count, np.float32)
+        floor = {"ensemble": ENSEMBLE, "musique": 0.0}.get(self.mode, DUCK)
         ramp = int(FADE * RATE)
         for begin, samples in self.segments:
             a, b = begin - ramp, begin + len(samples) + ramp
@@ -148,18 +175,26 @@ class DubTrack:
                 continue
             index = np.arange(start, start + count)
             inside = np.clip(np.minimum(index - a, b - index) / max(1, ramp), 0, 1)   # 0 dehors -> 1 dedans
-            gain = np.minimum(gain, 1 - inside * (1 - (ENSEMBLE if self.mode == "ensemble" else DUCK)))
+            gain = np.minimum(gain, 1 - inside * (1 - floor))
         return gain
 
     def mix(self, original, start):
         """original : tableau (canaux, n) float32 au temps start (echantillons). Renvoie le melange."""
         count = original.shape[1]
-        mixed = original * self.original_gain(start, count) + self.voice(start, count)
+        gain = self.original_gain(start, count)
+        mixed = original * gain + self.voice(start, count)
+        if self.mode == "musique" and self.background is not None:
+            # la ou le son d'origine baisse (phrases doublees), la musique sans voix monte d'autant :
+            # musique et bruits restent au meme volume, seule la voix d'origine disparait.
+            music = self.background.read(start, count, original.shape[0], fallback=original)
+            mixed = mixed + music * (1 - gain)
         return np.clip(mixed, -1.0, 1.0).astype(np.float32)
 
 
-def build_track(items, language, mode="fond", duration=None, progress=None, cancel=None, voices=None):
-    """Synthese de toutes les phrases traduites et placement dans le temps."""
+def build_track(items, language, mode="fond", duration=None, progress=None, cancel=None, voices=None,
+                background=None):
+    """Synthese de toutes les phrases traduites et placement dans le temps.
+    background : piste musique sans voix (mode « musique », voir prepare_background())."""
     voices = voices or Voices()
     if voices.engine(language) is None:
         voices.synth("x", language)          # leve le message « aucune voix installee »
@@ -191,4 +226,15 @@ def build_track(items, language, mode="fond", duration=None, progress=None, canc
         segments.append((int(start * RATE), samples.astype(np.float32)))
         if progress:
             progress((index + 1) / len(ordered), f"Doublage : phrase {index + 1}/{len(ordered)}")
-    return DubTrack(segments, mode)
+    return DubTrack(segments, mode, background)
+
+
+def prepare_background(video, track=0, start=None, end=None, progress=None, cancel=None):
+    """Mode « musique » : separe la voix de la musique (Demucs) pour le passage a doubler. Renvoie un objet
+    separation_voix.Background (lu par DubTrack.mix). Leve une erreur claire si Demucs n'est pas installe."""
+    import separation_voix
+    if not separation_voix.installed():
+        raise RuntimeError("« Remplacer la voix, garder la musique » demande la séparation des voix (Demucs). "
+                           "Double-cliquez sur moteur-local\\INSTALLER_SEPARATION_VOIX.cmd (Internet une fois), "
+                           "ou choisissez un autre mélange des voix.")
+    return separation_voix.background(video, track, start, end, progress=progress, cancel=cancel)

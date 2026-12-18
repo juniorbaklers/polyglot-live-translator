@@ -573,7 +573,8 @@ def _encode_mix(av, aout, out, track, original, position):
 def export_video(video, items, style, target, language, destination, progress=None, cancel=None, dub=None):
     """Enregistre une nouvelle video MP4 avec les sous-titres incrustes.
     progress(fraction, texte) est appele regulierement ; cancel (threading.Event) arrete proprement.
-    dub = {"mode": "fond" | "remplacer"} ajoute la voix traduite (doublage.py) ; None = son d'origine copie.
+    dub = {"mode": "fond" | "remplacer" | "ensemble" | "musique"} ajoute la voix traduite (doublage.py) ;
+    None = son d'origine copie.
     Renvoie (chemin, encodeur utilise)."""
     import av
     import numpy as np
@@ -582,10 +583,16 @@ def export_video(video, items, style, target, language, destination, progress=No
     track = None
     if dub:
         # 1) Doublage : synthese de toutes les phrases (40 % de la barre), 2) encodage (60 %).
+        #    Mode « musique » (Phase 2) : la separation voix / musique (Demucs) prend d'abord 0-20 %.
         import doublage
         whole = progress
-        track = doublage.build_track(items, target, dub.get("mode", "fond"), progress=lambda f, t: whole(f * 0.4, t),
-                                     cancel=cancel)
+        background, base = None, 0.0
+        if dub.get("mode") == "musique":
+            background = doublage.prepare_background(video, 0, progress=lambda f, t: whole(f * 0.2, t), cancel=cancel)
+            base = 0.2
+        track = doublage.build_track(items, target, dub.get("mode", "fond"),
+                                     progress=lambda f, t: whole(base + f * (0.4 - base), t), cancel=cancel,
+                                     background=background)
         progress = lambda f, t: whole(0.4 + f * 0.6, t)
     destination = Path(destination)
     temporary = destination.with_name(destination.stem + ".en-cours" + destination.suffix)

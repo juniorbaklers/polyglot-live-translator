@@ -907,7 +907,8 @@ while ($true) {
 
 class VoicePlayer:
     """Lit les traductions a voix haute, sur ce PC : voix naturelle Piper si elle est installee,
-    sinon voix de Windows. La vitesse s'adapte pour rester calee sur la video."""
+    sinon voix de Windows. La vitesse s'adapte pour rester calee sur la video.
+    Phase 1 (18/12/2026) : voix d'homme ou de femme selon le reglage commun (moteur-local/voix_genre.py)."""
     VOICES = ENGINE / "models" / "voices"
 
     def __init__(self, tmpdir):
@@ -931,18 +932,32 @@ class VoicePlayer:
         try:
             result = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
                                      "Add-Type -AssemblyName System.Speech;(New-Object System.Speech.Synthesis.SpeechSynthesizer)"
-                                     ".GetInstalledVoices()|%{$_.VoiceInfo.Culture.Name+'|'+$_.VoiceInfo.Name}"],
+                                     ".GetInstalledVoices()|%{$_.VoiceInfo.Culture.Name+'|'+$_.VoiceInfo.Name+'|'+"
+                                     "$_.VoiceInfo.Gender}"],
                                     capture_output=True, text=True, timeout=30, creationflags=0x08000000)
             for line in result.stdout.splitlines():
-                culture, _, name = line.strip().partition("|")
+                culture, name, gender = (line.strip().split("|") + ["", ""])[:3]
                 if name:
-                    self.windows_voices.setdefault(culture.split("-")[0].lower(), name)
+                    # langue -> {genre: voix} ; la premiere voix de chaque genre est gardee
+                    genre = {"Male": "homme", "Female": "femme"}.get(gender.strip(), "femme")
+                    self.windows_voices.setdefault(culture.split("-")[0].lower(), {}).setdefault(genre, name)
         except Exception:
             log("Voix Windows : " + traceback.format_exc())
 
-    # Chemin du modele Piper attendu pour une langue (fichier <code>.onnx).
+    def windows_voice(self, language):
+        """Voix Windows du genre choisi pour la langue (sinon l'autre genre), ou None."""
+        import voix_genre
+        voices = self.windows_voices.get(language) or {}
+        wanted = voix_genre.genre()
+        return voices.get(wanted) or next(iter(voices.values()), None)
+
+    # Voix Piper a utiliser pour une langue, dans le genre choisi : (modele, locuteur, genre) ou None.
+    def piper_choice(self, language):
+        import voix_genre
+        return voix_genre.piper_voice(language)
+
     def piper_file(self, language):
-        return (self.VOICES / f"{language}.onnx").is_file() and (self.VOICES / f"{language}.onnx.json").is_file()
+        return self.piper_choice(language) is not None
 
     def has_piper(self, language):
         """Voix naturelle locale disponible : Piper, ou Meta MMS pour les langues africaines."""
@@ -958,9 +973,13 @@ class VoicePlayer:
 
     # Texte affiche a l'utilisateur pour dire quelle voix sera utilisee.
     def describe(self, language):
+        import voix_genre
         if self.has_piper(language):
-            return "voix naturelle (Piper)" if self.piper_file(language) else "voix naturelle africaine (Meta MMS)"
-        name = self.windows_voices.get(language)
+            if not self.piper_file(language):
+                return "voix naturelle africaine (Meta MMS)"
+            obtained = self.piper_choice(language)[2]
+            return "voix naturelle (Piper), " + voix_genre.GENRES[voix_genre.genre()].lower() + voix_genre.note(obtained)
+        name = self.windows_voice(language)
         return f"voix Windows « {name.replace('Microsoft ', '').replace(' Desktop', '')} »" if name else None
 
     # -- Piper : fichiers WAV prepares a l'avance dans un fil separe
@@ -986,13 +1005,15 @@ class VoicePlayer:
                         self.files[key] = path
                     continue
                 from piper import PiperVoice
-                voice = self.piper.get(language)
+                model, speaker, _genre = self.piper_choice(language)      # voix du genre choisi (Phase 1)
+                voice = self.piper.get(str(model))
                 if voice is None:
-                    voice = self.piper[language] = PiperVoice.load(str(self.VOICES / f"{language}.onnx"), use_cuda=False)
+                    voice = self.piper[str(model)] = PiperVoice.load(str(model), use_cuda=False)
                 with wave.open(str(path), "wb") as output:
                     try:
                         from piper import SynthesisConfig
-                        voice.synthesize_wav(text, output, syn_config=SynthesisConfig(length_scale=scale))
+                        voice.synthesize_wav(text, output, syn_config=SynthesisConfig(length_scale=scale,
+                                                                                      speaker_id=speaker))
                     except (ImportError, TypeError):
                         voice.synthesize_wav(text, output)
                 with self.lock:
@@ -1020,7 +1041,7 @@ class VoicePlayer:
             self.wanted = key
             self.tick()
             return True
-        voice = self.windows_voices.get(language)
+        voice = self.windows_voice(language)
         if not voice:
             return False
         if self.sapi is None or self.sapi.poll() is not None:
@@ -1085,6 +1106,12 @@ class VoicePlayer:
             except RuntimeError:
                 pass
             self.alias = None
+
+    def genre_changed(self):
+        """Le genre de voix a change : les phrases deja preparees avec l'ancienne voix sont oubliees."""
+        with self.lock:
+            self.files.clear()
+        self.piper_failed.clear()
 
     def stop(self):
         self.wanted = None
@@ -1201,6 +1228,21 @@ class Transcriber(threading.Thread):
         self.stopped = False
         self.model_used = None
         self.recent = []
+
+    def read_window(self, container, stream, start, end):
+        """Son de la fenetre a ecouter (16 kHz mono pour Whisper). Mode chant avec la separation installee
+        (Phase 2) : la voix est d'abord isolee de la musique par Demucs, les paroles sortent plus nettes.
+        Au moindre souci, retour au son d'origine pour toute la suite."""
+        if getattr(self, "isolate", False):
+            try:
+                import separation_voix
+                stereo = read_audio(container, stream, start, end, 44100, "stereo", "flt")
+                return separation_voix.voice_16k(stereo)
+            except Exception:
+                log("Mode chant (voix isolee) : " + traceback.format_exc())
+                self.isolate = False
+                self.emit("status", "Mode chant : séparation de la voix impossible, son d'origine utilisé.")
+        return read_audio(container, stream, start, end, 16000, "mono", "flt")
 
     def fix_earlier_lyrics(self, engine, start, text):
         """Un vers entendu plusieurs fois corrige les fois ou il a ete mal entendu (« I saw the love » au tout
@@ -1418,6 +1460,18 @@ class Transcriber(threading.Thread):
             if speech is not None:
                 used = "en ligne"
             self.model_used = used
+            # Phase 2 : mode chant -> voix isolee de la musique (Demucs) si installee et permise par le reglage
+            self.isolate = False
+            if self.song and mms is None:
+                try:
+                    import separation_voix
+                    if separation_voix.use_for_song():
+                        separation_voix.load()               # chargement maintenant : erreur visible tout de suite
+                        self.isolate = True
+                        self.emit("status", "Mode chant : voix séparée de la musique (Demucs, "
+                                            f"{separation_voix.device_label()}).")
+                except Exception:
+                    log("Mode chant (Demucs) : " + traceback.format_exc())
             container = open_media(self.path, "audio", 0)      # piste originale (la langue parlee)
             if not container.streams.audio:
                 self.emit("error", "Ce fichier ne contient pas de son : rien à traduire.")
@@ -1461,7 +1515,7 @@ class Transcriber(threading.Thread):
                 # une fenetre ouverte au milieu d'un vers (« high and lifted up ») faisait sauter a Whisper tout le
                 # couplet suivant (« The train of his robe filled the temple… ») ; avec 4 s d'elan, il est entendu.
                 lead = min(self.SONG_LEAD, start) if self.song and mms is None else 0.0
-                audio = read_audio(container, stream, start - lead, end, 16000, "mono", "flt")
+                audio = self.read_window(container, stream, start - lead, end)
                 prompt = previous_text[-200:] if previous_text and abs(previous_end - start) < 0.5 else None
                 if self.song:
                     # consigne « paroles de chant » + titre : vers separes et ponctues, vocabulaire du chant
@@ -1911,6 +1965,15 @@ class App:
         options.append(("ocr", "Lire les sous-titres déjà dans la vidéo", "captions"))
         song_state = {"auto": "automatique", "oui": "activé", "non": "désactivé"}[self.prefs.get("mode_chant", "auto")]
         options.append(("chant", f"Mode chant (paroles de chansons) : {song_state}", "music"))
+        try:
+            import separation_voix
+            isolate = {"auto": "automatique", "oui": "toujours", "non": "jamais"}[separation_voix.chant_setting()] \
+                if separation_voix.installed() else "à installer"
+        except Exception:
+            isolate = "à installer"
+        options.append(("isoler", f"Isoler la voix du chant (Demucs) : {isolate}", "music"))
+        import voix_genre
+        options.append(("genre", voix_genre.GENRES[voix_genre.genre()] + " pour le doublage", "mic"))
         if self.video:
             known = " (collées)" if getattr(self, "lyric_clauses", None) else ""
             options.append(("paroles", f"Traduction connue des paroles{known}…", "file-text"))
@@ -1938,6 +2001,10 @@ class App:
                 self.show_works()
             elif value == "chant":
                 self.song_menu(self.more_button)
+            elif value == "isoler":
+                self.isolate_menu(self.more_button)
+            elif value == "genre":
+                self.voice_genre_menu(self.more_button)
             elif value == "paroles":
                 self.ask_lyrics()
             elif value == "refaire":
@@ -2881,6 +2948,40 @@ class App:
         self.audio.set_volume(level * VOICE_DUCK.get(mode, 1.0))
 
     # Reaction au choix d'une voix dans la liste.
+    def voice_genre_changed(self):
+        """Phase 1 : voix d'homme / de femme changee (menu ⋯ ou fenetre d'export) ; la voix en direct suit."""
+        if self.voice is not None:
+            self.voice.genre_changed()
+            if self.voice_mode.current():
+                self.voice_changed()
+
+    def voice_genre_menu(self, anchor):
+        import voix_genre
+
+        def chosen(value):
+            voix_genre.set_genre(value)
+            self.voice_genre_changed()
+            ui.toast(self.root, voix_genre.GENRES[value] + " pour le doublage et la lecture à voix haute.", "info")
+        ui.Dropdown(anchor, list(voix_genre.GENRES.items()), voix_genre.genre(), chosen, title="Voix du doublage")
+
+    def isolate_menu(self, anchor):
+        """Phase 2 : isoler la voix de la musique avant d'ecouter un chant (Demucs)."""
+        import separation_voix
+        if not separation_voix.installed():
+            ui.message(self.root, "info", "Séparation des voix non installée",
+                       "Pour isoler la voix de la musique (chants plus nets, doublage qui garde la musique), "
+                       "double-cliquez sur moteur-local\\INSTALLER_SEPARATION_VOIX.cmd (Demucs de Meta, licence MIT, "
+                       "environ 80 Mo, Internet une fois).", buttons=[("OK", "primary")])
+            return
+        labels = [("auto", "Automatique (avec une carte NVIDIA)"), ("oui", "Toujours (lent sans carte NVIDIA)"),
+                  ("non", "Jamais")]
+
+        def chosen(value):
+            separation_voix.set_chant_setting(value)
+            ui.toast(self.root, "Isoler la voix du chant : " + dict(labels)[value].split(" (")[0].lower()
+                     + ". Valable pour la prochaine écoute (« Refaire la traduction » pour cette vidéo).", "info", 5000)
+        ui.Dropdown(anchor, labels, separation_voix.chant_setting(), chosen, title="Isoler la voix du chant")
+
     def voice_changed(self):
         mode = self.voice_mode.current()
         self.apply_volume()

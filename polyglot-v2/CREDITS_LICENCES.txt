@@ -1,5 +1,5 @@
 GUELAGLOU (anciennement Polyglot) - CREDITS ET LICENCES DES COMPOSANTS
-Mis a jour : 15 decembre 2026
+Mis a jour : 18 decembre 2026
 Statut du projet : usage personnel / non commercial (decision de l'auteur).
 ATTENTION : plusieurs composants ci-dessous (marques NC ou GPL) INTERDISENT ou
 ENCADRENT une vente. A revoir avant toute commercialisation.
@@ -31,6 +31,12 @@ VOIX (lecture a voix haute et DOUBLAGE de la video, Phase 5.10)
 - pyopenjtalk-plus, SudachiPy (japonais) ......... BSD / Apache-2.0
 - Voix Piper (rhasspy/piper-voices) .............. licence propre a chaque voix
   (indiquee dans models/voices/<langue>.onnx.json -> dataset) ; ja : hi_fi_captain
+- Voix d'homme francaise (Phase 1, 18/12/2026) : Piper fr_FR-upmc-medium, locuteur « pierre »
+  .................................................. CC BY-SA 4.0 (donnees UPMC Pierre / MaryTTS) ; attribution
+  obligatoire, une voix modifiee doit garder la meme licence. Ecartees : fr_FR-tom (AGPL-3.0),
+  fr_FR-gilles (affinee depuis « ryan », CC BY-NC-SA 4.0). INSTALLER_VOIX_HOMME_FEMME.cmd (facultatif)
+- Voix Kokoro d'homme (am_michael, em_alex, im_nicola, pm_alex, hm_omega, zm_yunxi) : deja dans
+  voices-v1.0.bin, meme licence que Kokoro (Apache-2.0) ; rien de nouveau a installer
 - Meta MMS-TTS (facebook/mms-tts-*) .............. CC-BY-NC-4.0 (NON COMMERCIAL)
 - Meta MMS ASR (facebook/mms-1b-all) ............ CC-BY-NC-4.0 (NON COMMERCIAL) ; reconnaissance du dioula,
   wolof, igbo, bambara, akan, ewe, moore, peul, zoulou, kinyarwanda (accord du 16/12/2026, models/mms-1b-all)
@@ -94,7 +100,15 @@ EXPORTATION (moteur_export.py, rendu_format.py) - aucun composant ajoute, tout v
 EXTENSION CHROME
 - Code Polyglot ................................... voir LICENSE du depot
 
-Relais GUELAGLOU (codes d'accès des testeurs) — ajouté le 16/12/2026
-- Supabase (service en ligne, plan gratuit) : base de données et fonction « relais » du projet « guelaglou ».
-  Code de la fonction : relais-supabase/relais/index.ts (dans ce dossier).
-- supabase-js (MIT) et Deno (MIT), utilisés sur le serveur uniquement : rien n'est installé sur les PC.
+SEPARATION VOIX / MUSIQUE (Phase 2, 18/12/2026 ; INSTALLER_SEPARATION_VOIX.cmd, facultatif)
+- Demucs 4.0.1 (Meta / facebookresearch) : code ...... MIT
+- Modele htdemucs (955717e8-8726e21a.th, ~80 Mo) ...... MIT (publie avec Demucs)
+- openunmix (filtre de Wiener utilise par Demucs) ...... MIT
+- dora-search (Meta) ............................... MIT ; ses dependances omegaconf (BSD-3),
+  submitit (MIT), treetable (MIT), retrying (Apache-2.0)
+- einops ........................................... MIT
+- julius ........................................... MIT
+- PyYAML ........................................... MIT
+- tqdm ............................................. MIT / MPL-2.0
+- torchaudio (seulement si une version assortie a torch existe) .. BSD-2
+- PyTorch (deja installe) ............................ BSD-3

@@ -919,12 +919,51 @@ class ExportCenter:
         theme.paint(tk.Label(b, text="Le doublage et la façon de mélanger les voix se choisissent dans « Contenu » "
                                      "(ex. « Vidéo traduite avec doublage »).", font=font("small"), anchor="w",
                              justify="left", wraplength=S(self.root, 640)), bg="surface", fg="muted").pack(fill="x")
+        # Phase 1 : voix d'homme ou de femme pour le doublage (reglage commun : moteur-local/voix_genre.py).
+        import voix_genre
+        right = self.row(b, "Voix du doublage", "Commune à tout GUELAGLOU (doublage, voix en direct, extension).")
+        ui.Select(right, list(voix_genre.GENRES.items()), voix_genre.genre(), bg="surface", width=S(self.root, 200),
+                  title="Voix du doublage", command=self.voice_genre_changed).pack(side="right")
+        self.voice_info = tk.StringVar(value=self.voice_text())
+        theme.paint(tk.Label(b, textvariable=self.voice_info, font=font("small"), anchor="w", justify="left",
+                             wraplength=S(self.root, 640)), bg="surface", fg="muted").pack(fill="x")
+        # Phase 2 : « Remplacer la voix, garder la musique » demande Demucs (separation_voix.py).
+        try:
+            import separation_voix
+            ready = separation_voix.installed()
+        except Exception:
+            ready = False
+        theme.paint(tk.Label(b, text=("Séparation voix / musique installée : choisissez « Vidéo traduite avec doublage, "
+                                      "musique gardée » dans « Contenu »." if ready else
+                                      "Pour garder la musique sous le doublage, installez la séparation des voix : "
+                                      "moteur-local\\INSTALLER_SEPARATION_VOIX.cmd."),
+                             font=font("small"), anchor="w", justify="left", wraplength=S(self.root, 640)),
+                    bg="surface", fg="muted").pack(fill="x", pady=(S(self.root, 4), 0))
         right = self.row(b, "Débit audio")
         self.select(right, "audio_bitrate", AUDIO_BITRATES, 200, title="Débit audio")
         right = self.row(b, "Fréquence d'échantillonnage")
         self.select(right, "sample_rate", SAMPLE_RATES, 260, title="Fréquence")
         right = self.row(b, "Canaux")
         self.select(right, "channels", [(2, "Stéréo"), (1, "Mono")], 200, title="Canaux")
+
+    def voice_text(self):
+        """Voix qui lira le doublage dans la langue de traduction (genre demande, ou l'autre s'il manque)."""
+        try:
+            import doublage
+            import polyglot_video as pv
+            target = pv.TARGETS[self.app.target.current()][1]
+            return "Voix utilisée : " + doublage.Voices().describe(target)
+        except Exception:
+            return ""
+
+    def voice_genre_changed(self, value):
+        import voix_genre
+        voix_genre.set_genre(value)
+        self.voice_info.set(self.voice_text())
+        try:
+            self.app.voice_genre_changed()          # la voix en direct de la fenetre principale suit le meme choix
+        except Exception:
+            pass
 
     def build_advanced(self, b):
         right = self.row(b, "Ouvrir le dossier après l'export")

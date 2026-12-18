@@ -1,5 +1,7 @@
-# GUIDE -- voix de l'extension. Cherche models/voices/<langue>.onnx (Piper), sinon voix MMS
+# GUIDE -- voix de l'extension. Cherche la voix Piper de la langue (models/voices/<langue>.onnx), sinon voix MMS
 # (voix_mms.py), et renvoie le son en WAV base64. Ajouter une voix = installer_voix_toutes.py.
+# Phase 1 (18/12/2026) : voix d'homme ou de femme selon le reglage commun glou_voix.json (voix_genre.py),
+# choisi dans GUELAGLOU Video : l'extension n'a rien a changer, le moteur prend la bonne voix.
 """Voix Piper optionnelles déjà installées, sans téléchargement implicite."""
 import base64
 import io
@@ -20,7 +22,11 @@ class NeuralVoice:
             raise ValueError("Langue vocale invalide")
         if not isinstance(text, str) or not text.strip() or len(text) > 2000:
             raise ValueError("Texte vocal vide ou trop long (2000 caractères)")
-        model = self.root / f"{language}.onnx"
+        import voix_genre
+        choice = voix_genre.piper_voice(language) if self.root == voix_genre.PIPER_DIR else None
+        if choice is None and (self.root / f"{language}.onnx").is_file():
+            choice = (self.root / f"{language}.onnx", None, None)
+        model, speaker = (choice[0], choice[1]) if choice else (self.root / f"{language}.onnx", None)
         if not model.is_file() or not model.with_suffix(".onnx.json").is_file():
             # Langues africaines sans voix Piper : voix locale Meta MMS-TTS si elle est installee.
             import voix_mms
@@ -32,7 +38,8 @@ class NeuralVoice:
                     raise ValueError("Extrait vocal trop long")
                 return base64.b64encode(data).decode("ascii")
             raise ValueError(f"Voix Piper {language} non installée")
-        if self.language != language:
+        wanted = (str(model), speaker)               # voix (et locuteur) voulue pour ce genre
+        if self.language != wanted:
             try:
                 from piper import PiperVoice
             except ImportError as error:
@@ -40,10 +47,14 @@ class NeuralVoice:
             self.loaded = None  # une seule voix en mémoire sur les petits PC
             self.language = None
             self.loaded = PiperVoice.load(str(model), use_cuda=False)
-            self.language = language
+            self.language = wanted
         buffer = io.BytesIO()
         with wave.open(buffer, "wb") as output:
-            self.loaded.synthesize_wav(text, output)
+            if speaker is None:
+                self.loaded.synthesize_wav(text, output)
+            else:
+                from piper import SynthesisConfig
+                self.loaded.synthesize_wav(text, output, syn_config=SynthesisConfig(speaker_id=speaker))
         if buffer.tell() > 8_000_000:
             raise ValueError("Extrait vocal trop long")
         return base64.b64encode(buffer.getvalue()).decode("ascii")

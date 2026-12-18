@@ -41,8 +41,11 @@ CONTENTS = {
     "video_sans_audio": ("Vidéo sans audio", "video", {"subs": "burn", "subs_lang": "translation", "audio": "none"}),
     "video_original_doublage": ("Vidéo avec son original et doublage", "video", {"subs": "burn", "subs_lang": "translation", "audio": "dub_mix"}),
     "video_reduit_doublage": ("Vidéo avec son original réduit et doublage", "video", {"subs": "burn", "subs_lang": "translation", "audio": "dub_bg"}),
+    # Phase 2 (18/12/2026) : la voix d'origine est retiree (Demucs), la musique et les bruits restent.
+    "video_doublage_musique": ("Vidéo traduite avec doublage, musique gardée", "video", {"subs": "burn", "subs_lang": "translation", "audio": "dub_music"}),
     "audio_original": ("Audio original uniquement", "audio", {"audio": "original"}),
     "audio_traduit": ("Audio traduit uniquement (voix de doublage)", "audio", {"audio": "dub_only"}),
+    "audio_traduit_musique": ("Audio traduit avec la musique d'origine", "audio", {"audio": "dub_music"}),
     "st_originaux": ("Sous-titres originaux uniquement", "subtitles", {"subs_lang": "original"}),
     "st_traduits": ("Sous-titres traduits uniquement", "subtitles", {"subs_lang": "translation"}),
     "transcription_originale": ("Transcription originale", "transcript", {"subs_lang": "original"}),
@@ -834,7 +837,7 @@ def run_job(job, progress=None, cancel=None, pause=None):
             progress("write", 1.0, {})
         elif kind == "audio":
             dub = None
-            if job.get("audio") in ("dub_only", "dub_bg", "dub_replace", "dub_mix"):
+            if job.get("audio") in ("dub_only", "dub_bg", "dub_replace", "dub_mix", "dub_music"):
                 dub = _build_dub(job, items, target, progress, cancel)
             progress("audio", 0.0, {})
             write_audio(temporary, fmt, job["video"], job.get("track", 0), start, end,
@@ -873,8 +876,15 @@ def run_job(job, progress=None, cancel=None, pause=None):
 def _build_dub(job, items, target, progress, cancel):
     import doublage
     progress("dub", 0.0, {})
-    mode = {"dub_bg": "fond", "dub_replace": "remplacer", "dub_mix": "ensemble", "dub_only": "remplacer"}[job["audio"]]
+    mode = {"dub_bg": "fond", "dub_replace": "remplacer", "dub_mix": "ensemble", "dub_only": "remplacer",
+            "dub_music": "musique"}[job["audio"]]
     a, b = job.get("range") or (None, None)
+    background = None
+    if mode == "musique":
+        # Phase 2 : musique sans la voix d'origine (Demucs), pour le passage exporte seulement (deja faite : relue).
+        background = doublage.prepare_background(job["video"], job.get("track", 0), a, b,
+                                                 progress=lambda f, t: progress("dub", f * 0.5, {"texte": t}),
+                                                 cancel=cancel)
     if a is not None or b is not None:
         # extrait seulement (ou previsualisation) : on ne fait parler que les phrases de ce passage,
         # plus la suivante (elle fixe le temps disponible pour la derniere). Avant : toute la video etait doublee.
@@ -884,7 +894,9 @@ def _build_dub(job, items, target, progress, cancel):
         keep = [i for i in ordered if float(i.get("end", i["start"])) > a and float(i["start"]) < b]
         after = [i for i in ordered if float(i["start"]) >= b][:1]
         items = keep + after
-    track = doublage.build_track(items, target, mode, progress=lambda f, t: progress("dub", f, {"texte": t}), cancel=cancel)
+    share = 0.5 if background is not None else 0.0          # part de la barre deja prise par la separation
+    track = doublage.build_track(items, target, mode, cancel=cancel, background=background,
+                                 progress=lambda f, t: progress("dub", share + f * (1 - share), {"texte": t}))
     progress("dub", 1.0, {})
     return track
 
