@@ -30,6 +30,17 @@ import moteur_export as me
 import rendu_format as rf
 from glou_ui import S, font
 
+
+
+class WrapLabel(tk.Label):
+    """Texte d'aide qui revient a la ligne selon la largeur REELLE du panneau (18/12/2026). Avant, une largeur
+    fixe (640) depassait le panneau sur certains ecrans : la fin des phrases etait coupee a droite."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.bind("<Configure>", lambda e: self.configure(wraplength=max(80, e.width - 4)), add="+")
+
+
 ROOT = Path(__file__).resolve().parent.parent
 PREFS = ROOT / "glou_export.json"
 PROFILES = ROOT / "glou_export_profils.json"
@@ -679,7 +690,7 @@ class ExportCenter:
         self.refresh()
 
     def build_destinations(self, b):
-        theme.paint(tk.Label(b, text="Choisissez une ou plusieurs destinations : chaque destination donne sa propre vidéo, "
+        theme.paint(WrapLabel(b, text="Choisissez une ou plusieurs destinations : chaque destination donne sa propre vidéo, "
                                      "avec son cadrage et ses sous-titres adaptés.", font=font("small"), anchor="w",
                              justify="left", wraplength=S(self.root, 640)), bg="surface", fg="muted").pack(fill="x")
         self.dest_cards = {}
@@ -892,7 +903,7 @@ class ExportCenter:
         right = self.row(b, "Moteur d'encodage", "Automatique choisit la carte graphique si elle accepte le format, sinon le processeur.")
         self.engine_select = self.select(right, "engine", [(k, v) for k, v in me.ENGINES.items() if k != "mf"], 260,
                                          title="Moteur d'encodage")
-        self.engine_hint = theme.paint(tk.Label(b, font=font("small"), anchor="w", justify="left", wraplength=S(self.root, 640)),
+        self.engine_hint = theme.paint(WrapLabel(b, font=font("small"), anchor="w", justify="left", wraplength=S(self.root, 640)),
                                        bg="surface", fg="muted")
         self.engine_hint.pack(fill="x")
         right = self.row(b, "Images par seconde")
@@ -916,7 +927,7 @@ class ExportCenter:
                    more=[(c, pv.LANG_NAMES.get(c, c).capitalize()) for c in others])
 
     def build_audio(self, b):
-        theme.paint(tk.Label(b, text="Le doublage et la façon de mélanger les voix se choisissent dans « Contenu » "
+        theme.paint(WrapLabel(b, text="Le doublage et la façon de mélanger les voix se choisissent dans « Contenu » "
                                      "(ex. « Vidéo traduite avec doublage »).", font=font("small"), anchor="w",
                              justify="left", wraplength=S(self.root, 640)), bg="surface", fg="muted").pack(fill="x")
         # Phase 1 : voix d'homme ou de femme pour le doublage (reglage commun : moteur-local/voix_genre.py).
@@ -925,7 +936,7 @@ class ExportCenter:
         ui.Select(right, list(voix_genre.GENRES.items()), voix_genre.genre(), bg="surface", width=S(self.root, 200),
                   title="Voix du doublage", command=self.voice_genre_changed).pack(side="right")
         self.voice_info = tk.StringVar(value=self.voice_text())
-        theme.paint(tk.Label(b, textvariable=self.voice_info, font=font("small"), anchor="w", justify="left",
+        theme.paint(WrapLabel(b, textvariable=self.voice_info, font=font("small"), anchor="w", justify="left",
                              wraplength=S(self.root, 640)), bg="surface", fg="muted").pack(fill="x")
         # Phase 2 : « Remplacer la voix, garder la musique » demande Demucs (separation_voix.py).
         try:
@@ -933,7 +944,7 @@ class ExportCenter:
             ready = separation_voix.installed()
         except Exception:
             ready = False
-        theme.paint(tk.Label(b, text=("Séparation voix / musique installée : choisissez « Vidéo traduite avec doublage, "
+        theme.paint(WrapLabel(b, text=("Séparation voix / musique installée : choisissez « Vidéo traduite avec doublage, "
                                       "musique gardée » dans « Contenu »." if ready else
                                       "Pour garder la musique sous le doublage, installez la séparation des voix : "
                                       "moteur-local\\INSTALLER_SEPARATION_VOIX.cmd."),
@@ -978,7 +989,7 @@ class ExportCenter:
     def build_location(self, b):
         right = self.row(b, "Dossier", None)
         ui.Button(right, "Parcourir", "folder", self.browse, size="sm", bg="surface").pack(side="right")
-        self.folder_label = theme.paint(tk.Label(b, font=font("small"), anchor="w", justify="left", wraplength=S(self.root, 640)),
+        self.folder_label = theme.paint(WrapLabel(b, font=font("small"), anchor="w", justify="left", wraplength=S(self.root, 640)),
                                         bg="surface", fg="text")
         self.folder_label.pack(fill="x")
         right = self.row(b, "Nom de base des fichiers", "Ex. Ma_video → Ma_video_TikTok_1080p.mp4")
