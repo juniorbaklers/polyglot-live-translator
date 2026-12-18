@@ -50,9 +50,18 @@ def main():
     test = np.stack([0.2 * np.sin(2 * np.pi * 220 * t)] * 2).astype(np.float32)
     voice, music = separation_voix.separate(test)
     assert voice.shape == test.shape and music.shape == test.shape
-    print(f"Separation voix / musique prete ({separation_voix.device_label()}).")
+    label = separation_voix.device_label()
+    print(f"Separation voix / musique prete ({label}).")
     print("Dans GUELAGLOU Video : exportez avec « Remplacer la voix, garder la musique ».")
+    return label
 
 
 if __name__ == "__main__":
-    main()
+    # Resultat garde dans installation-separation.log (dossier moteur-local) : lisible meme si la fenetre est fermee.
+    import traceback
+    LOG = Path(__file__).resolve().parent / "installation-separation.log"
+    try:
+        LOG.write_text(f"OK ({main()})\n", encoding="utf-8")
+    except BaseException:
+        LOG.write_text("ERREUR\n" + traceback.format_exc(), encoding="utf-8")
+        raise

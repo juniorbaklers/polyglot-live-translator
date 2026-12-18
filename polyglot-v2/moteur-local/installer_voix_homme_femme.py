@@ -66,4 +66,12 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    # Resultat garde dans installation-voix-homme-femme.log (dossier moteur-local) : lisible meme si la fenetre est fermee.
+    import traceback
+    LOG = Path(__file__).resolve().parent / "installation-voix-homme-femme.log"
+    try:
+        main()
+        LOG.write_text("OK\n", encoding="utf-8")
+    except BaseException:
+        LOG.write_text("ERREUR\n" + traceback.format_exc(), encoding="utf-8")
+        raise
