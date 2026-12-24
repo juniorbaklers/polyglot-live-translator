@@ -978,17 +978,18 @@ class VoicePlayer:
         except Exception:
             log("Voix Windows : " + traceback.format_exc())
 
-    def windows_voice(self, language):
-        """Voix Windows du genre choisi pour la langue (sinon l'autre genre), ou None."""
+    def windows_voice(self, language, genre=None):
+        """Voix Windows du genre choisi pour la langue (sinon l'autre genre), ou None.
+        genre (Phase 3) : genre de la personne qui parle ; None = reglage commun."""
         import voix_genre
         voices = self.windows_voices.get(language) or {}
-        wanted = voix_genre.genre()
+        wanted = genre or voix_genre.genre()
         return voices.get(wanted) or next(iter(voices.values()), None)
 
     # Voix Piper a utiliser pour une langue, dans le genre choisi : (modele, locuteur, genre) ou None.
-    def piper_choice(self, language):
+    def piper_choice(self, language, genre=None):
         import voix_genre
-        return voix_genre.piper_voice(language)
+        return voix_genre.piper_voice(language, genre)
 
     def piper_file(self, language):
         return self.piper_choice(language) is not None
@@ -1019,7 +1020,7 @@ class VoicePlayer:
     # -- Piper : fichiers WAV prepares a l'avance dans un fil separe
     def _worker(self):
         while True:
-            key, text, language, budget = self.jobs.get()
+            key, text, language, budget, genre = self.jobs.get()
             if key in self.files or language in self.piper_failed:
                 self.pending.discard(key)
                 continue
@@ -1039,7 +1040,7 @@ class VoicePlayer:
                         self.files[key] = path
                     continue
                 from piper import PiperVoice
-                model, speaker, _genre = self.piper_choice(language)      # voix du genre choisi (Phase 1)
+                model, speaker, _genre = self.piper_choice(language, genre)   # genre choisi / de la personne
                 voice = self.piper.get(str(model))
                 if voice is None:
                     voice = self.piper[str(model)] = PiperVoice.load(str(model), use_cuda=False)
@@ -1059,23 +1060,23 @@ class VoicePlayer:
                 self.pending.discard(key)
 
     # Demande la synthese d'une phrase a l'avance (sans la jouer).
-    def prepare(self, key, text, language, budget):
+    def prepare(self, key, text, language, budget, genre=None):
         if self.has_piper(language) and key not in self.files and key not in self.pending:
             self.pending.add(key)
-            self.jobs.put((key, text, language, budget))
+            self.jobs.put((key, text, language, budget, genre))
 
     def ready(self, key, language):
         """La phrase peut-elle etre dite tout de suite ?"""
         return not self.has_piper(language) or key in self.files
 
     # -- lecture
-    def speak(self, key, text, language, budget):
+    def speak(self, key, text, language, budget, genre=None):
         if self.has_piper(language):
-            self.prepare(key, text, language, budget)
+            self.prepare(key, text, language, budget, genre)
             self.wanted = key
             self.tick()
             return True
-        voice = self.windows_voice(language)
+        voice = self.windows_voice(language, genre)
         if not voice:
             return False
         if self.sapi is None or self.sapi.poll() is not None:
@@ -1783,6 +1784,11 @@ class App:
         self.reference_mode = None     # "traduction" ou "transcription"
         self.reference_kind = None     # video (incrustes), piste, fichier
         self.ui_events = queue.Queue() # resultats des recherches de sous-titres (fils en arriere-plan)
+        # Phase 3 : personnes qui parlent (moteur-local/locuteurs.py) - resultats du fil en arriere-plan
+        self.speaker_events = queue.Queue()
+        self.speaker_job = None        # threading.Event d'arret du calcul en cours
+        self.speaker_turns = []        # tours de parole [(debut, fin, personne)] de la video ouverte
+        self.speaker_info = {}         # {"1": {"nom": ..., "genre": ...}} (renommage, genre corrige)
         self.scout_token = None
 
         root.title(APP_TITLE)
@@ -2013,6 +2019,7 @@ class App:
         options.append(("isoler", f"Isoler la voix du chant (Demucs) : {isolate}", "music"))
         import voix_genre
         options.append(("genre", voix_genre.GENRES[voix_genre.genre()] + " pour le doublage", "mic"))
+        options.append(("personnes", "Distinguer les personnes : " + self.speakers_state(), "mic"))
         if self.video:
             known = " (collées)" if getattr(self, "lyric_clauses", None) else ""
             options.append(("paroles", f"Traduction connue des paroles{known}…", "file-text"))
@@ -2045,6 +2052,8 @@ class App:
                 self.isolate_menu(self.more_button)
             elif value == "genre":
                 self.voice_genre_menu(self.more_button)
+            elif value == "personnes":
+                self.speakers_menu(self.more_button)
             elif value == "paroles":
                 self.ask_lyrics()
             elif value == "refaire":
@@ -3030,6 +3039,225 @@ class App:
             ui.toast(self.root, voix_genre.GENRES[value] + " pour le doublage et la lecture à voix haute.", "info")
         ui.Dropdown(anchor, list(voix_genre.GENRES.items()), voix_genre.genre(), chosen, title="Voix du doublage")
 
+    # ---- Phase 3 (24/12/2026) : DISTINGUER LES PERSONNES QUI PARLENT (moteur-local/locuteurs.py, sherpa-onnx)
+    #  - start_speakers() : a l'ouverture d'une video (et a la fin de la traduction pour une video en ligne),
+    #    un fil en arriere-plan lit tout le son (16 kHz), trouve « qui parle quand » et devine le genre de chaque
+    #    personne. Le resultat est garde a cote de la video : <video>.locuteurs.json (rien a refaire ensuite).
+    #  - Chaque phrase recoit « locuteur » (1, 2...), « locuteur_nom » et « locuteur_genre » : la transcription
+    #    affiche une pastille de couleur, le doublage donne une voix par personne (doublage.SpeakerVoices) et les
+    #    exports peuvent ecrire « Nom : » (reglage « Activé + noms dans les exports »).
+    #  - Clic sur la pastille : renommer la personne, corriger son genre, ou dire qu'une phrase est d'une autre personne.
+    def speakers_state(self):
+        try:
+            import locuteurs
+            if not locuteurs.installed():
+                return "à installer"
+            return locuteurs.REGLAGES[locuteurs.reglage()].lower()
+        except Exception:
+            return "à installer"
+
+    def speakers_visible(self):
+        """Pastilles affichees ? (reglage actif et personnes trouvees pour cette video)"""
+        try:
+            import locuteurs
+            return locuteurs.reglage() != "non" and bool(self.speaker_turns)
+        except Exception:
+            return False
+
+    def speaker_genre(self, index):
+        """Genre de la voix pour une phrase (lecture a voix haute) : celui de la personne, sinon None."""
+        if not self.speakers_visible() or not (0 <= index < len(self.items)):
+            return None
+        genre = self.items[index].get("locuteur_genre")
+        return genre if genre in ("homme", "femme") else None
+
+    def speakers_path(self, video=None):
+        return Path(f"{video or self.video}.locuteurs.json")
+
+    def save_speakers(self):
+        """Garde les tours de parole, noms et genres a cote de la video."""
+        if not self.video or not self.speaker_turns:
+            return
+        try:
+            data = {"version": 1, "duree": round(self.duration or 0, 1), "tours": self.speaker_turns,
+                    "personnes": self.speaker_info}
+            self.speakers_path().write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        except OSError:
+            log("Personnes (enregistrement) : " + traceback.format_exc())
+
+    def start_speakers(self, force=False):
+        """Lance la recherche des personnes (fil en arriere-plan) si le reglage le permet."""
+        try:
+            import locuteurs
+            if not self.video or locuteurs.reglage() == "non" or not locuteurs.installed():
+                return
+        except Exception:
+            return
+        if self.speaker_job is not None and not force:
+            return
+        video, duration = self.video, self.duration
+        cached = self.speakers_path(video).is_file()
+        if is_link(video) and not self.complete and not cached and not force:
+            return                                     # video en ligne : on attend d'avoir tout le son
+        if not force:
+            try:                                       # deja calcule pour cette video : relu tel quel
+                data = json.loads(self.speakers_path(video).read_text(encoding="utf-8"))
+                if data.get("version") == 1 and abs(float(data.get("duree", 0)) - float(duration or 0)) < 2:
+                    self.speaker_events.put(("tours", data, video))
+                    return
+            except (OSError, ValueError):
+                pass
+        if self.speaker_job is not None:
+            self.speaker_job.set()
+        stop = self.speaker_job = threading.Event()
+        info = dict(self.speaker_info) if force else {}
+
+        def work():
+            import locuteurs
+            try:
+                self.speaker_events.put(("status", "Personnes qui parlent : lecture du son…", video))
+                container = open_media(video, "audio")
+                try:
+                    stream = container.streams.audio[0]
+                    audio = read_audio(container, stream, 0.0, duration, 16000, "mono", "flt")
+                finally:
+                    container.close()
+                if stop.is_set():
+                    return
+                last = [0.0]
+
+                def progress(fraction):
+                    if fraction - last[0] >= 0.1:
+                        last[0] = fraction
+                        self.speaker_events.put(("status", f"Personnes qui parlent : {fraction:.0%}…", video))
+                turns = locuteurs.diarize(audio, progress=progress, cancel=stop)
+                genres = locuteurs.guess_genre(audio, turns)
+                people = {}
+                for person in sorted({t[2] for t in turns}):
+                    old = info.get(str(person), {})
+                    people[str(person)] = {"nom": old.get("nom") or f"Personne {person}",
+                                           "genre": old.get("genre_corrige") and old.get("genre") or genres.get(person),
+                                           "genre_corrige": bool(old.get("genre_corrige"))}
+                self.speaker_events.put(("tours", {"tours": turns, "personnes": people, "nouveau": True}, video))
+            except InterruptedError:
+                pass
+            except Exception as error:
+                log("Personnes qui parlent : " + traceback.format_exc())
+                self.speaker_events.put(("erreur", str(error), video))
+        threading.Thread(target=work, daemon=True, name="personnes").start()
+
+    def handle_speakers(self, kind, data):
+        """Resultat du fil « personnes » (dans l'interface)."""
+        if kind == "status":
+            self.status.set(data)
+            return
+        if kind == "erreur":
+            self.speaker_job = None
+            self.status.set("Personnes qui parlent : impossible pour cette vidéo (détails dans polyglot-video.log).")
+            return
+        self.speaker_job = None
+        self.speaker_turns = [tuple(t) for t in data.get("tours", [])]
+        self.speaker_info = data.get("personnes", {})
+        self.mark_speakers(self.items)
+        self.dirty = True
+        if data.get("nouveau"):
+            self.save_speakers()
+            count = len(self.speaker_info)
+            self.status.set(f"Personnes qui parlent : {count} trouvée{'s' if count > 1 else ''}. "
+                            "Cliquez sur une pastille pour renommer une personne ou corriger son genre.")
+        self.transcript.relayout()
+        self.voice_cache_reset()
+
+    def mark_speakers(self, items):
+        """Met le numero, le nom et le genre de la personne sur des phrases (une correction a la main est gardee)."""
+        import locuteurs
+        free = [i for i in items if not i.get("locuteur_main")]
+        locuteurs.assign(free, self.speaker_turns)
+        for item in items:
+            person = item.get("locuteur")
+            if person is None:
+                continue
+            about = self.speaker_info.get(str(person), {})
+            item["locuteur_nom"] = about.get("nom") or f"Personne {person}"
+            item["locuteur_genre"] = about.get("genre")
+
+    def voice_cache_reset(self):
+        """Les voix deja preparees pour la lecture a voix haute sont refaites avec le genre de chaque personne."""
+        if self.voice is not None:
+            with self.voice.lock:
+                self.voice.files.clear()
+
+    def speakers_menu(self, anchor):
+        import locuteurs
+        if not locuteurs.installed():
+            ui.message(self.root, "info", "Reconnaissance des personnes non installée",
+                       "Pour savoir qui parle (une couleur et une voix par personne), double-cliquez sur "
+                       "moteur-local\\INSTALLER_LOCUTEURS.cmd (sherpa-onnx Apache-2.0, pyannote MIT, WeSpeaker "
+                       "CC BY 4.0 ; environ 40 Mo, Internet une fois), puis redémarrez GUELAGLOU.",
+                       buttons=[("OK", "primary")])
+            return
+        labels = list(locuteurs.REGLAGES.items())
+        if self.video and self.speaker_turns:
+            labels.append(("refaire", "Refaire la recherche pour cette vidéo"))
+
+        def chosen(value):
+            if value == "refaire":
+                self.start_speakers(force=True)
+                return
+            locuteurs.set_reglage(value, self.prefs)
+            self.save_video_prefs()
+            ui.toast(self.root, "Distinguer les personnes : " + locuteurs.REGLAGES[value].lower() + ".", "info")
+            if value != "non":
+                self.start_speakers()
+            self.transcript.relayout()
+            self.voice_cache_reset()
+        ui.Dropdown(anchor, labels, locuteurs.reglage(), chosen, title="Distinguer les personnes")
+
+    def edit_speaker(self, index):
+        """Clic sur la pastille d'une phrase : renommer, corriger le genre, ou changer la personne de la phrase."""
+        if not (0 <= index < len(self.items)) or self.items[index].get("locuteur") is None:
+            return
+        item = self.items[index]
+        person = str(item["locuteur"])
+        about = self.speaker_info.setdefault(person, {"nom": f"Personne {person}", "genre": None})
+        options = [("nom", f"Renommer « {about.get('nom')} »…", "edit"),
+                   ("homme", "Voix d'homme pour cette personne", "mic"),
+                   ("femme", "Voix de femme pour cette personne", "mic")]
+        for other, data in sorted(self.speaker_info.items(), key=lambda kv: int(kv[0])):
+            if other != person:
+                options.append(("p" + other, f"Cette phrase est de : {data.get('nom') or 'Personne ' + other}", None))
+        options.append(("nouvelle", "Cette phrase est d'une nouvelle personne", "plus"))
+
+        def chosen(value):
+            if value == "nom":
+                name = ui.ask_text(self.root, "Nom de la personne",
+                                   "Ce nom remplace « Personne " + person + " » partout (transcription, exports).",
+                                   about.get("nom") or "")
+                if not name:
+                    return
+                about["nom"] = name[:40]
+            elif value in ("homme", "femme"):
+                about["genre"], about["genre_corrige"] = value, True
+            else:
+                if value == "nouvelle":
+                    new = str(max(int(k) for k in self.speaker_info) + 1)
+                    self.speaker_info[new] = {"nom": f"Personne {new}", "genre": about.get("genre")}
+                else:
+                    new = value[1:]
+                item["locuteur"], item["locuteur_main"] = int(new), True     # correction a la main : gardee
+            self.mark_speakers(self.items)
+            self.dirty = True
+            self.save_speakers()
+            self.transcript.relayout()
+            self.voice_cache_reset()
+        # Le menu s'ouvre sous la souris : petit repere invisible place a l'endroit du clic.
+        anchor = tk.Frame(self.transcript, width=1, height=1)
+        anchor.place(x=max(0, self.root.winfo_pointerx() - self.transcript.winfo_rootx()),
+                     y=max(0, self.root.winfo_pointery() - self.transcript.winfo_rooty()))
+        self.root.update_idletasks()
+        ui.Dropdown(anchor, options, None, chosen, title=about.get("nom") or f"Personne {person}")
+        self.root.after(800, anchor.destroy)
+
     def isolate_menu(self, anchor):
         """Phase 2 : isoler la voix de la musique avant d'ecouter un chant (Demucs)."""
         import separation_voix
@@ -3074,7 +3302,8 @@ class App:
         target = TARGETS[self.target.current()][1]
         text = item["original"] if self.language == target else item["translation"]
         following = self.items[index + 1]["start"] if index + 1 < len(self.items) else item["end"] + 3
-        return f"{item['start']:.2f}:{text}", text, max(1.0, following - item["start"])
+        genre = self.speaker_genre(index)               # Phase 3 : la voix change avec la personne
+        return f"{item['start']:.2f}:{genre or ''}:{text}", text, max(1.0, following - item["start"])
 
     # Vrai si la lecture a voix haute est activee.
     def voice_on(self):
@@ -3090,7 +3319,7 @@ class App:
             if self.items[index]["start"] > position + 40:
                 break
             key, text, budget = self.voice_line(index)
-            self.voice.prepare(key, text, target, budget)
+            self.voice.prepare(key, text, target, budget, self.speaker_genre(index))
 
     def voice_waiting(self, position):
         """La prochaine phrase commence bientot mais sa voix n'est pas encore prete."""
@@ -3111,7 +3340,8 @@ class App:
         self.spoken = index
         key, text, budget = self.voice_line(index)
         late = self.audio.position() + self.sync_offset - self.items[index]["start"]
-        self.voice.speak(key, text, TARGETS[self.target.current()][1], max(1.0, budget - max(0.0, late)))
+        self.voice.speak(key, text, TARGETS[self.target.current()][1], max(1.0, budget - max(0.0, late)),
+                         self.speaker_genre(index))
         self.prepare_voices(self.audio.position() + self.sync_offset)
 
     # Decale les sous-titres et la voix de +/- 0,25 s (boutons Synchro).
@@ -3303,6 +3533,10 @@ class App:
         if self.audio:
             self.audio.close()
         self.audio = self.decoder = self.transcriber = None
+        if getattr(self, "speaker_job", None) is not None:
+            self.speaker_job.set()                     # Phase 3 : calcul des personnes arrete
+            self.speaker_job = None
+        self.speaker_turns, self.speaker_info = [], {}
         if getattr(self, "dub_listener", None):
             self.dub_listener.stopped = True
             self.dub_listener = None
@@ -3385,6 +3619,7 @@ class App:
         self.update_play_button()
         self.update_swap()
         self.start_scout()
+        self.start_speakers()                      # Phase 3 : qui parle quand (en arriere-plan)
         self.remember_work(opened=True)
 
     # Demarre la reconnaissance + traduction avec les reglages choisis.
@@ -4138,6 +4373,8 @@ class App:
             return
         if save and self.reference and self.reference_mode == "traduction":
             self.apply_reference_to(item)          # recalcule aussi les phrases voisines (un sous-titre = une phrase)
+        if self.speaker_turns:
+            self.mark_speakers([item])                 # Phase 3 : personne qui dit cette phrase
         self.starts.insert(index, item["start"])
         self.items.insert(index, item)
         if index == len(self.items) - 1:
@@ -4165,6 +4402,13 @@ class App:
                 kind, data, token = self.ui_events.get_nowait()
                 if token is self.scout_token and self.video:
                     self.handle_reference(kind, data)
+        except queue.Empty:
+            pass
+        try:
+            for _ in range(10):
+                kind, data, video = self.speaker_events.get_nowait()
+                if video == self.video:
+                    self.handle_speakers(kind, data)
         except queue.Empty:
             pass
         if len(self.items) != self._segments_count:
@@ -4196,6 +4440,8 @@ class App:
             self.draw_coverage()
         elif kind == "complete":
             self.complete = True
+            if not self.speaker_turns:
+                self.start_speakers()                  # video en ligne : son complet maintenant (Phase 3)
             self.draw_coverage()
             self.save_cache(force=True)
             if self.items:

@@ -57,14 +57,29 @@ def set_genre(value):
     tmp.replace(PREF)
 
 
-def kokoro_voice(language, wanted=None):
-    """(langue espeak, voix Kokoro, genre obtenu) ou None si Kokoro ne lit pas cette langue."""
+# Phase 3 (24/12/2026) : AUTRES voix Kokoro du meme genre, pour que deux personnes du meme genre n'aient pas la
+# meme voix au doublage (Personne 1 = voix de KOKORO, Personne 3 du meme genre = 1re voix ci-dessous, etc.).
+# Toutes ces voix sont dans models/kokoro/voices-v1.0.bin (Kokoro-82M, Apache-2.0). Langue absente ici : la meme
+# voix est reprise pour toutes les personnes du meme genre.
+KOKORO_AUTRES = {
+    "en": {"femme": ["af_bella", "af_nicole", "bf_emma"], "homme": ["am_adam", "bm_george", "am_fenrir"]},
+    "es": {"homme": ["em_santa"]},
+    "pt": {"homme": ["pm_santa"]},
+    "hi": {"femme": ["hf_beta"], "homme": ["hm_psi"]},
+    "zh": {"femme": ["zf_xiaoni", "zf_xiaoxiao", "zf_xiaoyi"], "homme": ["zm_yunjian", "zm_yunxia", "zm_yunyang"]},
+}
+
+
+def kokoro_voice(language, wanted=None, variant=0):
+    """(langue espeak, voix Kokoro, genre obtenu) ou None si Kokoro ne lit pas cette langue.
+    variant (Phase 3) : 0 = voix habituelle, 1, 2... = autres voix du meme genre (KOKORO_AUTRES), en boucle."""
     if language not in KOKORO:
         return None
     wanted = wanted or genre()
     lang, voices = KOKORO[language]
     if wanted in voices:
-        return lang, voices[wanted], wanted
+        choices = [voices[wanted]] + KOKORO_AUTRES.get(language, {}).get(wanted, [])
+        return lang, choices[variant % len(choices)], wanted
     other = next(iter(voices))
     return lang, voices[other], other
 

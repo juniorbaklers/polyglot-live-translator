@@ -112,3 +112,12 @@ SEPARATION VOIX / MUSIQUE (Phase 2, 18/12/2026 ; INSTALLER_SEPARATION_VOIX.cmd, 
 - tqdm ............................................. MIT / MPL-2.0
 - torchaudio (seulement si une version assortie a torch existe) .. BSD-2
 - PyTorch (deja installe) ............................ BSD-3
+
+PERSONNES QUI PARLENT (Phase 3, 24/12/2026 ; INSTALLER_LOCUTEURS.cmd, facultatif)
+- sherpa-onnx (k2-fsa / Xiaomi) ...................... Apache-2.0
+- Modele pyannote segmentation-3.0 (6 Mo) ............ MIT, (c) 2022 CNRS (fichier LICENSE dans
+  models/locuteurs/sherpa-onnx-pyannote-segmentation-3-0)
+- Modele WeSpeaker CAM++ VoxCeleb (29 Mo) ............ code WeSpeaker Apache-2.0 ; poids appris sur
+  VoxCeleb : CC BY 4.0. Attribution : « WeSpeaker (wenet-e2e), modele CAM++ entraine sur VoxCeleb
+  (Nagrani, Chung, Zisserman, Univ. Oxford, CC BY 4.0), converti en ONNX par le projet sherpa-onnx ».
+- Ecartes : modeles « Reverb diarization » (usage non commercial seulement).

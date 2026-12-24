@@ -824,6 +824,15 @@ def run_job(job, progress=None, cancel=None, pause=None):
                                 progress=lambda f: progress("translate", f, {}), cancel=cancel)
         target = job["translate_to"]
     selection = _clip_items(_source_items(items, lang if lang != "bilingual" else "translation"), start, end)
+    if kind in ("subtitles", "transcript"):
+        # Phase 3 (24/12/2026) : reglage « Activé + noms dans les exports » -> « Nom : » devant le texte quand la
+        # personne qui parle change (fichiers texte et sous-titres seulement, jamais incruste dans la video).
+        try:
+            import locuteurs
+            if locuteurs.names_in_exports() and any(i.get("locuteur") is not None for i in selection):
+                selection = locuteurs.with_names(selection)
+        except Exception:
+            pass
     progress("prepare", 1.0, {})
     try:
         if kind == "subtitles":

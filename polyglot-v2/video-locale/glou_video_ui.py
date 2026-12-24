@@ -172,6 +172,10 @@ class Timeline(tk.Canvas):
 
 # ------------------------------------------------------------------ transcription en cartes (virtualisee)
 
+# Phase 3 : une couleur par personne qui parle (Personne 1 = bleu, 2 = rose, 3 = vert...).
+SPEAKER_COLORS = ["#4F7BFF", "#E0567A", "#2BA672", "#E59A2B", "#8E5CF0", "#1FA3B8", "#C2563B", "#6B7A90"]
+
+
 class TranscriptList(tk.Frame):
     """Transcription en cartes. app fournit : items (liste de dicts start/end/original/translation),
     show_source (BooleanVar), transcript_click(index), edit_item(index), copy_text(texte)."""
@@ -313,8 +317,24 @@ class TranscriptList(tk.Frame):
             by = y + S(self, 12)
             c.create_image(x, by, image=badge, anchor="nw")
             c.create_text(x + bw / 2, by + bh / 2, text=label, fill=badge_fg, font=badge_f)
+            after = x + bw + S(self, 8)
+            person = item.get("locuteur")
+            if person is not None and getattr(self.app, "speakers_visible", lambda: False)():
+                # Phase 3 (24/12/2026) : pastille de couleur avec le nom de la personne qui parle.
+                # Clic dessus : renommer la personne ou corriger son genre (app.edit_speaker).
+                name = item.get("locuteur_nom") or f"Personne {person}"
+                color = SPEAKER_COLORS[(int(person) - 1) % len(SPEAKER_COLORS)]
+                pill_fill = theme.mix(color, fill, 0.78)
+                pw = ui_measure(badge_f).measure(name) + S(self, 16)
+                pill = ui.rounded(pw, bh, bh // 2, pill_fill, color, 1, bg=None)
+                self._imgs.append(pill)
+                c.create_image(after, by, image=pill, anchor="nw")
+                c.create_text(after + pw / 2, by + bh / 2, text=name, font=badge_f,
+                              fill=theme.readable(color, pill_fill, 4.5))
+                self._actions.append((after, by, after + pw, by + bh, "personne", index))
+                after += pw + S(self, 8)
             if item.get("modifie"):
-                c.create_text(x + bw + S(self, 8), by + bh / 2, text="modifiée", anchor="w", font=font("tiny"),
+                c.create_text(after, by + bh / 2, text="modifiée", anchor="w", font=font("tiny"),
                               fill=t["muted"])
             ty = by + bh + S(self, 6)
             text_color = t["current_text"] if active else (t["muted"] if past else t["text"])
@@ -390,7 +410,9 @@ class TranscriptList(tk.Frame):
         y = self.canvas.canvasy(event.y)
         for x1, y1, x2, y2, action, index in self._actions:
             if x1 <= event.x <= x2 and y1 <= y <= y2:
-                if action == "copier":
+                if action == "personne":                  # pastille de la personne (Phase 3)
+                    self.app.edit_speaker(index)
+                elif action == "copier":
                     item = self.app.items[index]
                     text = item["translation"]
                     if self.app.show_source.get() and item["original"] != item["translation"]:

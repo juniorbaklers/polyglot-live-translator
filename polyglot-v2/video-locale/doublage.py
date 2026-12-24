@@ -65,8 +65,9 @@ def wav_to_array(data):
 class Voices:
     """Choisit et utilise la meilleure voix locale pour une langue, dans le genre choisi (homme / femme)."""
 
-    def __init__(self, genre=None):
+    def __init__(self, genre=None, variant=0):
         self.genre = genre or voix_genre.genre()      # lu une fois : une meme video garde la meme voix
+        self.variant = variant                        # Phase 3 : autre voix du meme genre (voix_genre.KOKORO_AUTRES)
         self.kokoro = None
         self.piper = {}
         self.mms = None
@@ -111,7 +112,7 @@ class Voices:
             if self.kokoro is None:
                 from kokoro_onnx import Kokoro
                 self.kokoro = Kokoro(str(KOKORO_DIR / "kokoro-v1.0.onnx"), str(KOKORO_DIR / "voices-v1.0.bin"))
-            lang, voice, _genre = voix_genre.kokoro_voice(language, self.genre)
+            lang, voice, _genre = voix_genre.kokoro_voice(language, self.genre, self.variant)
             samples, rate = self.kokoro.create(text, voice=voice, speed=float(speed), lang=lang)
             return np.asarray(samples, dtype=np.float32), rate
         if engine == "piper":
@@ -139,6 +140,47 @@ class Voices:
             return wav_to_array(data)
         raise ValueError(f"Aucune voix installée pour la langue « {language} ». "
                          "Lancez moteur-local\\INSTALLER_TOUTES_LES_VOIX.cmd ou INSTALLER_KOKORO.cmd.")
+
+
+class SpeakerVoices:
+    """Phase 3 (24/12/2026) : une voix par personne qui parle.
+    Chaque phrase porte « locuteur » (numero) et « locuteur_genre » (homme / femme, devine ou corrige) ;
+    la 1re personne d'un genre prend la voix habituelle de ce genre, la 2e une autre voix du meme genre si
+    Kokoro en a une (voix_genre.KOKORO_AUTRES), etc. Phrase sans personne : voix du reglage commun.
+    Les modeles (Kokoro, Piper, MMS) sont charges une seule fois et partages entre les personnes."""
+
+    def __init__(self, items):
+        self.default = Voices()
+        self.by_person = {}
+        counts = {}
+        for item in sorted(items, key=lambda i: float(i["start"])):
+            person = item.get("locuteur")
+            if person is None or person in self.by_person:
+                continue
+            genre = item.get("locuteur_genre") if item.get("locuteur_genre") in voix_genre.GENRES else None
+            genre = genre or self.default.genre
+            voices = Voices(genre, counts.get(genre, 0))
+            counts[genre] = counts.get(genre, 0) + 1
+            self.by_person[person] = voices
+        for voices in self.by_person.values():         # memes modeles charges pour tout le monde
+            voices.piper = self.default.piper
+
+    def for_item(self, item):
+        voices = self.by_person.get(item.get("locuteur"), self.default)
+        voices.kokoro = voices.kokoro or self.default.kokoro
+        voices.mms = voices.mms or self.default.mms
+        return voices
+
+    def remember(self, voices):
+        """Garde les modeles charges par une voix pour les autres personnes."""
+        self.default.kokoro = self.default.kokoro or voices.kokoro
+        self.default.mms = self.default.mms or voices.mms
+
+    def engine(self, language):
+        return self.default.engine(language)
+
+    def synth(self, text, language, speed=1.0):
+        return self.default.synth(text, language, speed)
 
 
 class DubTrack:
@@ -195,7 +237,9 @@ def build_track(items, language, mode="fond", duration=None, progress=None, canc
                 background=None):
     """Synthese de toutes les phrases traduites et placement dans le temps.
     background : piste musique sans voix (mode « musique », voir prepare_background())."""
-    voices = voices or Voices()
+    if voices is None:
+        # Phase 3 : phrases marquees par personne -> une voix par personne ; sinon une seule voix.
+        voices = SpeakerVoices(items) if any(i.get("locuteur") is not None for i in items) else Voices()
     if voices.engine(language) is None:
         voices.synth("x", language)          # leve le message « aucune voix installee »
     segments = []
@@ -209,11 +253,14 @@ def build_track(items, language, mode="fond", duration=None, progress=None, canc
         start = float(item["start"])
         following = float(ordered[index + 1]["start"]) if index + 1 < len(ordered) else (duration or start + 30)
         room = max(0.6, following - start - 0.05)
-        samples, rate = voices.synth(text, language)
+        voice = voices.for_item(item) if hasattr(voices, "for_item") else voices    # voix de la personne
+        samples, rate = voice.synth(text, language)
         length = len(samples) / rate
         if length > room:
             speed = min(MAX_SPEED, length / room * 1.02)
-            samples, rate = voices.synth(text, language, speed)
+            samples, rate = voice.synth(text, language, speed)
+        if hasattr(voices, "remember"):
+            voices.remember(voice)
         samples = resample(samples, rate)
         limit = int(room * RATE)
         if len(samples) > limit:                                 # toujours trop long : fondu de fin
