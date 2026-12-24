@@ -107,6 +107,7 @@ import glou_theme as theme                         # palettes et mode sombre / c
 import glou_ui as ui                               # composants modernes (boutons, cartes, menus, messages...)
 import glou_video_ui as vui                        # frise, transcription en cartes, ecran video
 APP_TITLE = f"{theme.APP_NAME} Vidéo"
+CLOSE_TIMEOUT = 5                                  # secondes : au-dela, la fermeture est forcee (App.close)
 REFRESH_STATE = ROOT / "glou_reprise.json"            # position a reprendre apres « Actualiser »
 VIDEO_PREFS = ROOT / "glou_video_prefs.json"       # langues, volume, disposition... (cree au premier reglage)
 DEFAULT_SPLIT = 0.6                                # lecteur 60 % / transcription 40 %
@@ -4300,7 +4301,9 @@ class App:
         if python.name.lower() == "python.exe" and (python.parent / "pythonw.exe").exists():
             python = python.parent / "pythonw.exe"           # pas de fenetre noire
         command = [str(python), str(Path(__file__).resolve())] + ([state["path"]] if state else [])
+        self._relaunch = command                     # si la fermeture bloque, le garde-fou relance lui-meme
         self.close()
+        self._relaunch = None                        # fermeture normale : la relance se fait ici
         try:
             flags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
             subprocess.Popen(command, cwd=str(Path(__file__).resolve().parent), creationflags=flags, close_fds=True)
@@ -4328,26 +4331,70 @@ class App:
         apply()
 
     # Ferme proprement (arrete les fils, sauvegarde, supprime les fichiers temporaires).
+    # Fermeture (croix de la fenetre, Alt+F4). Revue le 24/12/2026 : elle ne peut plus rester bloquee.
+    #  1. Un garde-fou arrete le logiciel si la fermeture dure plus de CLOSE_TIMEOUT secondes.
+    #  2. La fenetre disparait tout de suite (l'utilisateur voit que son clic a marche).
+    #  3. Chaque etape est protegee : une erreur est notee dans polyglot-video.log et les etapes
+    #     suivantes ont lieu quand meme (avant : une seule erreur laissait la fenetre ouverte).
+    #  4. Un deuxieme clic sur la croix pendant la fermeture arrete le logiciel immediatement.
+    #  5. main() arrete ensuite le processus, meme si une traduction ou un doublage tourne encore.
+    #  Limite : si le logiciel est deja fige (« Ne répond pas »), Windows ne transmet plus le clic :
+    #  il faut alors le Gestionnaire des taches (Ctrl+Maj+Echap -> Fin de tache).
     def close(self):
-        self.remember_split()
-        self.save_video_prefs()
-        if self.voice:
-            self.voice.close()
-        decoder = self.decoder
-        self.stop_media()
-        if decoder is not None:
-            decoder.join(timeout=2)                  # libere le fichier (temporaire si la video etait en ligne)
+        if getattr(self, "_closing", False):
+            log("Fermeture : deuxième demande, arrêt immédiat")
+            os._exit(0)
+        self._closing = True
+        log("Fermeture demandée")
+
+        def guard():
+            time.sleep(CLOSE_TIMEOUT)
+            log(f"Fermeture bloquée plus de {CLOSE_TIMEOUT} s : arrêt forcé")
+            relaunch = getattr(self, "_relaunch", None)  # « Actualiser » : relancer quand meme GUELAGLOU
+            if relaunch:
+                try:
+                    subprocess.Popen(relaunch, cwd=str(Path(__file__).resolve().parent), close_fds=True,
+                                     creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
+                except Exception:
+                    log("Relance impossible : " + traceback.format_exc())
+            os._exit(0)
+        threading.Thread(target=guard, daemon=True, name="garde-fermeture").start()
         try:
-            mci("close all")
+            self.root.withdraw()                     # la fenetre disparait tout de suite
+            self.root.update_idletasks()
         except Exception:
             pass
-        shutil.rmtree(self.tmpdir, ignore_errors=True)
-        try:
+        decoder = self.decoder
+
+        def close_voice():
+            if self.voice:
+                self.voice.close()
+
+        def wait_decoder():
+            if decoder is not None:
+                decoder.join(timeout=2)              # libere le fichier (temporaire si la video etait en ligne)
+
+        def clean_links():
             import source_lien
             source_lien.cleanup_temp()               # copies faites pour exporter une video en ligne
+        steps = [("disposition", self.remember_split),
+                 ("réglages", self.save_video_prefs),
+                 ("voix", close_voice),
+                 ("lecture", self.stop_media),       # garde aussi « Mes travaux » et la traduction deja faite
+                 ("décodeur", wait_decoder),
+                 ("son Windows", lambda: mci("close all")),
+                 ("fichiers temporaires", lambda: shutil.rmtree(self.tmpdir, ignore_errors=True)),
+                 ("vidéos en ligne", clean_links)]
+        for name, step in steps:
+            try:
+                step()
+            except Exception:
+                log(f"Fermeture ({name}) : " + traceback.format_exc())
+        log("Fermeture terminée")
+        try:
+            self.root.destroy()
         except Exception:
-            pass
-        self.root.destroy()
+            log("Fermeture (fenêtre) : " + traceback.format_exc())
 
 
 # Point d'entree : Polyglot Video.exe lance ce fichier (eventuellement avec une video en argument).
@@ -4365,6 +4412,13 @@ def main():
     root = tk.Tk()
     App(root, initial)
     root.mainloop()
+    # Fenetre fermee : on arrete aussi les traitements encore en cours (traduction, doublage, telechargement),
+    # sinon le logiciel resterait ouvert en arriere-plan, invisible, et garderait la memoire (24/12/2026).
+    try:
+        _log_file.flush()
+    except Exception:
+        pass
+    os._exit(0)
 
 
 if __name__ == "__main__":
