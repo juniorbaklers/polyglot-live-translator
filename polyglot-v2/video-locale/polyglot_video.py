@@ -3112,6 +3112,8 @@ class App:
 
         def work():
             import locuteurs
+            log(f"Personnes qui parlent : recherche lancée ({'vidéo en ligne' if is_link(video) else 'fichier'}, "
+                f"{duration / 60:.0f} min)")
             try:
                 if is_link(video):
                     # Video en ligne (24/12/2026) : on attend que TOUT le son soit recu (quelques minutes, le son
@@ -3146,8 +3148,13 @@ class App:
                     if fraction - last[0] >= 0.1:
                         last[0] = fraction
                         self.speaker_events.put(("status", f"Personnes qui parlent : {fraction:.0%}…", video))
-                turns = locuteurs.diarize(audio, progress=progress, cancel=stop)
-                genres = locuteurs.guess_genre(audio, turns)
+                # Programme separe (24/12/2026) : sherpa-onnx et son onnxruntime.dll ne sont jamais charges dans
+                # GUELAGLOU Video (conflit de DLL -> plantage sans message).
+                self.speaker_events.put(("status", "Personnes qui parlent : calcul en cours…", video))
+                turns, genres = locuteurs.calculer_a_part(audio, Path(self.tmpdir) / "personnes", progress, stop)
+                del audio
+                log(f"Personnes qui parlent : {len({t[2] for t in turns})} trouvée(s), {len(turns)} tours de parole, "
+                    f"genres {genres}")
                 people = {}
                 for person in sorted({t[2] for t in turns}):
                     old = info.get(str(person), {})

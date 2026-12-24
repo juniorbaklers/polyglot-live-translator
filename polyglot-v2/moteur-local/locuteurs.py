@@ -13,6 +13,11 @@
 #   - reglage() / set_reglage() : « non » | « oui » | « oui_exports » (noms aussi dans les fichiers exportes),
 #                                 garde dans glou_video_prefs.json (cle « personnes »).
 #   - with_names(items)         : copies des phrases avec « Nom : » devant (exports texte et sous-titres).
+#   - calculer_a_part(audio, dossier, progress, stop) : fait diarize + guess_genre dans un PROGRAMME SEPARE
+#                                 (24/12/2026). sherpa-onnx apporte son propre onnxruntime.dll, different de celui
+#                                 des voix Kokoro et de la lecture d'image : les deux dans le meme programme
+#                                 faisaient planter GUELAGLOU Video sans message. Lance « python locuteurs.py
+#                                 calculer <son.npy> <resultat.json> » ; un plantage n'arrete plus que ce calcul.
 #  Reglages fins : THRESHOLD (plus haut = moins de personnes trouvees), PITCH_LIMIT (Hz, homme / femme).
 """Reconnaissance des personnes qui parlent (diarisation) avec sherpa-onnx, hors ligne."""
 import importlib.util
@@ -178,3 +183,62 @@ def with_names(items, names=None):
         previous = person if person is not None else previous
         result.append(copy)
     return result
+
+
+def calculer_a_part(audio, dossier, progress=None, stop=None):
+    """Calcule tours de parole et genres dans un programme separe (voir le GUIDE). audio : float32 16 kHz mono ;
+    dossier : dossier temporaire ; progress(fraction) ; stop : threading.Event. Renvoie (tours, genres)."""
+    import subprocess
+    import sys
+    dossier = Path(dossier)
+    dossier.mkdir(parents=True, exist_ok=True)
+    son, resultat = dossier / "personnes_son.npy", dossier / "personnes_resultat.json"
+    np.save(son, np.ascontiguousarray(audio, dtype=np.float32))
+    resultat.unlink(missing_ok=True)
+    process = subprocess.Popen([sys.executable, str(Path(__file__).resolve()), "calculer", str(son), str(resultat)],
+                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8",
+                               errors="replace", cwd=str(ENGINE), creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    lignes = []
+    try:
+        for line in process.stdout:
+            if stop is not None and stop.is_set():
+                process.kill()
+                raise InterruptedError("Reconnaissance des personnes arrêtée")
+            if line.startswith("AVANCEMENT ") and progress:
+                try:
+                    progress(float(line.split()[1]))
+                except ValueError:
+                    pass
+            elif line.strip():
+                lignes.append(line.rstrip())
+        process.wait()
+    finally:
+        son.unlink(missing_ok=True)
+    if process.returncode != 0 or not resultat.is_file():
+        detail = "\n".join(lignes[-15:]) or f"code de sortie {process.returncode}"
+        raise RuntimeError("Le calcul des personnes a échoué (programme séparé) :\n" + detail)
+    data = json.loads(resultat.read_text(encoding="utf-8"))
+    resultat.unlink(missing_ok=True)
+    return [tuple(t) for t in data["tours"]], {int(k): v for k, v in data["genres"].items()}
+
+
+def _main(argv):
+    """Programme separe : python locuteurs.py calculer <son.npy> <resultat.json>"""
+    if len(argv) != 4 or argv[1] != "calculer":
+        print(__doc__)
+        return 2
+    audio = np.load(argv[2])
+
+    def progress(fraction):
+        print(f"AVANCEMENT {fraction:.3f}", flush=True)
+    turns = diarize(audio, progress=progress)
+    genres = guess_genre(audio, turns)
+    Path(argv[3]).write_text(json.dumps({"tours": turns, "genres": {str(k): v for k, v in genres.items()}}),
+                             encoding="utf-8")
+    print(f"{len({t[2] for t in turns})} personnes", flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    import sys
+    sys.exit(_main(sys.argv))
