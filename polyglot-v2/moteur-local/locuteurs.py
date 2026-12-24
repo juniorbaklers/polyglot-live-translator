@@ -18,7 +18,10 @@
 #                                 des voix Kokoro et de la lecture d'image : les deux dans le meme programme
 #                                 faisaient planter GUELAGLOU Video sans message. Lance « python locuteurs.py
 #                                 calculer <son.npy> <resultat.json> » ; un plantage n'arrete plus que ce calcul.
-#  Reglages fins : THRESHOLD (plus haut = moins de personnes trouvees), PITCH_LIMIT (Hz, homme / femme).
+#   - merge_similar(audio, tours) : regroupe les personnes trop decoupees (voix qui se ressemblent) et rattache
+#                                 les tout petits morceaux a leurs voisins (24/12/2026).
+#  Reglages fins : THRESHOLD (plus haut = moins de personnes trouvees), MERGE_SIMILARITY (fusion des voix
+#  ressemblantes), SMALL_SHARE / SMALL_SECONDS (petits morceaux), PITCH_LIMIT (Hz, homme / femme).
 """Reconnaissance des personnes qui parlent (diarisation) avec sherpa-onnx, hors ligne."""
 import importlib.util
 import json
@@ -35,6 +38,10 @@ PREFS = ROOT / "glou_video_prefs.json"
 RATE = 16000
 THRESHOLD = 0.5          # seuil de regroupement des voix (valeur conseillee par sherpa-onnx)
 PITCH_LIMIT = 165.0      # hauteur moyenne de la voix : en dessous -> voix d'homme, au-dessus -> voix de femme
+MERGE_SIMILARITY = 0.5  # regroupement (24/12/2026) : deux « personnes » dont les voix se ressemblent plus que ce
+                        # seuil (cosinus des empreintes, 0 a 1) sont fusionnees. Plus haut = moins de fusions.
+SMALL_SHARE = 0.01      # une « personne » qui parle moins de 1 % du temps (et moins de 20 s) est rattachee
+SMALL_SECONDS = 20.0    # a la personne qui parle juste avant ou juste apres
 REGLAGES = {"non": "Désactivé", "oui": "Activé", "oui_exports": "Activé + noms dans les exports"}
 
 
@@ -76,11 +83,16 @@ def names_in_exports():
 def diarize(audio, num_speakers=None, progress=None, cancel=None):
     """audio : tableau float32 mono a 16 kHz. num_speakers : nombre de personnes s'il est connu (sinon trouve
     tout seul). progress(fraction) ; cancel : threading.Event pour arreter. Renvoie [(debut, fin, personne)]."""
+    import os
     import sherpa_onnx
+    # Coeurs du processeur utilises (24/12/2026) : par defaut sherpa-onnx n'en prend qu'UN (68 min de son :
+    # 6 min rien que pour le decoupage sur un PC a 8 coeurs). On en laisse un libre pour la lecture video.
+    threads = _threads()
     config = sherpa_onnx.OfflineSpeakerDiarizationConfig(
         segmentation=sherpa_onnx.OfflineSpeakerSegmentationModelConfig(
-            pyannote=sherpa_onnx.OfflineSpeakerSegmentationPyannoteModelConfig(model=str(SEGMENTATION))),
-        embedding=sherpa_onnx.SpeakerEmbeddingExtractorConfig(model=str(EMBEDDING)),
+            pyannote=sherpa_onnx.OfflineSpeakerSegmentationPyannoteModelConfig(model=str(SEGMENTATION)),
+            num_threads=threads),
+        embedding=sherpa_onnx.SpeakerEmbeddingExtractorConfig(model=str(EMBEDDING), num_threads=threads),
         clustering=sherpa_onnx.FastClusteringConfig(num_clusters=int(num_speakers or -1), threshold=THRESHOLD),
         min_duration_on=0.3,          # morceau de parole plus court : ignore
         min_duration_off=0.5)         # silence plus court : la meme personne continue
@@ -101,6 +113,99 @@ def diarize(audio, num_speakers=None, progress=None, cancel=None):
         number = numbers.setdefault(turn.speaker, len(numbers) + 1)   # Personne 1 = la premiere qui parle
         turns.append((round(float(turn.start), 2), round(float(turn.end), 2), number))
     return turns
+
+
+def _threads():
+    import os
+    return max(1, min(8, (os.cpu_count() or 2) - 1))
+
+
+def merge_similar(audio, turns, log=None):
+    """Regroupe les personnes trop decoupees (24/12/2026). Sur 68 min d'interview, sherpa-onnx avait trouve
+    18 « personnes » pour 2 vraies : le journaliste etait coupe en une quinzaine de morceaux.
+    1. Empreinte moyenne de chaque personne (ses passages les plus longs, 60 s au plus).
+    2. Fusion des deux personnes les plus ressemblantes tant que leur ressemblance depasse MERGE_SIMILARITY.
+    3. Petites personnes restantes (< SMALL_SHARE du temps et < SMALL_SECONDS) : chaque passage va a la personne
+       du passage voisin le plus proche dans le temps.
+    4. Renumerotation : Personne 1 = la premiere qui parle. Renvoie la nouvelle liste de tours."""
+    import sherpa_onnx
+    log = log or (lambda m: None)
+    if len({t[2] for t in turns}) <= 1:
+        return turns
+    extractor = sherpa_onnx.SpeakerEmbeddingExtractor(
+        sherpa_onnx.SpeakerEmbeddingExtractorConfig(model=str(EMBEDDING), num_threads=_threads()))
+
+    def embedding(segment):
+        stream = extractor.create_stream()
+        stream.accept_waveform(sample_rate=RATE, waveform=np.ascontiguousarray(segment, dtype=np.float32))
+        stream.input_finished()
+        if not extractor.is_ready(stream):
+            return None
+        vector = np.asarray(extractor.compute(stream), dtype=np.float32)
+        norm = float(np.linalg.norm(vector))
+        return vector / norm if norm > 0 else None
+    talk, vectors = {}, {}
+    for start, end, person in turns:
+        talk[person] = talk.get(person, 0.0) + (end - start)
+    for person in talk:
+        parts = sorted(((b - a, a, b) for a, b, p in turns if p == person and b - a >= 1.0), reverse=True)
+        total, sums = 0.0, []
+        for length, a, b in parts:
+            if total >= 60.0:
+                break
+            vector = embedding(audio[int(a * RATE):int(min(b, a + 15.0) * RATE)])
+            if vector is not None:
+                sums.append(vector * min(length, 15.0))
+                total += min(length, 15.0)
+        if sums:
+            mean = np.sum(sums, axis=0)
+            vectors[person] = mean / max(1e-9, float(np.linalg.norm(mean)))
+    # 2. fusion des plus ressemblantes
+    owner = {p: p for p in talk}                        # personne -> groupe
+    groups = {p: (vectors[p], talk[p]) for p in vectors}
+    while len(groups) > 1:
+        keys = list(groups)
+        best, pair = -1.0, None
+        for i, a in enumerate(keys):
+            for b in keys[i + 1:]:
+                similarity = float(np.dot(groups[a][0], groups[b][0]))
+                if similarity > best:
+                    best, pair = similarity, (a, b)
+        if best < MERGE_SIMILARITY:
+            log(f"Regroupement : arrêt (ressemblance la plus forte {best:.2f} < {MERGE_SIMILARITY})")
+            break
+        a, b = pair if groups[pair[0]][1] >= groups[pair[1]][1] else (pair[1], pair[0])
+        (va, ta), (vb, tb) = groups[a], groups[b]
+        mixed = va * ta + vb * tb
+        groups[a] = (mixed / max(1e-9, float(np.linalg.norm(mixed))), ta + tb)
+        del groups[b]
+        for person, group in owner.items():
+            if group == b:
+                owner[person] = a
+        log(f"Regroupement : {b} fusionnée avec {a} (ressemblance {best:.2f})")
+    merged = [(a, b, owner[p]) for a, b, p in turns]
+    # 3. petites personnes -> passage voisin
+    total_talk = sum(talk.values()) or 1.0
+    share = {}
+    for a, b, p in merged:
+        share[p] = share.get(p, 0.0) + (b - a)
+    small = {p for p, t in share.items() if t < SMALL_SECONDS and t / total_talk < SMALL_SHARE}
+    if small and len(small) < len(share):
+        big = [(a, b, p) for a, b, p in merged if p not in small]
+        result = []
+        for a, b, p in merged:
+            if p in small:
+                middle = (a + b) / 2
+                p = min(big, key=lambda t: 0 if t[0] <= middle <= t[1] else min(abs(t[0] - middle), abs(t[1] - middle)))[2]
+            result.append((a, b, p))
+        merged = result
+        log(f"Regroupement : {len(small)} petite(s) personne(s) rattachée(s) à leurs voisins")
+    # 4. renumerotation dans l'ordre d'apparition
+    numbers = {}
+    final = []
+    for a, b, p in sorted(merged):
+        final.append((a, b, numbers.setdefault(p, len(numbers) + 1)))
+    return final
 
 
 def _pitch(samples):
@@ -222,20 +327,48 @@ def calculer_a_part(audio, dossier, progress=None, stop=None):
     return [tuple(t) for t in data["tours"]], {int(k): v for k, v in data["genres"].items()}
 
 
+CALC_LOG = ROOT / "polyglot-locuteurs.log"     # journal du programme separe (etapes, temps, erreurs)
+
+
+def _log(message):
+    import time
+    try:
+        with open(CALC_LOG, "a", encoding="utf-8") as handle:
+            handle.write(time.strftime("%Y-%m-%d %H:%M:%S ") + message + "\n")
+    except OSError:
+        pass
+
+
 def _main(argv):
     """Programme separe : python locuteurs.py calculer <son.npy> <resultat.json>"""
+    import time
+    import traceback
     if len(argv) != 4 or argv[1] != "calculer":
         print(__doc__)
         return 2
-    audio = np.load(argv[2])
+    started = time.monotonic()
+    try:
+        audio = np.load(argv[2])
+        _log(f"Calcul : son chargé ({len(audio) / RATE / 60:.1f} min)")
+        last = [-1.0]
 
-    def progress(fraction):
-        print(f"AVANCEMENT {fraction:.3f}", flush=True)
-    turns = diarize(audio, progress=progress)
-    genres = guess_genre(audio, turns)
+        def progress(fraction):
+            print(f"AVANCEMENT {fraction:.3f}", flush=True)
+            if fraction - last[0] >= 0.1:
+                last[0] = fraction
+                _log(f"Calcul : {fraction:.0%} ({time.monotonic() - started:.0f} s)")
+        turns = diarize(audio, progress=progress)
+        _log(f"Calcul : découpage terminé, {len({t[2] for t in turns})} personne(s) ({time.monotonic() - started:.0f} s)")
+        turns = merge_similar(audio, turns, _log)
+        _log(f"Calcul : après regroupement, {len({t[2] for t in turns})} personne(s) ({time.monotonic() - started:.0f} s)")
+        genres = guess_genre(audio, turns)
+    except BaseException:
+        _log("Calcul : ERREUR\n" + traceback.format_exc())
+        raise
     Path(argv[3]).write_text(json.dumps({"tours": turns, "genres": {str(k): v for k, v in genres.items()}}),
                              encoding="utf-8")
     print(f"{len({t[2] for t in turns})} personnes", flush=True)
+    _log(f"Calcul : terminé en {time.monotonic() - started:.0f} s")
     return 0
 
 
