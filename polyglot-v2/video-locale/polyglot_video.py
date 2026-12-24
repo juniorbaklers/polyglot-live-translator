@@ -3043,6 +3043,7 @@ class App:
     #  - start_speakers() : a l'ouverture d'une video (et a la fin de la traduction pour une video en ligne),
     #    un fil en arriere-plan lit tout le son (16 kHz), trouve « qui parle quand » et devine le genre de chaque
     #    personne. Le resultat est garde a cote de la video : <video>.locuteurs.json (rien a refaire ensuite).
+    #    Video en ligne : le fil attend d'abord que tout le son soit recu (source_lien.feed), puis calcule.
     #  - Chaque phrase recoit « locuteur » (1, 2...), « locuteur_nom » et « locuteur_genre » : la transcription
     #    affiche une pastille de couleur, le doublage donne une voix par personne (doublage.SpeakerVoices) et les
     #    exports peuvent ecrire « Nom : » (reglage « Activé + noms dans les exports »).
@@ -3096,9 +3097,6 @@ class App:
         if self.speaker_job is not None and not force:
             return
         video, duration = self.video, self.duration
-        cached = self.speakers_path(video).is_file()
-        if is_link(video) and not self.complete and not cached and not force:
-            return                                     # video en ligne : on attend d'avoir tout le son
         if not force:
             try:                                       # deja calcule pour cette video : relu tel quel
                 data = json.loads(self.speakers_path(video).read_text(encoding="utf-8"))
@@ -3115,6 +3113,24 @@ class App:
         def work():
             import locuteurs
             try:
+                if is_link(video):
+                    # Video en ligne (24/12/2026) : on attend que TOUT le son soit recu (quelques minutes, le son
+                    # arrive bien plus vite que la lecture), sans attendre la fin de la traduction (avant : rien
+                    # ne se passait avant la fin de la traduction de toute la video, 1 h pour une video d'1 h).
+                    import source_lien
+                    feed = source_lien.feed(video, "audio", 0)
+                    shown = -1
+                    while not feed.done:
+                        if stop.is_set():
+                            return
+                        if feed.error and not feed.thread.is_alive():
+                            raise RuntimeError(feed.error)
+                        percent = int(feed.fraction * 100)
+                        if percent // 10 != shown:
+                            shown = percent // 10
+                            self.speaker_events.put(("status", "Personnes qui parlent : réception du son de la vidéo "
+                                                     f"en ligne ({percent} %)…", video))
+                        time.sleep(1.0)
                 self.speaker_events.put(("status", "Personnes qui parlent : lecture du son…", video))
                 container = open_media(video, "audio")
                 try:
@@ -4441,7 +4457,7 @@ class App:
         elif kind == "complete":
             self.complete = True
             if not self.speaker_turns:
-                self.start_speakers()                  # video en ligne : son complet maintenant (Phase 3)
+                self.start_speakers()                  # au cas ou la recherche n'aurait pas pu demarrer (Phase 3)
             self.draw_coverage()
             self.save_cache(force=True)
             if self.items:
