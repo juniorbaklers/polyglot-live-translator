@@ -121,3 +121,11 @@ PERSONNES QUI PARLENT (Phase 3, 24/12/2026 ; INSTALLER_LOCUTEURS.cmd, facultatif
   VoxCeleb : CC BY 4.0. Attribution : « WeSpeaker (wenet-e2e), modele CAM++ entraine sur VoxCeleb
   (Nagrani, Chung, Zisserman, Univ. Oxford, CC BY 4.0), converti en ONNX par le projet sherpa-onnx ».
 - Ecartes : modeles « Reverb diarization » (usage non commercial seulement).
+
+VOIX D'ORIGINE AU DOUBLAGE (Phase 4, 26/12/2026 ; INSTALLER_TIMBRE_VOIX.cmd, facultatif)
+- OpenVoice V2, convertisseur de timbre (MyShell.ai / MIT / Universite Tsinghua) ... MIT
+  (Z. Qin, W. Zhao, X. Yu, X. Sun, « OpenVoice: Versatile Instant Voice Cloning », arXiv:2312.01479)
+- Version ONNX int8 moonbox-dev/OpenVoiceV2-ONNX (ref_encoder.onnx, converter.onnx) ... MIT (derivee du
+  modele d'origine, licence recopiee dans models/timbre/LICENSE)
+- onnxruntime (deja installe) .......................... MIT ; PyAV / libswresample (deja installes)
+- Ecarte pour l'instant : Chatterbox Multilingual (MIT, lourd, archive sans mises a jour) - en option plus tard.

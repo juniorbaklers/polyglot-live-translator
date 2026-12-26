@@ -2020,6 +2020,7 @@ class App:
         import voix_genre
         options.append(("genre", voix_genre.GENRES[voix_genre.genre()] + " pour le doublage", "mic"))
         options.append(("personnes", "Distinguer les personnes : " + self.speakers_state(), "mic"))
+        options.append(("timbre", "Doublage avec la voix d'origine : " + self.timbre_state(), "mic"))
         if self.video:
             known = " (collées)" if getattr(self, "lyric_clauses", None) else ""
             options.append(("paroles", f"Traduction connue des paroles{known}…", "file-text"))
@@ -2054,6 +2055,8 @@ class App:
                 self.voice_genre_menu(self.more_button)
             elif value == "personnes":
                 self.speakers_menu(self.more_button)
+            elif value == "timbre":
+                self.timbre_menu(self.more_button)
             elif value == "paroles":
                 self.ask_lyrics()
             elif value == "refaire":
@@ -3280,6 +3283,49 @@ class App:
         self.root.update_idletasks()
         ui.Dropdown(anchor, options, None, chosen, title=about.get("nom") or f"Personne {person}")
         self.root.after(800, anchor.destroy)
+
+    # ---- Phase 4 (26/12/2026) : DOUBLAGE AVEC LA VOIX D'ORIGINE (moteur-local/timbre_voix.py, OpenVoice V2)
+    #  Le reglage est lu au moment de l'export (doublage.build_track -> TimbreKeeper) : chaque phrase doublee prend
+    #  le timbre de la personne qui la dit (personnes de la Phase 3). Desactive par defaut ; l'activer affiche un
+    #  rappel sur les droits et l'accord des personnes. Le fichier exporte porte une mention dans ses informations.
+    def timbre_state(self):
+        try:
+            import timbre_voix
+            if not timbre_voix.installed():
+                return "à installer"
+            return "activé" if timbre_voix.reglage() else "désactivé"
+        except Exception:
+            return "à installer"
+
+    def timbre_menu(self, anchor):
+        import timbre_voix
+        if not timbre_voix.installed():
+            ui.message(self.root, "info", "Voix d'origine non installée",
+                       "Pour que le doublage garde la voix des personnes de la vidéo, double-cliquez sur "
+                       "moteur-local\\INSTALLER_TIMBRE_VOIX.cmd (OpenVoice V2, licence MIT, environ 35 Mo, Internet "
+                       "une fois), puis redémarrez GUELAGLOU.", buttons=[("OK", "primary")])
+            return
+        labels = [("oui", "Activé : chaque personne garde sa voix"), ("non", "Désactivé : voix de synthèse")]
+
+        def chosen(value):
+            if value == "oui" and not timbre_voix.reglage():
+                answer = ui.message(
+                    self.root, "warning", "Reproduire la voix des personnes",
+                    "À utiliser seulement pour des vidéos dont vous avez les droits, ou avec l'accord des personnes "
+                    "qui parlent. Reproduire la voix de quelqu'un sans son accord peut lui nuire et être interdit. "
+                    "Les fichiers exportés porteront la mention « " + timbre_voix.MENTION + " ».",
+                    buttons=[("Annuler", "outline"), ("Activer", "primary")], default="Annuler")
+                if answer != "Activer":
+                    return
+            timbre_voix.set_reglage(value == "oui", self.prefs)
+            self.save_video_prefs()
+            message = ("Doublage avec la voix d'origine activé : il s'applique aux prochains exports avec doublage."
+                       if value == "oui" else "Doublage avec la voix d'origine désactivé.")
+            if value == "oui" and not self.speaker_turns:
+                message += " Conseil : activez aussi « Distinguer les personnes » pour une voix par personne."
+            ui.toast(self.root, message, "info", 6000)
+        ui.Dropdown(anchor, labels, "oui" if timbre_voix.reglage() else "non", chosen,
+                    title="Doublage avec la voix d'origine")
 
     def isolate_menu(self, anchor):
         """Phase 2 : isoler la voix de la musique avant d'ecouter un chant (Demucs)."""

@@ -183,6 +183,53 @@ class SpeakerVoices:
         return self.default.synth(text, language, speed)
 
 
+class TimbreKeeper:
+    """Phase 4 (26/12/2026) : garder la voix d'origine. Pour chaque personne (« locuteur » des phrases, Phase 3),
+    empreinte du timbre calculee sur sa voix dans la video (moteur-local/timbre_voix.py, OpenVoice V2) ;
+    chaque phrase doublee est ensuite redite avec ce timbre. Sans personnes trouvees, toute la video compte pour
+    une seule voix (bien pour une video a une personne). Une personne sans assez de voix garde la voix de synthese."""
+
+    def __init__(self, video, items, progress=None, cancel=None):
+        import timbre_voix
+        import polyglot_video as pv
+        self.tv = timbre_voix
+        spans = {}
+        for item in items:
+            person = item.get("locuteur", 0)
+            spans.setdefault(person, []).append((float(item["start"]), float(item.get("end", item["start"]))))
+        self.targets = {}
+        container = pv.open_media(video, "audio")
+        try:
+            stream = container.streams.audio[0]
+            for number, (person, person_spans) in enumerate(spans.items(), 1):
+                if cancel is not None and cancel.is_set():
+                    raise InterruptedError("Export annule")
+                if progress:
+                    progress(0.0, f"Voix d'origine : écoute de la personne {number}/{len(spans)}")
+                pieces, total = [], 0.0
+                for start, end in sorted(person_spans, key=lambda s: s[1] - s[0], reverse=True):
+                    if total >= timbre_voix.REFERENCE_SECONDS:
+                        break
+                    end = min(end, start + timbre_voix.REFERENCE_SECONDS - total)
+                    if end - start < 0.8:
+                        continue
+                    audio = pv.read_audio(container, stream, start, end, timbre_voix.RATE, "mono", "flt")
+                    if len(audio):
+                        pieces.append(np.asarray(audio, dtype=np.float32).reshape(-1))
+                        total += len(pieces[-1]) / timbre_voix.RATE
+                if total >= 3.0:
+                    self.targets[person] = timbre_voix.embed(np.concatenate(pieces), timbre_voix.RATE)
+        finally:
+            container.close()
+
+    def apply(self, item, samples, rate):
+        """Phrase redite avec le timbre de sa personne ; inchangee si la personne n'a pas d'empreinte."""
+        target = self.targets.get(item.get("locuteur", 0))
+        if target is None or not len(samples):
+            return samples, rate
+        return self.tv.convert(samples, rate, None, target)
+
+
 class DubTrack:
     """Piste de voix traduite : liste de (debut en echantillons, echantillons) a RATE Hz."""
 
@@ -234,14 +281,27 @@ class DubTrack:
 
 
 def build_track(items, language, mode="fond", duration=None, progress=None, cancel=None, voices=None,
-                background=None):
+                background=None, video=None):
     """Synthese de toutes les phrases traduites et placement dans le temps.
-    background : piste musique sans voix (mode « musique », voir prepare_background())."""
+    background : piste musique sans voix (mode « musique », voir prepare_background()).
+    video : video d'origine ; avec le reglage « Doublage avec la voix d'origine » (Phase 4), chaque phrase prend
+    le timbre de la personne qui la dit (TimbreKeeper). La piste rendue a alors track.timbre = True."""
     if voices is None:
         # Phase 3 : phrases marquees par personne -> une voix par personne ; sinon une seule voix.
         voices = SpeakerVoices(items) if any(i.get("locuteur") is not None for i in items) else Voices()
     if voices.engine(language) is None:
         voices.synth("x", language)          # leve le message « aucune voix installee »
+    keeper = None
+    if video:
+        try:
+            import timbre_voix
+            if timbre_voix.reglage():
+                keeper = TimbreKeeper(video, items, progress, cancel)
+        except InterruptedError:
+            raise
+        except Exception:
+            import traceback
+            print("Voix d'origine impossible, voix de synthese gardee :\n" + traceback.format_exc(), flush=True)
     segments = []
     ordered = sorted(items, key=lambda i: float(i["start"]))
     for index, item in enumerate(ordered):
@@ -261,6 +321,8 @@ def build_track(items, language, mode="fond", duration=None, progress=None, canc
             samples, rate = voice.synth(text, language, speed)
         if hasattr(voices, "remember"):
             voices.remember(voice)
+        if keeper is not None:
+            samples, rate = keeper.apply(item, samples, rate)        # Phase 4 : timbre de la personne
         samples = resample(samples, rate)
         limit = int(room * RATE)
         if len(samples) > limit:                                 # toujours trop long : fondu de fin
@@ -273,7 +335,9 @@ def build_track(items, language, mode="fond", duration=None, progress=None, canc
         segments.append((int(start * RATE), samples.astype(np.float32)))
         if progress:
             progress((index + 1) / len(ordered), f"Doublage : phrase {index + 1}/{len(ordered)}")
-    return DubTrack(segments, mode, background)
+    track = DubTrack(segments, mode, background)
+    track.timbre = keeper is not None and bool(keeper.targets)       # mention dans le fichier exporte
+    return track
 
 
 def prepare_background(video, track=0, start=None, end=None, progress=None, cancel=None):

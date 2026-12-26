@@ -716,6 +716,7 @@ def write_audio(path, fmt, source_path, track=0, start=None, end=None, mode="ori
     total = (end if end is not None else duration or 0.0) - (start or 0.0)
     path = Path(path)
     out = av.open(str(path), "w", format=muxer)
+    _mention_timbre(out, dub)                         # Phase 4 : « Voix reproduite par GUELAGLOU »
     try:
         stream = out.add_stream(codec, rate=rate, layout=layout)
         if codec_key not in ("pcm", "flac"):
@@ -882,6 +883,17 @@ def run_job(job, progress=None, cancel=None, pause=None):
     return result
 
 
+def _mention_timbre(out, dub):
+    """Phase 4 (26/12/2026) : un fichier dont le doublage garde la voix d'origine (OpenVoice) le dit dans ses
+    informations (champ « commentaire », visible dans Proprietes > Details sous Windows)."""
+    if dub is not None and getattr(dub, "timbre", False):
+        try:
+            import timbre_voix
+            out.metadata["comment"] = timbre_voix.MENTION
+        except Exception:
+            pass
+
+
 def _build_dub(job, items, target, progress, cancel):
     import doublage
     progress("dub", 0.0, {})
@@ -904,7 +916,7 @@ def _build_dub(job, items, target, progress, cancel):
         after = [i for i in ordered if float(i["start"]) >= b][:1]
         items = keep + after
     share = 0.5 if background is not None else 0.0          # part de la barre deja prise par la separation
-    track = doublage.build_track(items, target, mode, cancel=cancel, background=background,
+    track = doublage.build_track(items, target, mode, cancel=cancel, background=background, video=job["video"],
                                  progress=lambda f, t: progress("dub", share + f * (1 - share), {"texte": t}))
     progress("dub", 1.0, {})
     return track
@@ -1009,6 +1021,7 @@ def _render_video(job, items, target, temporary, progress, cancel, pause, notes)
                                progress, cancel, pause, notes)
         progress("optimise", 0.5, {})
         out = av.open(str(temporary), "w", format=MUXERS[fmt])
+        _mention_timbre(out, dub)                     # Phase 4 : « Voix reproduite par GUELAGLOU »
         vout, name, engine = open_video_encoder(out, job, W, H, fps, notes, progress)
         job["_encoder"], job["_engine"] = name, engine
         progress("optimise", 1.0, {"encodeur": name})

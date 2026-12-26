@@ -593,7 +593,7 @@ def export_video(video, items, style, target, language, destination, progress=No
             base = 0.2
         track = doublage.build_track(items, target, dub.get("mode", "fond"),
                                      progress=lambda f, t: whole(base + f * (0.4 - base), t), cancel=cancel,
-                                     background=background)
+                                     background=background, video=video)
         progress = lambda f, t: whole(0.4 + f * 0.6, t)
     destination = Path(destination)
     temporary = destination.with_name(destination.stem + ".en-cours" + destination.suffix)
@@ -617,6 +617,9 @@ def export_video(video, items, style, target, language, destination, progress=No
         width, height = width - width % 2, height - height % 2          # H.264 : dimensions paires
         name, pix_fmt, options, label = pick_encoder(width, height, fps)
         out = av.open(str(temporary), "w", format="mp4")
+        if track is not None and getattr(track, "timbre", False):   # Phase 4 : doublage avec la voix d'origine
+            import timbre_voix
+            out.metadata["comment"] = timbre_voix.MENTION
         vout = out.add_stream(name, rate=rate, options=dict(options))
         vout.width, vout.height, vout.pix_fmt = width, height, pix_fmt
         vout.bit_rate = int(min(20_000_000, max(2_500_000, width * height * fps * 0.11)))
