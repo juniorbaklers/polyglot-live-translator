@@ -56,6 +56,11 @@ _SOURCES_36 = [("Détection automatique", "auto"), ("Anglais", "en"), ("Françai
            ("Bambara", "bm"), ("Akan / Twi", "ak"), ("Éwé", "ee"), ("Mooré", "mos"), ("Peul (Fulfulde)", "ff"), ("Zoulou", "zu"),
            ("Kinyarwanda", "rw")]
 MMS_SOURCES = {"dyu", "bci", "wol", "ig", "bm", "ak", "ee", "mos", "ff", "zu", "rw"}   # langues lues par Meta MMS
+try:                                               # 26/12/2026 : toutes les langues de reconnaissance_mms.CODES
+    import reconnaissance_mms as _mms              # (57 de plus) ; une langue non installee est refusee clairement
+    MMS_SOURCES |= set(_mms.CODES)
+except Exception:
+    pass
 _TARGETS_36 = [("Français", "fr"), ("Anglais", "en"), ("Espagnol", "es"), ("Chinois simplifié", "zh"),
            ("Dioula (expérimental)", "dyu"), ("Baoulé (expérimental)", "bci"), ("Wolof (expérimental)", "wol"),
            ("Allemand", "de"), ("Italien", "it"), ("Portugais", "pt"), ("Arabe", "ar"), ("Russe", "ru"), ("Néerlandais", "nl"), ("Turc", "tr"), ("Japonais", "ja"), ("Coréen", "ko"), ("Hindi", "hi"), ("Persan", "fa"), ("Polonais", "pl"), ("Ukrainien", "uk"), ("Vietnamien", "vi"), ("Indonésien", "id"), ("Swahili", "sw"), ("Haoussa", "ha"), ("Yoruba", "yo"), ("Igbo", "ig"), ("Bambara", "bm"), ("Akan / Twi", "ak"), ("Éwé", "ee"), ("Mooré", "mos"), ("Peul (Fulfulde)", "ff"), ("Lingala", "ln"), ("Amharique", "am"), ("Somali", "so"), ("Zoulou", "zu"), ("Kinyarwanda", "rw")]

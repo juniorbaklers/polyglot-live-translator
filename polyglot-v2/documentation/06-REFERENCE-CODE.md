@@ -1,6 +1,6 @@
 # Référence du code — GUELAGLOU (fabriquée automatiquement)
 
-Générée le 26/12/2026 à 12:19 par `documentation\generer_reference.py` (double-clic sur `documentation\GENERER_REFERENCE.cmd`). **Ne modifiez pas ce fichier à la main** : il est entièrement refait à chaque génération. Pour changer une description, changez le commentaire dans le code, puis régénérez.
+Générée le 26/12/2026 à 12:42 par `documentation\generer_reference.py` (double-clic sur `documentation\GENERER_REFERENCE.cmd`). **Ne modifiez pas ce fichier à la main** : il est entièrement refait à chaque génération. Pour changer une description, changez le commentaire dans le code, puis régénérez.
 
 **87 fichiers, 1284 fonctions et méthodes.** Pour chaque fichier : son bloc « GUIDE » (rôle, fonctions, réglages), ses réglages en MAJUSCULES, puis chaque classe et fonction avec son numéro de ligne (pour la retrouver dans VS Code : Ctrl+G puis le numéro).
 
@@ -567,11 +567,11 @@ Usage : INSTALLER_LOCUTEURS.cmd (Internet une seule fois). Relancer ne retelecha
 
 ### `moteur-local/installer_mms.py`
 
-*Installe la reconnaissance de la parole Meta MMS (facebook/mms-1b-all) pour 11 langues africaines.*
+*Installe la reconnaissance de la parole Meta MMS (facebook/mms-1b-all) pour les langues de reconnaissance_mms.CODES (11 langues africaines au depart, 68 depuis le 26/12/2026). Relancer ce programme ajoute seulement les modules qui manquent : rien n'est supprime.*
 
 | Type | Nom et paramètres | Ligne | Rôle |
 |---|---|---|---|
-| fonction | `main(report=print)` | 23 | — |
+| fonction | `main(report=print)` | 25 | — |
 
 ### `moteur-local/installer_nllb.py`
 
@@ -874,7 +874,8 @@ Réglages : `ALLOWED_HOSTS` (l. 8) — services d'IA en ligne choisis par l'util
 
 ```text
 GUIDE -- reconnaissance de la parole Meta MMS (facebook/mms-1b-all) pour les langues que Whisper ne connait pas :
-dioula, baoule, wolof, igbo, bambara, akan/twi, ewe, moore, peul, zoulou, kinyarwanda.
+dioula, baoule, wolof, igbo, bambara, akan/twi, ewe, moore, peul, zoulou, kinyarwanda, et depuis le 26/12/2026
+57 autres langues traduites par NLLB-200 (xhosa, tigrigna, kabyle, fon, kikuyu, sango, luganda, cebuano...).
  - CODES        : code GUELAGLOU -> codes MMS (ISO 639-3) essayes dans l'ordre.
  - installed()  : modele present dans models/mms-1b-all (installer_mms.py / INSTALLER_MMS.cmd).
  - MMS          : charge le modele une fois (carte NVIDIA en float16 si possible), change d'« adaptateur »
@@ -889,23 +890,23 @@ Licence du modele : CC-BY-NC 4.0 (usage non commercial). Accepte par l'utilisate
 
 *Reconnaissance de la parole Meta MMS pour les langues africaines absentes de Whisper.*
 
-Réglages : `FRAME` (l. 27) — une sortie du modele toutes les 20 ms
+Réglages : `FRAME` (l. 43) — une sortie du modele toutes les 20 ms
 
 | Type | Nom et paramètres | Ligne | Rôle |
 |---|---|---|---|
-| fonction | `info()` | 30 | — |
-| fonction | `installed()` | 37 | — |
-| fonction | `code_for(language)` | 41 | Code MMS installe pour une langue GUELAGLOU (None si absent). |
-| fonction | `supported()` | 47 | — |
-| fonction | `speech_regions(audio, rate=RATE, max_len=18.0)` | 51 | Passages parles (debut, fin) en secondes, trouves par l'energie du son ; morceaux de 18 s au plus. |
-| fonction | `capacite_free()` | 88 | — |
-| **classe** | **MMS** | 96 | — |
-| méthode | `MMS.get(cls)` | 101 | — |
-| méthode | `MMS.__init__(self)` | 107 | — |
-| méthode | `MMS._load(self, code)` | 147 | — |
-| méthode | `MMS.use(self, code)` | 162 | — |
-| méthode | `MMS._words(self, audio)` | 173 | — |
-| méthode | `MMS.transcribe(self, audio, language, max_words=14, pause=0.6)` | 184 | audio : float32 mono 16 kHz. Renvoie [(debut, fin, texte)] relatifs au debut de l'audio. |
+| fonction | `info()` | 46 | — |
+| fonction | `installed()` | 53 | — |
+| fonction | `code_for(language)` | 57 | Code MMS installe pour une langue GUELAGLOU (None si absent). |
+| fonction | `supported()` | 63 | — |
+| fonction | `speech_regions(audio, rate=RATE, max_len=18.0)` | 67 | Passages parles (debut, fin) en secondes, trouves par l'energie du son ; morceaux de 18 s au plus. |
+| fonction | `capacite_free()` | 104 | — |
+| **classe** | **MMS** | 112 | — |
+| méthode | `MMS.get(cls)` | 117 | — |
+| méthode | `MMS.__init__(self)` | 123 | — |
+| méthode | `MMS._load(self, code)` | 163 | — |
+| méthode | `MMS.use(self, code)` | 178 | — |
+| méthode | `MMS._words(self, audio)` | 189 | — |
+| méthode | `MMS.transcribe(self, audio, language, max_words=14, pause=0.6)` | 200 | audio : float32 mono 16 kHz. Renvoie [(debut, fin, texte)] relatifs au debut de l'audio. |
 
 ### `moteur-local/resources.py`
 
@@ -2012,244 +2013,244 @@ Réglages : `COMPLEX_SCRIPTS` (l. 548) — ecritures qui demandent une mise en f
 
 *GUELAGLOU Video (anciennement Polyglot Video) : lecteur video local avec traduction en direct et sous-titres.*
 
-Réglages : `APP_DIR` (l. 26) — ...\Polyglot_Sans_Code_V14\video-locale ; `ROOT` (l. 27) — ...\Polyglot_Sans_Code_V14 ; `MMS_SOURCES` (l. 58) — langues lues par Meta MMS ; `_AFRICAN_36` (l. 62) — langues traduites par NLLB-200 ; `SOURCES` (l. 88) — sans ecoute : utilisable avec les sous-titres d'un site ; `AFRICAN` (l. 89) — langues traduites par NLLB-200 ; `AUDIO_CODES` (l. 90) — ecoutees par Whisper quand on les choisit ; `CLOSE_TIMEOUT` (l. 110) — secondes : au-dela, la fermeture est forcee (App.close) ; `REFRESH_STATE` (l. 111) — position a reprendre apres « Actualiser » ; `VIDEO_PREFS` (l. 112) — langues, volume, disposition... (cree au premier reglage) ; `DEFAULT_SPLIT` (l. 113) — lecteur 60 % / transcription 40 %
+Réglages : `APP_DIR` (l. 26) — ...\Polyglot_Sans_Code_V14\video-locale ; `ROOT` (l. 27) — ...\Polyglot_Sans_Code_V14 ; `MMS_SOURCES` (l. 58) — langues lues par Meta MMS ; `_AFRICAN_36` (l. 67) — langues traduites par NLLB-200 ; `SOURCES` (l. 93) — sans ecoute : utilisable avec les sous-titres d'un site ; `AFRICAN` (l. 94) — langues traduites par NLLB-200 ; `AUDIO_CODES` (l. 95) — ecoutees par Whisper quand on les choisit ; `CLOSE_TIMEOUT` (l. 115) — secondes : au-dela, la fermeture est forcee (App.close) ; `REFRESH_STATE` (l. 116) — position a reprendre apres « Actualiser » ; `VIDEO_PREFS` (l. 117) — langues, volume, disposition... (cree au premier reglage) ; `DEFAULT_SPLIT` (l. 118) — lecteur 60 % / transcription 40 %
 
 | Type | Nom et paramètres | Ligne | Rôle |
 |---|---|---|---|
-| fonction | `_sans_accents(texte)` | 79 | — |
-| fonction | `language_choices(table)` | 95 | Options d'une liste deroulante de langues : (nom, nom, icone, indication de ce qui marche). |
-| fonction | `load_video_prefs()` | 120 | — |
-| fonction | `save_video_prefs(prefs)` | 128 | — |
-| fonction | `friendly_error(text)` | 137 | Message comprehensible a partir d'une erreur technique. |
-| fonction | `log(message)` | 150 | Ecrit une ligne horodatee dans polyglot-video.log (a lire en cas de probleme). |
-| fonction | `clock(seconds)` | 155 | Formate des secondes en m:ss ou h:mm:ss pour l'affichage du temps. |
-| fonction | `srt_time(seconds)` | 161 | Formate des secondes au format SRT (00:01:02,345). |
-| fonction | `is_link(path)` | 171 | Vrai pour une video « lue en ligne » (fichier .lien, voir source_lien.py). |
-| fonction | `open_media(path, kind='video', track=0)` | 176 | Ouvre une video locale ou le flux Internet d'un .lien (meme objet PyAV dans les deux cas). |
-| fonction | `probe(path)` | 185 | Duree, taille de l'image (ou None) et presence du son. |
-| fonction | `audio_tracks(path)` | 207 | Noms des pistes audio du fichier : ['Piste 1 · français · stéréo', ...]. |
-| fonction | `read_audio(container, stream, start, end, rate, layout, fmt)` | 227 | Decode le son entre start et end (secondes), reechantillonne, renvoie un tableau numpy entrelace. |
-| fonction | `_read_audio(container, stream, start, end, rate, layout, fmt, channels)` | 264 | — |
-| fonction | `dangling(text)` | 303 | Vrai si la phrase se termine par un mot qui appelle une suite (de, the, and...) : on ne coupe pas la ligne la. |
-| fonction | `new_line_word(word)` | 308 | Un mot avec majuscule (hors « I ») commence souvent une nouvelle ligne de chant sans ponctuation. |
-| fonction | `song_suspicious(segment)` | 327 | Filtre anti-texte-invente adapte au chant (refrains repetes, voix couverte par la musique). |
-| fonction | `join_fragments(lines, gap=2.5, longest=12.0)` | 335 | Chant : un bout de vers isole (« Is the Lord », « lifted. ») se traduit mal tout seul ; il est rattache au vers voisin. |
-| fonction | `translation_cloud_ready()` | 366 | — |
-| **classe** | **Lyrics** | 374 | Paroles deja entendues dans le chant. Un vers revient souvent (refrain) : quand un mot y differe une seule fois alors que les autres fois disent autre chose (« love » 1 fois / « Lord » 3 fois dans « I saw the _ »), la version la plus entendue l'emporte. |
-| méthode | `Lyrics.__init__(self)` | 379 | — |
-| méthode | `Lyrics.words(text)` | 383 | — |
-| méthode | `Lyrics.counts(self, before, after)` | 386 | Mots entendus entre ces voisins (2 mots avant, 2 mots apres), dans toutes les lignes. |
-| méthode | `Lyrics.better(self, text)` | 396 | (mot faux, bon mot, mot d'avant) pour cette ligne d'apres les autres lignes, sinon None. Le contexte est large (2 mots de chaque cote) pour ne corriger que des vers vraiment repetes. |
-| méthode | `Lyrics.cased(self, word)` | 409 | Le mot comme il est ecrit le plus souvent dans les paroles (« Lord » et non « lord »). |
-| méthode | `Lyrics.replace(self, text, wrong, right, before)` | 417 | — |
-| méthode | `Lyrics.correct(self, text)` | 426 | — |
-| méthode | `Lyrics.add(self, start, text)` | 430 | Ajoute une ligne ; renvoie les corrections a faire dans les lignes deja affichees. |
-| fonction | `song_piece(engine, text, language, target)` | 444 | Traduit un morceau de vers ; un mot simplement repete (« Holy, holy, holy ») est traduit une fois. |
-| fonction | `_lyric_keys(text)` | 476 | — |
-| fonction | `lyric_clauses(text)` | 483 | Lignes de reference decoupees en propositions (virgule, point) : chaque morceau peut remplacer une ligne. |
-| fonction | `best_lyric(sentence, clauses)` | 507 | Proposition de reference qui dit la meme chose que cette phrase traduite, sinon None. |
-| fonction | `apply_lyrics(translation, clauses)` | 534 | Remplace chaque phrase de la traduction par la ligne de reference correspondante quand il y en a une. |
-| fonction | `_fix_lyric_case(text, sentence='')` | 563 | — |
-| fonction | `lyrics_path(video)` | 575 | — |
-| fonction | `media_title(video)` | 579 | Titre de la video (page du site pour un lien, sinon nom du fichier). |
-| fonction | `split_segment(segment, longest=7.0)` | 590 | Decoupe un long passage (souvent du chant) en lignes courtes, grace au temps de chaque mot. |
-| fonction | `merge_lines(lines, longest=10.0, most_words=32)` | 614 | Relie les morceaux d'une meme phrase (fin sans ponctuation, petite pause) en une seule ligne. Un tres court debut de phrase (« I see », « Et puis ») est relie a la suite meme apres une pause chantee. |
-| fonction | `mci(command)` | 638 | Envoie une commande au lecteur audio Windows (winmm / MCI). Sert d'horloge a toute l'application. |
-| **classe** | **AudioPlayer** | 648 | Joue le son par tranches WAV de 60 s avec le lecteur integre de Windows (MCI). |
-| méthode | `AudioPlayer.__init__(self, path, duration, has_audio, tmpdir, track=0, speed=1.0)` | 656 | — |
-| méthode | `AudioPlayer._worker(self)` | 671 | — |
-| méthode | `AudioPlayer.prepare(self, index)` | 703 | Prepare a l'avance le fichier WAV du morceau 'index' (60 s). |
-| méthode | `AudioPlayer._close(self)` | 712 | — |
-| méthode | `AudioPlayer._start(self, index, offset)` | 720 | — |
-| méthode | `AudioPlayer.play(self, at=None)` | 755 | — |
-| méthode | `AudioPlayer.pause(self)` | 767 | — |
-| méthode | `AudioPlayer.seek(self, at)` | 773 | Deplace la lecture du son a 'at' secondes. |
-| méthode | `AudioPlayer.set_speed(self, speed)` | 780 | Change la vitesse de lecture (le son repart a la meme position). |
-| méthode | `AudioPlayer.set_volume(self, value)` | 787 | — |
-| méthode | `AudioPlayer.position(self)` | 795 | — |
-| méthode | `AudioPlayer.buffering(self)` | 809 | — |
-| méthode | `AudioPlayer.tick(self)` | 812 | A appeler souvent depuis l'interface. Renvoie 'ended' a la fin du fichier. |
-| méthode | `AudioPlayer.close(self)` | 844 | Arrete le son et libere les fichiers temporaires. |
-| **classe** | **VideoDecoder** | 849 | Decode les images en avance et les met a la taille de l'ecran. |
-| méthode | `VideoDecoder.__init__(self, path)` | 852 | — |
-| méthode | `VideoDecoder.seek(self, at)` | 862 | Demande au decodeur de repartir de 'at' secondes. |
-| méthode | `VideoDecoder.run(self)` | 868 | Boucle du decodeur : lit les images et les convertit au format affichable (PPM). |
-| **classe** | **VoicePlayer** | 942 | Lit les traductions a voix haute, sur ce PC : voix naturelle Piper si elle est installee, sinon voix de Windows. La vitesse s'adapte pour rester calee sur la video. Phase 1 (18/12/2026) : voix d'homme ou de femme selon le reglage commun (moteur-local/voix_genre.py). |
-| méthode | `VoicePlayer.__init__(self, tmpdir)` | 948 | — |
-| méthode | `VoicePlayer._list_windows_voices(self)` | 965 | — |
-| méthode | `VoicePlayer.windows_voice(self, language, genre=None)` | 981 | Voix Windows du genre choisi pour la langue (sinon l'autre genre), ou None. genre (Phase 3) : genre de la personne qui parle ; None = reglage commun. |
-| méthode | `VoicePlayer.piper_choice(self, language, genre=None)` | 990 | Voix Piper a utiliser pour une langue, dans le genre choisi : (modele, locuteur, genre) ou None. |
-| méthode | `VoicePlayer.piper_file(self, language)` | 994 | — |
-| méthode | `VoicePlayer.has_piper(self, language)` | 997 | Voix naturelle locale disponible : Piper, ou Meta MMS pour les langues africaines. |
-| méthode | `VoicePlayer.describe(self, language)` | 1010 | Texte affiche a l'utilisateur pour dire quelle voix sera utilisee. |
-| méthode | `VoicePlayer._worker(self)` | 1021 | -- Piper : fichiers WAV prepares a l'avance dans un fil separe |
-| méthode | `VoicePlayer.prepare(self, key, text, language, budget, genre=None)` | 1063 | Demande la synthese d'une phrase a l'avance (sans la jouer). |
-| méthode | `VoicePlayer.ready(self, key, language)` | 1068 | La phrase peut-elle etre dite tout de suite ? |
-| méthode | `VoicePlayer.speak(self, key, text, language, budget, genre=None)` | 1073 | -- lecture |
-| méthode | `VoicePlayer._send(self, message)` | 1101 | — |
-| méthode | `VoicePlayer.tick(self)` | 1108 | A appeler depuis l'interface : lance le fichier Piper voulu des qu'il est pret. |
-| méthode | `VoicePlayer._close(self)` | 1137 | — |
-| méthode | `VoicePlayer.genre_changed(self)` | 1145 | Le genre de voix a change : les phrases deja preparees avec l'ancienne voix sont oubliees. |
-| méthode | `VoicePlayer.stop(self)` | 1151 | — |
-| méthode | `VoicePlayer.close(self)` | 1158 | Arrete la voix et le processus PowerShell (voix Windows). |
-| fonction | `load_tools(model_name, beam, need_whisper=True)` | 1177 | Charge (une seule fois) le moteur Polyglot et le modele Whisper choisi dans 'Qualite'. |
-| fonction | `reset_tools()` | 1216 | Apres un changement de reglage de l'IA en ligne : relire la configuration. |
-| fonction | `cloud_status()` | 1229 | Texte court decrivant l'IA en ligne active (ou 'hors ligne'). |
-| fonction | `cloud_speech()` | 1238 | Renvoie la reconnaissance vocale en ligne si elle est activee, sinon None. |
-| **classe** | **Transcriber** | 1246 | Reconnait et traduit par fenetres de 30 s, en commencant la ou l'on regarde. |
-| méthode | `Transcriber.__init__(self, path, duration, source, target, quality, events, covered=None, language=None, song=False, title='')` | 1251 | — |
-| méthode | `Transcriber.read_window(self, container, stream, start, end)` | 1267 | Son de la fenetre a ecouter (16 kHz mono pour Whisper). Mode chant avec la separation installee (Phase 2) : la voix est d'abord isolee de la musique par Demucs, les paroles sortent plus nettes. Au moindre souci, retour au son d'origine pour toute la suite. |
-| méthode | `Transcriber.fix_earlier_lyrics(self, engine, start, text)` | 1282 | Un vers entendu plusieurs fois corrige les fois ou il a ete mal entendu (« I saw the love » au tout debut, alors que le refrain dit ensuite trois fois « I saw the Lord ») : la ligne deja affichee est corrigee. |
-| méthode | `Transcriber.song_second_chance(self, model, audio, language, length, found)` | 1297 | Chant : un passage bien audible qui donne tres peu de texte (essai du 17/12 : 30 s de refrain perdues d'un essai a l'autre) est relu avec d'autres reglages ; la lecture la plus fournie est gardee. |
-| méthode | `Transcriber.without_prompt_echo(self, model, audio, language, prompt, segments)` | 1326 | Mode chant : sur un passage peu clair, Whisper recopie parfois la consigne (« Song lyrics. ») a la place du vers chante. Ces lignes sont retirees et le passage est relu sans consigne pour retrouver le vrai vers. |
-| méthode | `Transcriber.check_pair(self, engine, language)` | 1353 | Verifie que la traduction est possible. Dioula, baoule, wolof : modele local, sinon IA en ligne. |
-| méthode | `Transcriber.translate_together(self, texts)` | 1377 | IA en ligne : toutes les phrases de la tranche en une fois, avec les precedentes comme contexte, pour que la traduction garde les liens logiques d'une ligne a l'autre. None = traduire ligne par ligne. |
-| méthode | `Transcriber.emit(self, kind, data)` | 1393 | Envoie un evenement (ligne, progression, erreur...) a l'interface graphique. |
-| méthode | `Transcriber.next_start(self, at)` | 1398 | Prochain endroit non encore traduit a partir de 'at'. |
-| méthode | `Transcriber.window_end(self, start)` | 1406 | Fin de la fenetre de travail (30 s, sans depasser la partie deja traduite). |
-| méthode | `Transcriber.cover(self, a, b)` | 1414 | Note qu'une partie de la video est traduite (barre de progression). |
-| méthode | `Transcriber.detect_language_online(self, speech, container, stream)` | 1424 | Avec la reconnaissance en ligne : la langue renvoyee par Whisper large sur deux passages. |
-| méthode | `Transcriber.detect_language(self, model, container, stream)` | 1439 | Ecoute plusieurs passages repartis dans la video et choisit parmi les langues prises en charge. |
-| méthode | `Transcriber.run(self)` | 1468 | Boucle principale : choisit la prochaine fenetre de 30 s, reconnait la parole (Whisper ou en ligne), coupe/recolle les lignes, traduit, puis envoie le resultat a l'interface. |
-| fonction | `cache_path(video)` | 1708 | Fichier <video>.polyglot.json ou les traductions sont gardees pour rouvrir la video sans tout refaire. |
-| fonction | `export_files(video, items, language, target)` | 1713 | Ecrit les fichiers .srt (traduit et original) et .txt a cote de la video. |
-| **classe** | **App** | 1733 | Fenetre principale de Polyglot Video (Tkinter). build_toolbar = barre du haut, build_player = ecran, build_side = texte a droite, build_controls = barre du bas. |
-| méthode | `App.__init__(self, root, initial=None)` | 1734 | — |
-| méthode | `App.build_toolbar(self)` | 1851 | Barre superieure : logo, import, langues source -> cible, qualite, attente, Assistant IA, apparence, apercu et export. Dans une fenetre etroite, les commandes secondaires passent dans « ⋯ ». |
-| méthode | `App.pref_value(self, key, table)` | 1944 | Nom memorise d'une liste (langue, qualite) s'il existe encore, sinon le premier. |
-| méthode | `App.responsive_toolbar(self, force=False)` | 1950 | Fenetre etroite : on replie les commandes une a une (menu « ⋯ », icones seules...) jusqu'a ce que tout tienne, en mesurant la place vraiment necessaire (fonctionne a 100 %, 125 %, 150 %, 200 %). |
-| méthode | `App.toolbar_level(self, level)` | 1964 | Applique un niveau de repli (0 = tout visible ... 7 = le plus compact). |
-| méthode | `App.more_menu(self)` | 2003 | — |
-| méthode | `App.start_scout(self, force=False)` | 2073 | Cherche en arriere-plan des sous-titres deja presents ; propose ensuite de les utiliser. |
-| méthode | `App.start_dub_listener(self, target)` | 2120 | Doublage du site dans la langue cible : GUELAGLOU l'ecoute en arriere-plan et apprend ses traductions (doublage_site.py). Pas sur les petits ordinateurs (le calcul generait la lecture). |
-| méthode | `App.learn_from_dub(self, cues)` | 2139 | Nouveaux morceaux du doublage du site : rapproches des phrases, paires sures apprises. |
-| méthode | `App.fetch_site_align(self)` | 2162 | Sous-titres du site dans la langue parlee, pour recaler les sous-titres traduits (rouverture d'une video). |
-| méthode | `App.start_site_scout(self, token, force=False)` | 2184 | Video en ligne : sous-titres et doublages proposes par le site (YouTube...). - sous-titres ecrits par l'auteur dans la langue cible -> traduction de reference + apprentissage ; - sous-titres ecrits dans la langue parlee -> vocabulaire (noms propres...) pour la reconnaissance ; - sous-titres traduits automatiquement… |
-| méthode | `App.handle_reference(self, kind, data)` | 2245 | — |
-| méthode | `App.use_reference(self, cues, kind)` | 2372 | Utilise les sous-titres de la video : traduction (ou transcription) + apprentissage. |
-| méthode | `App.apply_reference_to(self, item=None)` | 2401 | Remplace les traductions par les sous-titres de la video (chaque sous-titre va a une seule phrase). Lecture douteuse sur la plus grande partie d'une phrase : la traduction GUELAGLOU est gardee (le texte de la video reste note dans item["sous_titre_video"]). Seules les phrases lues proprement sont apprises. item : la… |
-| méthode | `App.show_learning(self)` | 2446 | — |
-| méthode | `App.swap_languages(self)` | 2469 | Inverse langue source et langue cible quand les deux langues existent dans les deux listes. |
-| méthode | `App.update_swap(self)` | 2483 | — |
-| méthode | `App.build_player(self, body)` | 2490 | Zone de la video (carte sombre arrondie) et sous-titres sous l'image. |
-| méthode | `App.build_side(self, body)` | 2534 | Panneau de droite : transcription en cartes, recherche, copie, suivi de la lecture. |
-| méthode | `App.style_transcript(self, t)` | 2600 | Couleurs de la transcription : gerees par TranscriptList (cartes) selon le theme. |
-| méthode | `App.theme_changed(self, t)` | 2604 | Palette ou mode change (fenetre Apparence) : on repeint ce qui n'est pas automatique. |
-| méthode | `App.build_controls(self)` | 2616 | Barre de lecture : frise, commandes groupees (navigation, lecture, son, affichage, synchro, voix). |
-| méthode | `App.responsive_controls(self, force=False)` | 2708 | Barre de lecture etroite : voix, synchro, vitesse et taille passent dans « Réglages de lecture ». |
-| méthode | `App.controls_layout(self, level)` | 2721 | — |
-| méthode | `App.playback_menu(self)` | 2752 | Commandes repliees de la barre de lecture (fenetre etroite). |
-| méthode | `App.apply_split(self, ratio)` | 2788 | Place le separateur : ratio = part de la largeur donnee au lecteur. |
-| méthode | `App.remember_split(self)` | 2800 | — |
-| méthode | `App.toggle_side(self, show=None)` | 2814 | — |
-| méthode | `App.layout_menu(self)` | 2826 | — |
-| méthode | `App.orientation_split(self, size)` | 2844 | Part du lecteur adaptee a l'orientation : verticale 42 %, carree 50 %, horizontale 60 %. |
-| méthode | `App.save_video_prefs(self)` | 2853 | ---- preferences de GUELAGLOU Video |
-| méthode | `App.volume_changed(self)` | 2864 | ---- son : volume, muet, vitesse, piste |
-| méthode | `App.toggle_mute(self)` | 2871 | — |
-| méthode | `App.speed_changed(self, value)` | 2876 | — |
-| méthode | `App.track_changed(self, value)` | 2884 | — |
-| méthode | `App.step_sentence(self, step)` | 2899 | ---- navigation par phrase |
-| méthode | `App.focus_search(self)` | 2911 | ---- transcription : recherche, copie, correction |
-| méthode | `App.search_changed(self)` | 2917 | — |
-| méthode | `App.search_step(self, step)` | 2924 | — |
-| méthode | `App.copy_text(self, text, message='Copié dans le presse-papiers.')` | 2933 | — |
-| méthode | `App.copy_all(self)` | 2938 | — |
-| méthode | `App.edit_item(self, index)` | 2949 | Corriger la traduction d'une phrase (gardee dans le cache, utilisee par les exports). |
-| méthode | `App.source_toggled(self)` | 2995 | — |
-| méthode | `App.zoom_changed(self)` | 3000 | ---- ecran : zoom, cadre, zones de securite |
-| méthode | `App.frame_menu(self)` | 3004 | — |
-| méthode | `App.safe_menu(self)` | 3012 | — |
-| méthode | `App.apply_volume(self)` | 3021 | ---- voix |
-| méthode | `App.voice_genre_changed(self)` | 3029 | Phase 1 : voix d'homme / de femme changee (menu ⋯ ou fenetre d'export) ; la voix en direct suit. |
-| méthode | `App.voice_genre_menu(self, anchor)` | 3036 | — |
-| méthode | `App.speakers_state(self)` | 3054 | ---- Phase 3 (24/12/2026) : DISTINGUER LES PERSONNES QUI PARLENT (moteur-local/locuteurs.py, sherpa-onnx) - start_speakers() : a l'ouverture d'une video (et a la fin de la traduction pour une video en ligne), un fil en arriere-plan lit tout le son (16 kHz), trouve « qui parle quand » et devine le genre de chaque… |
-| méthode | `App.speakers_visible(self)` | 3063 | Pastilles affichees ? (reglage actif et personnes trouvees pour cette video) |
-| méthode | `App.speaker_genre(self, index)` | 3071 | Genre de la voix pour une phrase (lecture a voix haute) : celui de la personne, sinon None. |
-| méthode | `App.speakers_path(self, video=None)` | 3078 | — |
-| méthode | `App.save_speakers(self)` | 3081 | Garde les tours de parole, noms et genres a cote de la video. |
-| méthode | `App.start_speakers(self, force=False)` | 3092 | Lance la recherche des personnes (fil en arriere-plan) si le reglage le permet. |
-| méthode | `App.handle_speakers(self, kind, data)` | 3175 | Resultat du fil « personnes » (dans l'interface). |
-| méthode | `App.mark_speakers(self, items)` | 3197 | Met le numero, le nom et le genre de la personne sur des phrases (une correction a la main est gardee). |
-| méthode | `App.voice_cache_reset(self)` | 3210 | Les voix deja preparees pour la lecture a voix haute sont refaites avec le genre de chaque personne. |
-| méthode | `App.speakers_menu(self, anchor)` | 3216 | — |
-| méthode | `App.edit_speaker(self, index)` | 3242 | Clic sur la pastille d'une phrase : renommer, corriger le genre, ou changer la personne de la phrase. |
-| méthode | `App.timbre_state(self)` | 3291 | ---- Phase 4 (26/12/2026) : DOUBLAGE AVEC LA VOIX D'ORIGINE (moteur-local/timbre_voix.py, OpenVoice V2) Le reglage est lu au moment de l'export (doublage.build_track -> TimbreKeeper) : chaque phrase doublee prend le timbre de la personne qui la dit (personnes de la Phase 3). Desactive par defaut ; l'activer affiche un… |
-| méthode | `App.timbre_menu(self, anchor)` | 3302 | — |
-| méthode | `App.isolate_menu(self, anchor)` | 3341 | Phase 2 : isoler la voix de la musique avant d'ecouter un chant (Demucs). |
-| méthode | `App.voice_changed(self)` | 3359 | — |
-| méthode | `App.voice_line(self, index)` | 3379 | (cle stable, texte a dire, temps disponible) pour une phrase. |
-| méthode | `App.voice_on(self)` | 3389 | Vrai si la lecture a voix haute est activee. |
-| méthode | `App.prepare_voices(self, position)` | 3392 | Prepare la voix des phrases des 40 prochaines secondes, la plus proche d'abord. |
-| méthode | `App.voice_waiting(self, position)` | 3404 | La prochaine phrase commence bientot mais sa voix n'est pas encore prete. |
-| méthode | `App.speak_item(self, index)` | 3414 | Lit la phrase qui commence, avec une vitesse adaptee au temps disponible. |
-| méthode | `App.shift_sync(self, delta)` | 3428 | Decale les sous-titres et la voix de +/- 0,25 s (boutons Synchro). |
-| méthode | `App.configure_ai(self)` | 3436 | ---- IA en ligne |
-| méthode | `App.show_ai_state(self)` | 3447 | Met a jour le bouton 'IA en ligne' selon le reglage actif. |
-| méthode | `App.language_label(self, code)` | 3453 | ---- Mes travaux (videos deja traduites, gardees meme apres la fermeture : mes_travaux.py) |
-| méthode | `App.remember_work(self, opened=False)` | 3460 | Note la video en cours dans « Mes travaux » (position, langues, part traduite). |
-| méthode | `App.show_works(self, event=None)` | 3491 | — |
-| méthode | `App.resume_work(self, work)` | 3497 | Rouvre un travail : meme video, memes langues et qualite (la traduction deja faite est rechargee telle quelle, sans rien refaire), puis retour a l'endroit ou l'on s'etait arrete. |
-| méthode | `App.startup_works(self)` | 3545 | Au demarrage sans video : « Mes travaux » s'ouvre s'il y a deja des videos traduites (reglable). |
-| méthode | `App.open_link(self, url='')` | 3573 | Fenetre « Lire une vidéo à partir d'un lien » (connexion Internet necessaire). |
-| méthode | `App.paste_link(self, event=None)` | 3584 | Ctrl+V sur la fenetre (hors champ de texte) : si le presse-papiers contient un lien, on l'ouvre. |
-| méthode | `App.choose(self)` | 3598 | — |
-| méthode | `App.stop_media(self)` | 3605 | Arrete le son, l'image et la traduction de la video en cours. |
-| méthode | `App.open(self, path)` | 3637 | Ouvre une video : lecture, cache des traductions, demarrage de la traduction. |
-| méthode | `App.start_transcriber(self)` | 3706 | Demarre la reconnaissance + traduction avec les reglages choisis. |
-| méthode | `App.ask_lyrics(self)` | 3723 | Traduction connue d'un chant (collee par l'utilisateur) : chaque ligne reconnue est remplacee par la ligne de reference qui dit la meme chose (refrains compris). Gardee a cote de la video (<video>.paroles.txt). |
-| méthode | `App.song_active(self, title=None)` | 3768 | — |
-| méthode | `App.song_menu(self, anchor)` | 3774 | — |
-| méthode | `App.offer_song_redo(self, video)` | 3788 | Chanson traduite avec un ancien mode chant : propose de la refaire (des vers pouvaient manquer). |
-| méthode | `App.redo_translation(self)` | 3810 | Retraduit la video depuis le debut (apres une mise a jour de GUELAGLOU, ou une traduction ratee). |
-| méthode | `App.settings_changed(self)` | 3826 | Un reglage a change (langue, qualite) : on relance la traduction. |
-| méthode | `App.stop_transcriber_only(self)` | 3846 | Arrete seulement la traduction, sans couper la video. |
-| méthode | `App.load_cache(self)` | 3857 | Recharge les traductions deja faites pour cette video. |
-| méthode | `App.save_cache(self, force=False)` | 3884 | Sauvegarde les traductions (au plus toutes les quelques secondes, sauf force=True). |
-| méthode | `App.open_export(self)` | 3906 | Ouvre la fenetre « Apercu de la traduction » (styles, apercu, correction, MP4 incruste). |
-| méthode | `App.export_center(self)` | 3933 | « Exporter ma video » : centre d'exportation (lot 4) ; en attendant, sous-titres + texte. |
-| méthode | `App.export(self, silent=False)` | 3946 | Exporte les sous-titres (.srt) et le texte (.txt). |
-| méthode | `App.toggle(self)` | 3978 | ---- lecture |
-| méthode | `App.key_toggle(self, event)` | 3993 | Barre espace = lecture / pause. |
-| méthode | `App.update_play_button(self)` | 3999 | — |
-| méthode | `App.seek(self, at)` | 4004 | Saute a la position 'at' (secondes) : son, image et traduction suivent. |
-| méthode | `App.timeline_drag(self, dragging)` | 4022 | — |
-| méthode | `App.timeline_seek(self, at)` | 4025 | — |
-| méthode | `App.jump(self, delta)` | 4030 | Avance ou recule de 'delta' secondes. |
-| méthode | `App.transcript_click(self, index)` | 4035 | Clic sur une phrase du texte : la video va a cet endroit. |
-| méthode | `App.render_item(self, index)` | 4039 | — |
-| méthode | `App.rebuild_transcript(self)` | 4043 | Redessine toute la transcription (apres changement de mode ou de taille). |
-| méthode | `App.resized(self, event=None)` | 4050 | La fenetre a change de taille : on adapte l'image. |
-| méthode | `App.fit_picture(self)` | 4057 | Calcule la taille de l'image pour remplir l'ecran sans deformer (x zoom). |
-| méthode | `App.font_step(self, delta)` | 4079 | Agrandit / reduit les sous-titres (- / +), 0 = taille d'origine. |
-| méthode | `App.toggle_fullscreen(self, state=None)` | 4086 | Plein ecran (touche F11 ou bouton). |
-| méthode | `App.tick(self)` | 4100 | ---- boucle d'affichage |
-| méthode | `App.tick_inner(self)` | 4107 | — |
-| méthode | `App.is_covered(self, at)` | 4164 | Vrai si la position est deja traduite. |
-| méthode | `App.show_subtitle(self, force=False)` | 4170 | Affiche le sous-titre correspondant a la position de lecture (+ decalage de synchro). |
-| méthode | `App.clear_subtitle(self)` | 4217 | — |
-| méthode | `App.live_style(self)` | 4224 | Style regle dans « Aperçu de la traduction » (garde dans styles_perso.json), relu seulement s'il change. |
-| méthode | `App.update_words(self, position)` | 4235 | Style « Réseaux sociaux » : groupe de mots en cours, le mot prononce dans sa couleur (comme a l'export). |
-| méthode | `App.styled_subtitle(self, text)` | 4258 | Sous-titre dessine avec le style de l'apercu (police, couleurs, degrade, contour, fond, majuscules), a la taille choisie avec - / + . Renvoie False si aucun style d'apercu n'existe. |
-| méthode | `App.show_subtitle_text(self, text, start=None, end=None, position=None)` | 4299 | Affiche le sous-titre en entier : si la phrase est trop longue pour 2 lignes a la taille choisie, la police est reduite un peu pour cette phrase (jamais de ligne coupee sous l'image). |
-| méthode | `App.highlight(self, index)` | 4337 | Met en valeur la carte de la phrase en cours et fait defiler la liste (sauf si l'utilisateur lit ailleurs). |
-| méthode | `App.scroll_to(self, index)` | 4341 | — |
-| méthode | `App.manual_scroll(self, event=None)` | 4345 | L'utilisateur fait defiler lui-meme : on arrete de suivre et on montre le bouton 'Suivre la lecture'. |
-| méthode | `App.resume_follow(self)` | 4351 | Bouton 'Suivre la lecture' : le texte suit a nouveau la video. |
-| méthode | `App.show_waiting(self, position)` | 4358 | Message 'traduction en cours' quand la video attend la traduction. |
-| méthode | `App.apply_fix(self, fix)` | 4367 | Mode chant : un vers deja affiche, mal entendu, est corrige (paroles entendues plusieurs fois). |
-| méthode | `App.line_pieces(item)` | 4389 | Morceaux d'une ligne (texte entendu + traduction avant les paroles connues). |
-| méthode | `App.set_pieces(self, item, parts)` | 4394 | Refait une ligne a partir de ses morceaux. Avec des paroles connues, la phrase entiere leur est comparee (sinon « tres eleve » deja remplace + « haut et leve » du morceau suivant donnaient le vers deux fois). |
-| méthode | `App.join_cut_sentence(self, item, index)` | 4411 | Phrase coupee en deux par deux passages de traduction differents (la traduction a rattrape la lecture) : les deux morceaux sont reunis en une seule ligne (sous-titres et voix sans cassure). Vrai si reunie. |
-| méthode | `App.add_item(self, item, save=True)` | 4441 | — |
-| méthode | `App.poll(self)` | 4470 | Lit regulierement les evenements envoyes par le Transcriber. |
-| méthode | `App.handle(self, kind, data)` | 4500 | Traite un evenement (ligne, progression, langue detectee, erreur). |
-| méthode | `App.draw_coverage(self)` | 4540 | Frise : parties deja traduites ; texte de progression sous la transcription. |
-| méthode | `App.refresh_app(self)` | 4559 | Bouton « Actualiser » (F5) : tout est recharge dans la meme fenetre, sans quitter le logiciel (video, traduction en cours, voix, sous-titres, barre d'outils, vocabulaire appris). |
-| méthode | `App.restart_app(self)` | 4604 | Redemarrage complet (Ctrl+F5 ou menu « ⋯ ») : utile apres une mise a jour du logiciel. Sauvegarde, ferme et relance GUELAGLOU Video, puis rouvre la video au meme endroit. |
-| méthode | `App.resume_after_refresh(self, initial)` | 4640 | Au demarrage apres « Actualiser » : revient a la position de lecture (et relance la lecture si elle tournait). |
-| méthode | `App.close(self)` | 4669 | Ferme proprement (arrete les fils, sauvegarde, supprime les fichiers temporaires). Fermeture (croix de la fenetre, Alt+F4). Revue le 24/12/2026 : elle ne peut plus rester bloquee. 1. Un garde-fou arrete le logiciel si la fermeture dure plus de CLOSE_TIMEOUT secondes. 2. La fenetre disparait tout de suite… |
-| fonction | `main()` | 4727 | Point d'entree : Polyglot Video.exe lance ce fichier (eventuellement avec une video en argument). |
+| fonction | `_sans_accents(texte)` | 84 | — |
+| fonction | `language_choices(table)` | 100 | Options d'une liste deroulante de langues : (nom, nom, icone, indication de ce qui marche). |
+| fonction | `load_video_prefs()` | 125 | — |
+| fonction | `save_video_prefs(prefs)` | 133 | — |
+| fonction | `friendly_error(text)` | 142 | Message comprehensible a partir d'une erreur technique. |
+| fonction | `log(message)` | 155 | Ecrit une ligne horodatee dans polyglot-video.log (a lire en cas de probleme). |
+| fonction | `clock(seconds)` | 160 | Formate des secondes en m:ss ou h:mm:ss pour l'affichage du temps. |
+| fonction | `srt_time(seconds)` | 166 | Formate des secondes au format SRT (00:01:02,345). |
+| fonction | `is_link(path)` | 176 | Vrai pour une video « lue en ligne » (fichier .lien, voir source_lien.py). |
+| fonction | `open_media(path, kind='video', track=0)` | 181 | Ouvre une video locale ou le flux Internet d'un .lien (meme objet PyAV dans les deux cas). |
+| fonction | `probe(path)` | 190 | Duree, taille de l'image (ou None) et presence du son. |
+| fonction | `audio_tracks(path)` | 212 | Noms des pistes audio du fichier : ['Piste 1 · français · stéréo', ...]. |
+| fonction | `read_audio(container, stream, start, end, rate, layout, fmt)` | 232 | Decode le son entre start et end (secondes), reechantillonne, renvoie un tableau numpy entrelace. |
+| fonction | `_read_audio(container, stream, start, end, rate, layout, fmt, channels)` | 269 | — |
+| fonction | `dangling(text)` | 308 | Vrai si la phrase se termine par un mot qui appelle une suite (de, the, and...) : on ne coupe pas la ligne la. |
+| fonction | `new_line_word(word)` | 313 | Un mot avec majuscule (hors « I ») commence souvent une nouvelle ligne de chant sans ponctuation. |
+| fonction | `song_suspicious(segment)` | 332 | Filtre anti-texte-invente adapte au chant (refrains repetes, voix couverte par la musique). |
+| fonction | `join_fragments(lines, gap=2.5, longest=12.0)` | 340 | Chant : un bout de vers isole (« Is the Lord », « lifted. ») se traduit mal tout seul ; il est rattache au vers voisin. |
+| fonction | `translation_cloud_ready()` | 371 | — |
+| **classe** | **Lyrics** | 379 | Paroles deja entendues dans le chant. Un vers revient souvent (refrain) : quand un mot y differe une seule fois alors que les autres fois disent autre chose (« love » 1 fois / « Lord » 3 fois dans « I saw the _ »), la version la plus entendue l'emporte. |
+| méthode | `Lyrics.__init__(self)` | 384 | — |
+| méthode | `Lyrics.words(text)` | 388 | — |
+| méthode | `Lyrics.counts(self, before, after)` | 391 | Mots entendus entre ces voisins (2 mots avant, 2 mots apres), dans toutes les lignes. |
+| méthode | `Lyrics.better(self, text)` | 401 | (mot faux, bon mot, mot d'avant) pour cette ligne d'apres les autres lignes, sinon None. Le contexte est large (2 mots de chaque cote) pour ne corriger que des vers vraiment repetes. |
+| méthode | `Lyrics.cased(self, word)` | 414 | Le mot comme il est ecrit le plus souvent dans les paroles (« Lord » et non « lord »). |
+| méthode | `Lyrics.replace(self, text, wrong, right, before)` | 422 | — |
+| méthode | `Lyrics.correct(self, text)` | 431 | — |
+| méthode | `Lyrics.add(self, start, text)` | 435 | Ajoute une ligne ; renvoie les corrections a faire dans les lignes deja affichees. |
+| fonction | `song_piece(engine, text, language, target)` | 449 | Traduit un morceau de vers ; un mot simplement repete (« Holy, holy, holy ») est traduit une fois. |
+| fonction | `_lyric_keys(text)` | 481 | — |
+| fonction | `lyric_clauses(text)` | 488 | Lignes de reference decoupees en propositions (virgule, point) : chaque morceau peut remplacer une ligne. |
+| fonction | `best_lyric(sentence, clauses)` | 512 | Proposition de reference qui dit la meme chose que cette phrase traduite, sinon None. |
+| fonction | `apply_lyrics(translation, clauses)` | 539 | Remplace chaque phrase de la traduction par la ligne de reference correspondante quand il y en a une. |
+| fonction | `_fix_lyric_case(text, sentence='')` | 568 | — |
+| fonction | `lyrics_path(video)` | 580 | — |
+| fonction | `media_title(video)` | 584 | Titre de la video (page du site pour un lien, sinon nom du fichier). |
+| fonction | `split_segment(segment, longest=7.0)` | 595 | Decoupe un long passage (souvent du chant) en lignes courtes, grace au temps de chaque mot. |
+| fonction | `merge_lines(lines, longest=10.0, most_words=32)` | 619 | Relie les morceaux d'une meme phrase (fin sans ponctuation, petite pause) en une seule ligne. Un tres court debut de phrase (« I see », « Et puis ») est relie a la suite meme apres une pause chantee. |
+| fonction | `mci(command)` | 643 | Envoie une commande au lecteur audio Windows (winmm / MCI). Sert d'horloge a toute l'application. |
+| **classe** | **AudioPlayer** | 653 | Joue le son par tranches WAV de 60 s avec le lecteur integre de Windows (MCI). |
+| méthode | `AudioPlayer.__init__(self, path, duration, has_audio, tmpdir, track=0, speed=1.0)` | 661 | — |
+| méthode | `AudioPlayer._worker(self)` | 676 | — |
+| méthode | `AudioPlayer.prepare(self, index)` | 708 | Prepare a l'avance le fichier WAV du morceau 'index' (60 s). |
+| méthode | `AudioPlayer._close(self)` | 717 | — |
+| méthode | `AudioPlayer._start(self, index, offset)` | 725 | — |
+| méthode | `AudioPlayer.play(self, at=None)` | 760 | — |
+| méthode | `AudioPlayer.pause(self)` | 772 | — |
+| méthode | `AudioPlayer.seek(self, at)` | 778 | Deplace la lecture du son a 'at' secondes. |
+| méthode | `AudioPlayer.set_speed(self, speed)` | 785 | Change la vitesse de lecture (le son repart a la meme position). |
+| méthode | `AudioPlayer.set_volume(self, value)` | 792 | — |
+| méthode | `AudioPlayer.position(self)` | 800 | — |
+| méthode | `AudioPlayer.buffering(self)` | 814 | — |
+| méthode | `AudioPlayer.tick(self)` | 817 | A appeler souvent depuis l'interface. Renvoie 'ended' a la fin du fichier. |
+| méthode | `AudioPlayer.close(self)` | 849 | Arrete le son et libere les fichiers temporaires. |
+| **classe** | **VideoDecoder** | 854 | Decode les images en avance et les met a la taille de l'ecran. |
+| méthode | `VideoDecoder.__init__(self, path)` | 857 | — |
+| méthode | `VideoDecoder.seek(self, at)` | 867 | Demande au decodeur de repartir de 'at' secondes. |
+| méthode | `VideoDecoder.run(self)` | 873 | Boucle du decodeur : lit les images et les convertit au format affichable (PPM). |
+| **classe** | **VoicePlayer** | 947 | Lit les traductions a voix haute, sur ce PC : voix naturelle Piper si elle est installee, sinon voix de Windows. La vitesse s'adapte pour rester calee sur la video. Phase 1 (18/12/2026) : voix d'homme ou de femme selon le reglage commun (moteur-local/voix_genre.py). |
+| méthode | `VoicePlayer.__init__(self, tmpdir)` | 953 | — |
+| méthode | `VoicePlayer._list_windows_voices(self)` | 970 | — |
+| méthode | `VoicePlayer.windows_voice(self, language, genre=None)` | 986 | Voix Windows du genre choisi pour la langue (sinon l'autre genre), ou None. genre (Phase 3) : genre de la personne qui parle ; None = reglage commun. |
+| méthode | `VoicePlayer.piper_choice(self, language, genre=None)` | 995 | Voix Piper a utiliser pour une langue, dans le genre choisi : (modele, locuteur, genre) ou None. |
+| méthode | `VoicePlayer.piper_file(self, language)` | 999 | — |
+| méthode | `VoicePlayer.has_piper(self, language)` | 1002 | Voix naturelle locale disponible : Piper, ou Meta MMS pour les langues africaines. |
+| méthode | `VoicePlayer.describe(self, language)` | 1015 | Texte affiche a l'utilisateur pour dire quelle voix sera utilisee. |
+| méthode | `VoicePlayer._worker(self)` | 1026 | -- Piper : fichiers WAV prepares a l'avance dans un fil separe |
+| méthode | `VoicePlayer.prepare(self, key, text, language, budget, genre=None)` | 1068 | Demande la synthese d'une phrase a l'avance (sans la jouer). |
+| méthode | `VoicePlayer.ready(self, key, language)` | 1073 | La phrase peut-elle etre dite tout de suite ? |
+| méthode | `VoicePlayer.speak(self, key, text, language, budget, genre=None)` | 1078 | -- lecture |
+| méthode | `VoicePlayer._send(self, message)` | 1106 | — |
+| méthode | `VoicePlayer.tick(self)` | 1113 | A appeler depuis l'interface : lance le fichier Piper voulu des qu'il est pret. |
+| méthode | `VoicePlayer._close(self)` | 1142 | — |
+| méthode | `VoicePlayer.genre_changed(self)` | 1150 | Le genre de voix a change : les phrases deja preparees avec l'ancienne voix sont oubliees. |
+| méthode | `VoicePlayer.stop(self)` | 1156 | — |
+| méthode | `VoicePlayer.close(self)` | 1163 | Arrete la voix et le processus PowerShell (voix Windows). |
+| fonction | `load_tools(model_name, beam, need_whisper=True)` | 1182 | Charge (une seule fois) le moteur Polyglot et le modele Whisper choisi dans 'Qualite'. |
+| fonction | `reset_tools()` | 1221 | Apres un changement de reglage de l'IA en ligne : relire la configuration. |
+| fonction | `cloud_status()` | 1234 | Texte court decrivant l'IA en ligne active (ou 'hors ligne'). |
+| fonction | `cloud_speech()` | 1243 | Renvoie la reconnaissance vocale en ligne si elle est activee, sinon None. |
+| **classe** | **Transcriber** | 1251 | Reconnait et traduit par fenetres de 30 s, en commencant la ou l'on regarde. |
+| méthode | `Transcriber.__init__(self, path, duration, source, target, quality, events, covered=None, language=None, song=False, title='')` | 1256 | — |
+| méthode | `Transcriber.read_window(self, container, stream, start, end)` | 1272 | Son de la fenetre a ecouter (16 kHz mono pour Whisper). Mode chant avec la separation installee (Phase 2) : la voix est d'abord isolee de la musique par Demucs, les paroles sortent plus nettes. Au moindre souci, retour au son d'origine pour toute la suite. |
+| méthode | `Transcriber.fix_earlier_lyrics(self, engine, start, text)` | 1287 | Un vers entendu plusieurs fois corrige les fois ou il a ete mal entendu (« I saw the love » au tout debut, alors que le refrain dit ensuite trois fois « I saw the Lord ») : la ligne deja affichee est corrigee. |
+| méthode | `Transcriber.song_second_chance(self, model, audio, language, length, found)` | 1302 | Chant : un passage bien audible qui donne tres peu de texte (essai du 17/12 : 30 s de refrain perdues d'un essai a l'autre) est relu avec d'autres reglages ; la lecture la plus fournie est gardee. |
+| méthode | `Transcriber.without_prompt_echo(self, model, audio, language, prompt, segments)` | 1331 | Mode chant : sur un passage peu clair, Whisper recopie parfois la consigne (« Song lyrics. ») a la place du vers chante. Ces lignes sont retirees et le passage est relu sans consigne pour retrouver le vrai vers. |
+| méthode | `Transcriber.check_pair(self, engine, language)` | 1358 | Verifie que la traduction est possible. Dioula, baoule, wolof : modele local, sinon IA en ligne. |
+| méthode | `Transcriber.translate_together(self, texts)` | 1382 | IA en ligne : toutes les phrases de la tranche en une fois, avec les precedentes comme contexte, pour que la traduction garde les liens logiques d'une ligne a l'autre. None = traduire ligne par ligne. |
+| méthode | `Transcriber.emit(self, kind, data)` | 1398 | Envoie un evenement (ligne, progression, erreur...) a l'interface graphique. |
+| méthode | `Transcriber.next_start(self, at)` | 1403 | Prochain endroit non encore traduit a partir de 'at'. |
+| méthode | `Transcriber.window_end(self, start)` | 1411 | Fin de la fenetre de travail (30 s, sans depasser la partie deja traduite). |
+| méthode | `Transcriber.cover(self, a, b)` | 1419 | Note qu'une partie de la video est traduite (barre de progression). |
+| méthode | `Transcriber.detect_language_online(self, speech, container, stream)` | 1429 | Avec la reconnaissance en ligne : la langue renvoyee par Whisper large sur deux passages. |
+| méthode | `Transcriber.detect_language(self, model, container, stream)` | 1444 | Ecoute plusieurs passages repartis dans la video et choisit parmi les langues prises en charge. |
+| méthode | `Transcriber.run(self)` | 1473 | Boucle principale : choisit la prochaine fenetre de 30 s, reconnait la parole (Whisper ou en ligne), coupe/recolle les lignes, traduit, puis envoie le resultat a l'interface. |
+| fonction | `cache_path(video)` | 1713 | Fichier <video>.polyglot.json ou les traductions sont gardees pour rouvrir la video sans tout refaire. |
+| fonction | `export_files(video, items, language, target)` | 1718 | Ecrit les fichiers .srt (traduit et original) et .txt a cote de la video. |
+| **classe** | **App** | 1738 | Fenetre principale de Polyglot Video (Tkinter). build_toolbar = barre du haut, build_player = ecran, build_side = texte a droite, build_controls = barre du bas. |
+| méthode | `App.__init__(self, root, initial=None)` | 1739 | — |
+| méthode | `App.build_toolbar(self)` | 1856 | Barre superieure : logo, import, langues source -> cible, qualite, attente, Assistant IA, apparence, apercu et export. Dans une fenetre etroite, les commandes secondaires passent dans « ⋯ ». |
+| méthode | `App.pref_value(self, key, table)` | 1949 | Nom memorise d'une liste (langue, qualite) s'il existe encore, sinon le premier. |
+| méthode | `App.responsive_toolbar(self, force=False)` | 1955 | Fenetre etroite : on replie les commandes une a une (menu « ⋯ », icones seules...) jusqu'a ce que tout tienne, en mesurant la place vraiment necessaire (fonctionne a 100 %, 125 %, 150 %, 200 %). |
+| méthode | `App.toolbar_level(self, level)` | 1969 | Applique un niveau de repli (0 = tout visible ... 7 = le plus compact). |
+| méthode | `App.more_menu(self)` | 2008 | — |
+| méthode | `App.start_scout(self, force=False)` | 2078 | Cherche en arriere-plan des sous-titres deja presents ; propose ensuite de les utiliser. |
+| méthode | `App.start_dub_listener(self, target)` | 2125 | Doublage du site dans la langue cible : GUELAGLOU l'ecoute en arriere-plan et apprend ses traductions (doublage_site.py). Pas sur les petits ordinateurs (le calcul generait la lecture). |
+| méthode | `App.learn_from_dub(self, cues)` | 2144 | Nouveaux morceaux du doublage du site : rapproches des phrases, paires sures apprises. |
+| méthode | `App.fetch_site_align(self)` | 2167 | Sous-titres du site dans la langue parlee, pour recaler les sous-titres traduits (rouverture d'une video). |
+| méthode | `App.start_site_scout(self, token, force=False)` | 2189 | Video en ligne : sous-titres et doublages proposes par le site (YouTube...). - sous-titres ecrits par l'auteur dans la langue cible -> traduction de reference + apprentissage ; - sous-titres ecrits dans la langue parlee -> vocabulaire (noms propres...) pour la reconnaissance ; - sous-titres traduits automatiquement… |
+| méthode | `App.handle_reference(self, kind, data)` | 2250 | — |
+| méthode | `App.use_reference(self, cues, kind)` | 2377 | Utilise les sous-titres de la video : traduction (ou transcription) + apprentissage. |
+| méthode | `App.apply_reference_to(self, item=None)` | 2406 | Remplace les traductions par les sous-titres de la video (chaque sous-titre va a une seule phrase). Lecture douteuse sur la plus grande partie d'une phrase : la traduction GUELAGLOU est gardee (le texte de la video reste note dans item["sous_titre_video"]). Seules les phrases lues proprement sont apprises. item : la… |
+| méthode | `App.show_learning(self)` | 2451 | — |
+| méthode | `App.swap_languages(self)` | 2474 | Inverse langue source et langue cible quand les deux langues existent dans les deux listes. |
+| méthode | `App.update_swap(self)` | 2488 | — |
+| méthode | `App.build_player(self, body)` | 2495 | Zone de la video (carte sombre arrondie) et sous-titres sous l'image. |
+| méthode | `App.build_side(self, body)` | 2539 | Panneau de droite : transcription en cartes, recherche, copie, suivi de la lecture. |
+| méthode | `App.style_transcript(self, t)` | 2605 | Couleurs de la transcription : gerees par TranscriptList (cartes) selon le theme. |
+| méthode | `App.theme_changed(self, t)` | 2609 | Palette ou mode change (fenetre Apparence) : on repeint ce qui n'est pas automatique. |
+| méthode | `App.build_controls(self)` | 2621 | Barre de lecture : frise, commandes groupees (navigation, lecture, son, affichage, synchro, voix). |
+| méthode | `App.responsive_controls(self, force=False)` | 2713 | Barre de lecture etroite : voix, synchro, vitesse et taille passent dans « Réglages de lecture ». |
+| méthode | `App.controls_layout(self, level)` | 2726 | — |
+| méthode | `App.playback_menu(self)` | 2757 | Commandes repliees de la barre de lecture (fenetre etroite). |
+| méthode | `App.apply_split(self, ratio)` | 2793 | Place le separateur : ratio = part de la largeur donnee au lecteur. |
+| méthode | `App.remember_split(self)` | 2805 | — |
+| méthode | `App.toggle_side(self, show=None)` | 2819 | — |
+| méthode | `App.layout_menu(self)` | 2831 | — |
+| méthode | `App.orientation_split(self, size)` | 2849 | Part du lecteur adaptee a l'orientation : verticale 42 %, carree 50 %, horizontale 60 %. |
+| méthode | `App.save_video_prefs(self)` | 2858 | ---- preferences de GUELAGLOU Video |
+| méthode | `App.volume_changed(self)` | 2869 | ---- son : volume, muet, vitesse, piste |
+| méthode | `App.toggle_mute(self)` | 2876 | — |
+| méthode | `App.speed_changed(self, value)` | 2881 | — |
+| méthode | `App.track_changed(self, value)` | 2889 | — |
+| méthode | `App.step_sentence(self, step)` | 2904 | ---- navigation par phrase |
+| méthode | `App.focus_search(self)` | 2916 | ---- transcription : recherche, copie, correction |
+| méthode | `App.search_changed(self)` | 2922 | — |
+| méthode | `App.search_step(self, step)` | 2929 | — |
+| méthode | `App.copy_text(self, text, message='Copié dans le presse-papiers.')` | 2938 | — |
+| méthode | `App.copy_all(self)` | 2943 | — |
+| méthode | `App.edit_item(self, index)` | 2954 | Corriger la traduction d'une phrase (gardee dans le cache, utilisee par les exports). |
+| méthode | `App.source_toggled(self)` | 3000 | — |
+| méthode | `App.zoom_changed(self)` | 3005 | ---- ecran : zoom, cadre, zones de securite |
+| méthode | `App.frame_menu(self)` | 3009 | — |
+| méthode | `App.safe_menu(self)` | 3017 | — |
+| méthode | `App.apply_volume(self)` | 3026 | ---- voix |
+| méthode | `App.voice_genre_changed(self)` | 3034 | Phase 1 : voix d'homme / de femme changee (menu ⋯ ou fenetre d'export) ; la voix en direct suit. |
+| méthode | `App.voice_genre_menu(self, anchor)` | 3041 | — |
+| méthode | `App.speakers_state(self)` | 3059 | ---- Phase 3 (24/12/2026) : DISTINGUER LES PERSONNES QUI PARLENT (moteur-local/locuteurs.py, sherpa-onnx) - start_speakers() : a l'ouverture d'une video (et a la fin de la traduction pour une video en ligne), un fil en arriere-plan lit tout le son (16 kHz), trouve « qui parle quand » et devine le genre de chaque… |
+| méthode | `App.speakers_visible(self)` | 3068 | Pastilles affichees ? (reglage actif et personnes trouvees pour cette video) |
+| méthode | `App.speaker_genre(self, index)` | 3076 | Genre de la voix pour une phrase (lecture a voix haute) : celui de la personne, sinon None. |
+| méthode | `App.speakers_path(self, video=None)` | 3083 | — |
+| méthode | `App.save_speakers(self)` | 3086 | Garde les tours de parole, noms et genres a cote de la video. |
+| méthode | `App.start_speakers(self, force=False)` | 3097 | Lance la recherche des personnes (fil en arriere-plan) si le reglage le permet. |
+| méthode | `App.handle_speakers(self, kind, data)` | 3180 | Resultat du fil « personnes » (dans l'interface). |
+| méthode | `App.mark_speakers(self, items)` | 3202 | Met le numero, le nom et le genre de la personne sur des phrases (une correction a la main est gardee). |
+| méthode | `App.voice_cache_reset(self)` | 3215 | Les voix deja preparees pour la lecture a voix haute sont refaites avec le genre de chaque personne. |
+| méthode | `App.speakers_menu(self, anchor)` | 3221 | — |
+| méthode | `App.edit_speaker(self, index)` | 3247 | Clic sur la pastille d'une phrase : renommer, corriger le genre, ou changer la personne de la phrase. |
+| méthode | `App.timbre_state(self)` | 3296 | ---- Phase 4 (26/12/2026) : DOUBLAGE AVEC LA VOIX D'ORIGINE (moteur-local/timbre_voix.py, OpenVoice V2) Le reglage est lu au moment de l'export (doublage.build_track -> TimbreKeeper) : chaque phrase doublee prend le timbre de la personne qui la dit (personnes de la Phase 3). Desactive par defaut ; l'activer affiche un… |
+| méthode | `App.timbre_menu(self, anchor)` | 3307 | — |
+| méthode | `App.isolate_menu(self, anchor)` | 3346 | Phase 2 : isoler la voix de la musique avant d'ecouter un chant (Demucs). |
+| méthode | `App.voice_changed(self)` | 3364 | — |
+| méthode | `App.voice_line(self, index)` | 3384 | (cle stable, texte a dire, temps disponible) pour une phrase. |
+| méthode | `App.voice_on(self)` | 3394 | Vrai si la lecture a voix haute est activee. |
+| méthode | `App.prepare_voices(self, position)` | 3397 | Prepare la voix des phrases des 40 prochaines secondes, la plus proche d'abord. |
+| méthode | `App.voice_waiting(self, position)` | 3409 | La prochaine phrase commence bientot mais sa voix n'est pas encore prete. |
+| méthode | `App.speak_item(self, index)` | 3419 | Lit la phrase qui commence, avec une vitesse adaptee au temps disponible. |
+| méthode | `App.shift_sync(self, delta)` | 3433 | Decale les sous-titres et la voix de +/- 0,25 s (boutons Synchro). |
+| méthode | `App.configure_ai(self)` | 3441 | ---- IA en ligne |
+| méthode | `App.show_ai_state(self)` | 3452 | Met a jour le bouton 'IA en ligne' selon le reglage actif. |
+| méthode | `App.language_label(self, code)` | 3458 | ---- Mes travaux (videos deja traduites, gardees meme apres la fermeture : mes_travaux.py) |
+| méthode | `App.remember_work(self, opened=False)` | 3465 | Note la video en cours dans « Mes travaux » (position, langues, part traduite). |
+| méthode | `App.show_works(self, event=None)` | 3496 | — |
+| méthode | `App.resume_work(self, work)` | 3502 | Rouvre un travail : meme video, memes langues et qualite (la traduction deja faite est rechargee telle quelle, sans rien refaire), puis retour a l'endroit ou l'on s'etait arrete. |
+| méthode | `App.startup_works(self)` | 3550 | Au demarrage sans video : « Mes travaux » s'ouvre s'il y a deja des videos traduites (reglable). |
+| méthode | `App.open_link(self, url='')` | 3578 | Fenetre « Lire une vidéo à partir d'un lien » (connexion Internet necessaire). |
+| méthode | `App.paste_link(self, event=None)` | 3589 | Ctrl+V sur la fenetre (hors champ de texte) : si le presse-papiers contient un lien, on l'ouvre. |
+| méthode | `App.choose(self)` | 3603 | — |
+| méthode | `App.stop_media(self)` | 3610 | Arrete le son, l'image et la traduction de la video en cours. |
+| méthode | `App.open(self, path)` | 3642 | Ouvre une video : lecture, cache des traductions, demarrage de la traduction. |
+| méthode | `App.start_transcriber(self)` | 3711 | Demarre la reconnaissance + traduction avec les reglages choisis. |
+| méthode | `App.ask_lyrics(self)` | 3728 | Traduction connue d'un chant (collee par l'utilisateur) : chaque ligne reconnue est remplacee par la ligne de reference qui dit la meme chose (refrains compris). Gardee a cote de la video (<video>.paroles.txt). |
+| méthode | `App.song_active(self, title=None)` | 3773 | — |
+| méthode | `App.song_menu(self, anchor)` | 3779 | — |
+| méthode | `App.offer_song_redo(self, video)` | 3793 | Chanson traduite avec un ancien mode chant : propose de la refaire (des vers pouvaient manquer). |
+| méthode | `App.redo_translation(self)` | 3815 | Retraduit la video depuis le debut (apres une mise a jour de GUELAGLOU, ou une traduction ratee). |
+| méthode | `App.settings_changed(self)` | 3831 | Un reglage a change (langue, qualite) : on relance la traduction. |
+| méthode | `App.stop_transcriber_only(self)` | 3851 | Arrete seulement la traduction, sans couper la video. |
+| méthode | `App.load_cache(self)` | 3862 | Recharge les traductions deja faites pour cette video. |
+| méthode | `App.save_cache(self, force=False)` | 3889 | Sauvegarde les traductions (au plus toutes les quelques secondes, sauf force=True). |
+| méthode | `App.open_export(self)` | 3911 | Ouvre la fenetre « Apercu de la traduction » (styles, apercu, correction, MP4 incruste). |
+| méthode | `App.export_center(self)` | 3938 | « Exporter ma video » : centre d'exportation (lot 4) ; en attendant, sous-titres + texte. |
+| méthode | `App.export(self, silent=False)` | 3951 | Exporte les sous-titres (.srt) et le texte (.txt). |
+| méthode | `App.toggle(self)` | 3983 | ---- lecture |
+| méthode | `App.key_toggle(self, event)` | 3998 | Barre espace = lecture / pause. |
+| méthode | `App.update_play_button(self)` | 4004 | — |
+| méthode | `App.seek(self, at)` | 4009 | Saute a la position 'at' (secondes) : son, image et traduction suivent. |
+| méthode | `App.timeline_drag(self, dragging)` | 4027 | — |
+| méthode | `App.timeline_seek(self, at)` | 4030 | — |
+| méthode | `App.jump(self, delta)` | 4035 | Avance ou recule de 'delta' secondes. |
+| méthode | `App.transcript_click(self, index)` | 4040 | Clic sur une phrase du texte : la video va a cet endroit. |
+| méthode | `App.render_item(self, index)` | 4044 | — |
+| méthode | `App.rebuild_transcript(self)` | 4048 | Redessine toute la transcription (apres changement de mode ou de taille). |
+| méthode | `App.resized(self, event=None)` | 4055 | La fenetre a change de taille : on adapte l'image. |
+| méthode | `App.fit_picture(self)` | 4062 | Calcule la taille de l'image pour remplir l'ecran sans deformer (x zoom). |
+| méthode | `App.font_step(self, delta)` | 4084 | Agrandit / reduit les sous-titres (- / +), 0 = taille d'origine. |
+| méthode | `App.toggle_fullscreen(self, state=None)` | 4091 | Plein ecran (touche F11 ou bouton). |
+| méthode | `App.tick(self)` | 4105 | ---- boucle d'affichage |
+| méthode | `App.tick_inner(self)` | 4112 | — |
+| méthode | `App.is_covered(self, at)` | 4169 | Vrai si la position est deja traduite. |
+| méthode | `App.show_subtitle(self, force=False)` | 4175 | Affiche le sous-titre correspondant a la position de lecture (+ decalage de synchro). |
+| méthode | `App.clear_subtitle(self)` | 4222 | — |
+| méthode | `App.live_style(self)` | 4229 | Style regle dans « Aperçu de la traduction » (garde dans styles_perso.json), relu seulement s'il change. |
+| méthode | `App.update_words(self, position)` | 4240 | Style « Réseaux sociaux » : groupe de mots en cours, le mot prononce dans sa couleur (comme a l'export). |
+| méthode | `App.styled_subtitle(self, text)` | 4263 | Sous-titre dessine avec le style de l'apercu (police, couleurs, degrade, contour, fond, majuscules), a la taille choisie avec - / + . Renvoie False si aucun style d'apercu n'existe. |
+| méthode | `App.show_subtitle_text(self, text, start=None, end=None, position=None)` | 4304 | Affiche le sous-titre en entier : si la phrase est trop longue pour 2 lignes a la taille choisie, la police est reduite un peu pour cette phrase (jamais de ligne coupee sous l'image). |
+| méthode | `App.highlight(self, index)` | 4342 | Met en valeur la carte de la phrase en cours et fait defiler la liste (sauf si l'utilisateur lit ailleurs). |
+| méthode | `App.scroll_to(self, index)` | 4346 | — |
+| méthode | `App.manual_scroll(self, event=None)` | 4350 | L'utilisateur fait defiler lui-meme : on arrete de suivre et on montre le bouton 'Suivre la lecture'. |
+| méthode | `App.resume_follow(self)` | 4356 | Bouton 'Suivre la lecture' : le texte suit a nouveau la video. |
+| méthode | `App.show_waiting(self, position)` | 4363 | Message 'traduction en cours' quand la video attend la traduction. |
+| méthode | `App.apply_fix(self, fix)` | 4372 | Mode chant : un vers deja affiche, mal entendu, est corrige (paroles entendues plusieurs fois). |
+| méthode | `App.line_pieces(item)` | 4394 | Morceaux d'une ligne (texte entendu + traduction avant les paroles connues). |
+| méthode | `App.set_pieces(self, item, parts)` | 4399 | Refait une ligne a partir de ses morceaux. Avec des paroles connues, la phrase entiere leur est comparee (sinon « tres eleve » deja remplace + « haut et leve » du morceau suivant donnaient le vers deux fois). |
+| méthode | `App.join_cut_sentence(self, item, index)` | 4416 | Phrase coupee en deux par deux passages de traduction differents (la traduction a rattrape la lecture) : les deux morceaux sont reunis en une seule ligne (sous-titres et voix sans cassure). Vrai si reunie. |
+| méthode | `App.add_item(self, item, save=True)` | 4446 | — |
+| méthode | `App.poll(self)` | 4475 | Lit regulierement les evenements envoyes par le Transcriber. |
+| méthode | `App.handle(self, kind, data)` | 4505 | Traite un evenement (ligne, progression, langue detectee, erreur). |
+| méthode | `App.draw_coverage(self)` | 4545 | Frise : parties deja traduites ; texte de progression sous la transcription. |
+| méthode | `App.refresh_app(self)` | 4564 | Bouton « Actualiser » (F5) : tout est recharge dans la meme fenetre, sans quitter le logiciel (video, traduction en cours, voix, sous-titres, barre d'outils, vocabulaire appris). |
+| méthode | `App.restart_app(self)` | 4609 | Redemarrage complet (Ctrl+F5 ou menu « ⋯ ») : utile apres une mise a jour du logiciel. Sauvegarde, ferme et relance GUELAGLOU Video, puis rouvre la video au meme endroit. |
+| méthode | `App.resume_after_refresh(self, initial)` | 4645 | Au demarrage apres « Actualiser » : revient a la position de lecture (et relance la lecture si elle tournait). |
+| méthode | `App.close(self)` | 4674 | Ferme proprement (arrete les fils, sauvegarde, supprime les fichiers temporaires). Fermeture (croix de la fenetre, Alt+F4). Revue le 24/12/2026 : elle ne peut plus rester bloquee. 1. Un garde-fou arrete le logiciel si la fermeture dure plus de CLOSE_TIMEOUT secondes. 2. La fenetre disparait tout de suite… |
+| fonction | `main()` | 4732 | Point d'entree : Polyglot Video.exe lance ce fichier (eventuellement avec une video en argument). |
 
 ### `video-locale/rendu_format.py`
 

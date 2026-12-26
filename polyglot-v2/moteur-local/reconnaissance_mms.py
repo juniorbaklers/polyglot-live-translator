@@ -1,5 +1,6 @@
 # GUIDE -- reconnaissance de la parole Meta MMS (facebook/mms-1b-all) pour les langues que Whisper ne connait pas :
-# dioula, baoule, wolof, igbo, bambara, akan/twi, ewe, moore, peul, zoulou, kinyarwanda.
+# dioula, baoule, wolof, igbo, bambara, akan/twi, ewe, moore, peul, zoulou, kinyarwanda, et depuis le 26/12/2026
+# 57 autres langues traduites par NLLB-200 (xhosa, tigrigna, kabyle, fon, kikuyu, sango, luganda, cebuano...).
 #  - CODES        : code GUELAGLOU -> codes MMS (ISO 639-3) essayes dans l'ordre.
 #  - installed()  : modele present dans models/mms-1b-all (installer_mms.py / INSTALLER_MMS.cmd).
 #  - MMS          : charge le modele une fois (carte NVIDIA en float16 si possible), change d'« adaptateur »
@@ -23,6 +24,21 @@ MODEL_DIR = ENGINE / "models" / "mms-1b-all"
 REPO = "facebook/mms-1b-all"
 CODES = {"dyu": ["dyu"], "bci": ["bci"], "wol": ["wol"], "ig": ["ibo"], "bm": ["bam"], "ak": ["aka", "twi", "tw-akuapem", "tw-asante"],
          "ee": ["ewe"], "mos": ["mos"], "ff": ["ful", "fuv", "fuc", "fub", "fuf"], "zu": ["zul"], "rw": ["kin"]}
+# 26/12/2026 : 57 langues de plus, ecoutees par MMS ET traduites par NLLB-200 (chaine complete : ecouter, traduire,
+# doubler). Codes releves dans models/mms-1b-all/vocab.json (1 198 langues). Les modules de langue (environ 9 Mo
+# chacun) sont telecharges par INSTALLER_MMS.cmd ; tant qu'ils ne le sont pas, la langue reste « texte seulement ».
+CODES.update({
+    "ace-arab": ["ace"], "ace": ["ace"], "ast": ["ast"], "awa": ["awa"], "ay": ["ayr"], "azb": ["azb"],
+    "ban": ["ban"], "bem": ["bem"], "ceb": ["ceb"], "ckb": ["ckb"], "crh": ["crh"], "dik": ["dik"],
+    "dz": ["dzo"], "eo": ["epo"], "fj": ["fij"], "fon": ["fon"], "om": ["orm"], "ga": ["gle"],
+    "gn": ["grn"], "hne": ["hne"], "ilo": ["ilo"], "jv": ["jav"], "kab": ["kab"], "kac": ["kac"],
+    "kam": ["kam"], "kbp": ["kbp"], "kea": ["kea"], "ki": ["kik"], "ky": ["kir"], "kmr": ["kmr-script_latin"],
+    "lg": ["lug"], "luo": ["luo"], "mag": ["mag"], "mai": ["mai"], "min": ["min"], "nso": ["nso"],
+    "nus": ["nus"], "ny": ["nya"], "or": ["ory"], "pag": ["pag"], "pap": ["pap"], "qu": ["quy"],
+    "rn": ["run"], "sg": ["sag"], "sat": ["sat"], "shn": ["shn"], "sm": ["smo"], "taq": ["taq"],
+    "taq-tfng": ["taq"], "ti": ["tir"], "tpi": ["tpi"], "ts": ["tso"], "ug": ["uig-script_arabic"], "umb": ["umb"],
+    "war": ["war"], "xh": ["xho"], "yue": ["yue-script_traditional"],
+})
 RATE = 16000
 FRAME = 0.02                      # une sortie du modele toutes les 20 ms
 

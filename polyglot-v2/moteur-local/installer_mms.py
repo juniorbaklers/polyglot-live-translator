@@ -1,4 +1,6 @@
-"""Installe la reconnaissance de la parole Meta MMS (facebook/mms-1b-all) pour 11 langues africaines.
+"""Installe la reconnaissance de la parole Meta MMS (facebook/mms-1b-all) pour les langues de reconnaissance_mms.CODES
+(11 langues africaines au depart, 68 depuis le 26/12/2026). Relancer ce programme ajoute seulement les modules qui
+manquent : rien n'est supprime.
 
 Telecharge le modele de base (environ 3,9 Go) et seulement les « adaptateurs » des langues utiles
 (dioula, baoule, wolof, igbo, bambara, akan, ewe, moore, peul, zoulou, kinyarwanda ; 2 Mo chacun).
