@@ -619,7 +619,7 @@ def export_video(video, items, style, target, language, destination, progress=No
         out = av.open(str(temporary), "w", format="mp4")
         if track is not None and getattr(track, "timbre", False):   # Phase 4 : doublage avec la voix d'origine
             import timbre_voix
-            out.metadata["comment"] = timbre_voix.MENTION
+            out.metadata["comment"] = getattr(track, "timbre_mention", timbre_voix.MENTION)
         vout = out.add_stream(name, rate=rate, options=dict(options))
         vout.width, vout.height, vout.pix_fmt = width, height, pix_fmt
         vout.bit_rate = int(min(20_000_000, max(2_500_000, width * height * fps * 0.11)))

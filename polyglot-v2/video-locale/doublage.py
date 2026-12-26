@@ -198,6 +198,7 @@ class TimbreKeeper:
             person = item.get("locuteur", 0)
             spans.setdefault(person, []).append((float(item["start"]), float(item.get("end", item["start"]))))
         self.targets = {}
+        self.voices = {}                  # personne -> 15 s de sa voix d'origine (22 050 Hz), pour Chatterbox
         container = pv.open_media(video, "audio")
         try:
             stream = container.streams.audio[0]
@@ -218,9 +219,46 @@ class TimbreKeeper:
                         pieces.append(np.asarray(audio, dtype=np.float32).reshape(-1))
                         total += len(pieces[-1]) / timbre_voix.RATE
                 if total >= 3.0:
-                    self.targets[person] = timbre_voix.embed(np.concatenate(pieces), timbre_voix.RATE)
+                    voice = np.concatenate(pieces)
+                    self.targets[person] = timbre_voix.embed(voice, timbre_voix.RATE)
+                    self.voices[person] = voice[:int(15 * timbre_voix.RATE)]   # echantillon pour Chatterbox
         finally:
             container.close()
+
+    def chatterbox_all(self, ordered, language, duration, progress=None, cancel=None):
+        """Phase 4 bis : toutes les phrases dites d'un coup par Chatterbox avec la voix de leur personne.
+        Renvoie {index de la phrase: (echantillons, frequence)} (phrases sans voix de reference : absentes)."""
+        import tempfile
+        import wave as wave_module
+        import chatterbox_voix
+        folder = Path(tempfile.mkdtemp(prefix="guelaglou-chatterbox-"))
+        refs = {}
+        for person, voice in self.voices.items():
+            path = folder / f"voix_{person}.wav"
+            pcm = (np.clip(voice, -1, 1) * 32767).astype(np.int16)
+            with wave_module.open(str(path), "wb") as handle:
+                handle.setnchannels(1)
+                handle.setsampwidth(2)
+                handle.setframerate(self.tv.RATE)
+                handle.writeframes(pcm.tobytes())
+            refs[person] = str(path)
+        phrases, indexes = [], []
+        for index, item in enumerate(ordered):
+            text = (item.get("translation") or "").strip()
+            ref = refs.get(item.get("locuteur", 0))
+            if not text or ref is None:
+                continue
+            following = float(ordered[index + 1]["start"]) if index + 1 < len(ordered) else (duration or float(item["start"]) + 30)
+            phrases.append({"texte": text, "langue": language, "reference": ref,
+                            "duree_max": max(0.6, following - float(item["start"]) - 0.05)})
+            indexes.append(index)
+        if not phrases:
+            return {}
+        results = chatterbox_voix.synthesize(
+            phrases, folder, cancel=cancel,
+            progress=(lambda f: progress(f, f"Voix d'origine (Chatterbox) : {int(f * len(phrases))}/{len(phrases)} phrases"))
+            if progress else None)
+        return {index: result for index, result in zip(indexes, results) if len(result[0])}
 
     def apply(self, item, samples, rate):
         """Phrase redite avec le timbre de sa personne ; inchangee si la personne n'a pas d'empreinte."""
@@ -289,8 +327,6 @@ def build_track(items, language, mode="fond", duration=None, progress=None, canc
     if voices is None:
         # Phase 3 : phrases marquees par personne -> une voix par personne ; sinon une seule voix.
         voices = SpeakerVoices(items) if any(i.get("locuteur") is not None for i in items) else Voices()
-    if voices.engine(language) is None:
-        voices.synth("x", language)          # leve le message « aucune voix installee »
     keeper = None
     if video:
         try:
@@ -304,6 +340,25 @@ def build_track(items, language, mode="fond", duration=None, progress=None, canc
             print("Voix d'origine impossible, voix de synthese gardee :\n" + traceback.format_exc(), flush=True)
     segments = []
     ordered = sorted(items, key=lambda i: float(i["start"]))
+    ready, engine_name = {}, "OpenVoice V2"
+    if keeper is not None and keeper.voices:
+        # Phase 4 bis : Chatterbox (plus naturel) quand il est installe, avec une carte NVIDIA et pour cette langue ;
+        # en cas d'echec, OpenVoice prend le relais phrase par phrase dans la boucle ci-dessous.
+        try:
+            import chatterbox_voix
+            import timbre_voix
+            if timbre_voix.moteur() == "auto" and chatterbox_voix.usable(language):
+                ready = keeper.chatterbox_all(ordered, language, duration, progress, cancel)
+                engine_name = "Chatterbox" if ready else engine_name
+        except InterruptedError:
+            raise
+        except Exception:
+            import traceback
+            print("Chatterbox impossible, OpenVoice utilise :\n" + traceback.format_exc(), flush=True)
+            ready = {}
+    texts = sum(1 for i in ordered if (i.get("translation") or "").strip())
+    if voices.engine(language) is None and len(ready) < texts:
+        voices.synth("x", language)          # leve le message « aucune voix installee » (sauf si Chatterbox a tout dit)
     for index, item in enumerate(ordered):
         if cancel is not None and cancel.is_set():
             raise InterruptedError("Export annule")
@@ -313,6 +368,21 @@ def build_track(items, language, mode="fond", duration=None, progress=None, canc
         start = float(item["start"])
         following = float(ordered[index + 1]["start"]) if index + 1 < len(ordered) else (duration or start + 30)
         room = max(0.6, following - start - 0.05)
+        if index in ready:                                       # deja dite par Chatterbox (voix d'origine)
+            samples, rate = ready[index]
+            samples = resample(samples, rate)
+            limit = int(room * RATE)
+            if len(samples) > limit:
+                fade = min(len(samples[:limit]), int(0.25 * RATE))
+                samples = samples[:limit].copy()
+                samples[-fade:] *= np.linspace(1, 0, fade, dtype=np.float32)
+            peak = float(np.max(np.abs(samples))) if len(samples) else 0
+            if peak > 0:
+                samples = samples * (0.89 / peak)
+            segments.append((int(start * RATE), samples.astype(np.float32)))
+            if progress:
+                progress((index + 1) / len(ordered), f"Doublage : phrase {index + 1}/{len(ordered)}")
+            continue
         voice = voices.for_item(item) if hasattr(voices, "for_item") else voices    # voix de la personne
         samples, rate = voice.synth(text, language)
         length = len(samples) / rate
@@ -337,6 +407,7 @@ def build_track(items, language, mode="fond", duration=None, progress=None, canc
             progress((index + 1) / len(ordered), f"Doublage : phrase {index + 1}/{len(ordered)}")
     track = DubTrack(segments, mode, background)
     track.timbre = keeper is not None and bool(keeper.targets)       # mention dans le fichier exporte
+    track.timbre_mention = f"Voix reproduite par GUELAGLOU ({engine_name})"
     return track
 
 

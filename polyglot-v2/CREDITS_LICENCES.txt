@@ -128,4 +128,17 @@ VOIX D'ORIGINE AU DOUBLAGE (Phase 4, 26/12/2026 ; INSTALLER_TIMBRE_VOIX.cmd, fac
 - Version ONNX int8 moonbox-dev/OpenVoiceV2-ONNX (ref_encoder.onnx, converter.onnx) ... MIT (derivee du
   modele d'origine, licence recopiee dans models/timbre/LICENSE)
 - onnxruntime (deja installe) .......................... MIT ; PyAV / libswresample (deja installes)
-- Ecarte pour l'instant : Chatterbox Multilingual (MIT, lourd, archive sans mises a jour) - en option plus tard.
+
+
+VOIX D'ORIGINE AVEC CHATTERBOX (Phase 4 bis, 26/12/2026 ; INSTALLER_CHATTERBOX.cmd, facultatif, carte NVIDIA)
+Environnement Python separe moteur-local/.venv-chatterbox (liste complete et licence de chaque paquet :
+moteur-local/installation-chatterbox-licences.txt, controlee a l'installation : aucun GPL / AGPL / non commercial).
+- chatterbox-tts 0.1.7 et modele Chatterbox Multilingual (Resemble AI) ............ MIT
+  (archive open source sans mises a jour depuis aout 2026)
+- resemble-perth (filigrane inaudible PerTh, ajoute par Chatterbox a chaque son) ... MIT
+- torch 2.6.0 / torchaudio 2.6.0 ...................... BSD-3 / BSD-2
+- transformers 5.2.0, diffusers 0.29.0, safetensors 0.5.3, s3tokenizer ............ Apache-2.0
+- librosa 0.11.0 (ISC), conformer 0.3.2 (MIT), spacy-pkuseg (MIT), pyloudnorm (MIT), omegaconf (BSD-3),
+  soundfile (BSD-3), numpy (BSD-3), huggingface_hub (Apache-2.0)
+- NON installes (accord du 26/12/2026) : pykakasi (GPL-3+, prononciation du japonais : remplace par un module
+  qui refuse le japonais) et gradio (interface de demonstration).

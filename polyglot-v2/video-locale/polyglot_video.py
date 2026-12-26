@@ -3293,7 +3293,9 @@ class App:
             import timbre_voix
             if not timbre_voix.installed():
                 return "à installer"
-            return "activé" if timbre_voix.reglage() else "désactivé"
+            if not timbre_voix.reglage():
+                return "désactivé"
+            return "OpenVoice" if timbre_voix.moteur() == "openvoice" else "activé"
         except Exception:
             return "à installer"
 
@@ -3305,10 +3307,20 @@ class App:
                        "moteur-local\\INSTALLER_TIMBRE_VOIX.cmd (OpenVoice V2, licence MIT, environ 35 Mo, Internet "
                        "une fois), puis redémarrez GUELAGLOU.", buttons=[("OK", "primary")])
             return
-        labels = [("oui", "Activé : chaque personne garde sa voix"), ("non", "Désactivé : voix de synthèse")]
+        # Phase 4 bis : « Activé » prend Chatterbox (plus naturel) quand il est installe, avec une carte NVIDIA et
+        # pour ses 22 langues, sinon OpenVoice ; « OpenVoice seulement » est plus rapide.
+        try:
+            import chatterbox_voix
+            avec_chatterbox = chatterbox_voix.installed() and chatterbox_voix.cuda()
+        except Exception:
+            avec_chatterbox = False
+        labels = [("oui", "Activé : chaque personne garde sa voix" + (" (Chatterbox si possible)" if avec_chatterbox else "")),
+                  ("openvoice", "Activé, OpenVoice seulement (plus rapide)"),
+                  ("non", "Désactivé : voix de synthèse")]
+        current = "non" if not timbre_voix.reglage() else ("openvoice" if timbre_voix.moteur() == "openvoice" else "oui")
 
         def chosen(value):
-            if value == "oui" and not timbre_voix.reglage():
+            if value in ("oui", "openvoice") and not timbre_voix.reglage():
                 answer = ui.message(
                     self.root, "warning", "Reproduire la voix des personnes",
                     "À utiliser seulement pour des vidéos dont vous avez les droits, ou avec l'accord des personnes "
@@ -3317,15 +3329,14 @@ class App:
                     buttons=[("Annuler", "outline"), ("Activer", "primary")], default="Annuler")
                 if answer != "Activer":
                     return
-            timbre_voix.set_reglage(value == "oui", self.prefs)
+            timbre_voix.set_reglage(value != "non", self.prefs, "openvoice" if value == "openvoice" else "auto")
             self.save_video_prefs()
             message = ("Doublage avec la voix d'origine activé : il s'applique aux prochains exports avec doublage."
-                       if value == "oui" else "Doublage avec la voix d'origine désactivé.")
-            if value == "oui" and not self.speaker_turns:
+                       if value != "non" else "Doublage avec la voix d'origine désactivé.")
+            if value != "non" and not self.speaker_turns:
                 message += " Conseil : activez aussi « Distinguer les personnes » pour une voix par personne."
             ui.toast(self.root, message, "info", 6000)
-        ui.Dropdown(anchor, labels, "oui" if timbre_voix.reglage() else "non", chosen,
-                    title="Doublage avec la voix d'origine")
+        ui.Dropdown(anchor, labels, current, chosen, title="Doublage avec la voix d'origine")
 
     def isolate_menu(self, anchor):
         """Phase 2 : isoler la voix de la musique avant d'ecouter un chant (Demucs)."""

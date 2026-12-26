@@ -10,6 +10,7 @@
 #   - installed()                 : modeles presents ?
 #   - reglage() / set_reglage()   : doublage avec la voix d'origine active ou non (glou_video_prefs.json,
 #                                   cle « voix_origine », desactive par defaut).
+#   - moteur()                    : « auto » (Chatterbox si possible, voir chatterbox_voix.py) ou « openvoice ».
 #   - embed(samples, rate)        : empreinte du timbre (vecteur de 256 nombres) d'un son.
 #   - convert(samples, rate, src, tgt) : redit le son avec le timbre tgt (src = empreinte du son d'origine,
 #                                   None = calculee sur le son lui-meme). Renvoie (echantillons, 22050).
@@ -52,17 +53,30 @@ def reglage():
         return False
 
 
-def set_reglage(value, prefs=None):
-    """Enregistre le reglage dans prefs (dictionnaire de GUELAGLOU Video) s'il est donne, sinon dans le fichier."""
-    if prefs is not None:
-        prefs["voix_origine"] = bool(value)
-        return
+def moteur():
+    """Moteur de la voix d'origine (Phase 4 bis) : « auto » = Chatterbox quand il est utilisable (installe, carte
+    NVIDIA, langue prise en charge), sinon OpenVoice ; « openvoice » = toujours OpenVoice (plus rapide)."""
     try:
-        data = json.loads(PREFS.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        data = {}
-    data["voix_origine"] = bool(value)
-    PREFS.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+        value = json.loads(PREFS.read_text(encoding="utf-8")).get("voix_origine_moteur", "auto")
+    except (OSError, ValueError, AttributeError):
+        value = "auto"
+    return value if value in ("auto", "openvoice") else "auto"
+
+
+def set_reglage(value, prefs=None, engine=None):
+    """Enregistre le reglage dans prefs (dictionnaire de GUELAGLOU Video) s'il est donne, sinon dans le fichier.
+    engine : « auto » ou « openvoice » (inchange si None)."""
+    target = prefs
+    if target is None:
+        try:
+            target = json.loads(PREFS.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            target = {}
+    target["voix_origine"] = bool(value)
+    if engine in ("auto", "openvoice"):
+        target["voix_origine_moteur"] = engine
+    if prefs is None:
+        PREFS.write_text(json.dumps(target, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
 def _session(path):

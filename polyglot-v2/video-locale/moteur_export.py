@@ -889,7 +889,7 @@ def _mention_timbre(out, dub):
     if dub is not None and getattr(dub, "timbre", False):
         try:
             import timbre_voix
-            out.metadata["comment"] = timbre_voix.MENTION
+            out.metadata["comment"] = getattr(dub, "timbre_mention", timbre_voix.MENTION)
         except Exception:
             pass
 
